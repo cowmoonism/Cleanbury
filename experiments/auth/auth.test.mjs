@@ -1,0 +1,377 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes, createHmac } from "node:crypto";
+import { fixture, client } from "./fixture.mjs";
+
+// RFC 6238 generator used only by tests; secrets never leave process memory.
+function totp(uri) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const secret = new URL(uri).searchParams.get("secret");
+  const bits = [...secret.toUpperCase()]
+    .map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = mac[mac.length - 1] & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(
+    6,
+    "0",
+  );
+}
+
+test(
+  "isolated Better Auth and Cleanbury boundary evaluation",
+  { timeout: 120000 },
+  async (t) => {
+    const f = await fixture();
+    t.after(() => f.pool.end());
+    const password = randomBytes(24).toString("base64url");
+    const invalidPassword = randomBytes(24).toString("base64url");
+    const adminEmail = "admin@example.invalid";
+    const adminId = await f.provision(adminEmail, password, "admin");
+    const techId = await f.provision(
+      "tech@example.invalid",
+      password,
+      "technician",
+    );
+    const admin = client(f.auth);
+    const tech = client(f.auth);
+    let recoveryCode;
+
+    await t.test(
+      "public and alternate account creation denied; safe invalid login and brute force",
+      async () => {
+        const anonymous = client(f.auth);
+        for (const path of [
+          "/sign-up/email",
+          "/sign-in/social",
+          "/admin/create-user",
+          "/organization/create",
+        ]) {
+          const result = await anonymous.call(path, {
+            email: "intruder@example.invalid",
+            password,
+            name: "Synthetic",
+            provider: "google",
+          });
+          assert.ok(result.status >= 400, path);
+        }
+        const bad1 = await anonymous.call("/sign-in/email", {
+          email: adminEmail,
+          password: invalidPassword,
+        });
+        const bad2 = await anonymous.call("/sign-in/email", {
+          email: "missing@example.invalid",
+          password: invalidPassword,
+        });
+        assert.equal(bad1.status, 401);
+        assert.deepEqual(bad1.data, bad2.data);
+        let last;
+        for (let i = 0; i < 6; i++)
+          last = await anonymous.call("/sign-in/email", {
+            email: adminEmail,
+            password: invalidPassword,
+          });
+        assert.equal(last.status, 429);
+        assert.equal(await f.authorize("", "admin"), 401);
+      },
+    );
+    await t.test(
+      "login, cookie policy, server authorization, MFA enrollment and old session rotation",
+      async () => {
+        const login = await admin.call("/sign-in/email", {
+          email: adminEmail,
+          password,
+        });
+        assert.equal(login.status, 200);
+        const cookieHeader = login.headers.getSetCookie().join(";");
+        for (const attr of [/HttpOnly/i, /Secure/i, /SameSite=Lax/i])
+          assert.match(cookieHeader, attr);
+        assert.equal(await f.authorize(admin.cookie, "admin"), 403);
+        const old = admin.cookie;
+        const enable = await admin.call("/two-factor/enable", { password });
+        assert.equal(enable.status, 200);
+        recoveryCode = enable.data.backupCodes[0];
+        const invalid = await admin.call("/two-factor/verify-totp", {
+          code: "invalid",
+        });
+        assert.ok(invalid.status >= 400);
+        const verified = await admin.call("/two-factor/verify-totp", {
+          code: totp(enable.data.totpURI),
+        });
+        assert.equal(verified.status, 200);
+        assert.notEqual(admin.cookie, old);
+        assert.equal(await f.authorize(old, "admin"), 401);
+        assert.equal(await f.authorize(admin.cookie, "admin"), 200);
+        assert.equal(
+          (
+            await tech.call("/sign-in/email", {
+              email: "tech@example.invalid",
+              password,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(await f.authorize(tech.cookie, "admin"), 403);
+        await f.pool.query("INSERT INTO test_job VALUES ($1,$2)", [
+          "assigned",
+          techId,
+        ]);
+        await f.pool.query("INSERT INTO test_job VALUES ($1,$2)", [
+          "other",
+          adminId,
+        ]);
+        assert.equal(
+          await f.authorize(tech.cookie, undefined, "assigned"),
+          200,
+        );
+        assert.equal(await f.authorize(tech.cookie, undefined, "other"), 403);
+        const escalation = await tech.call("/update-user", {
+          role: "admin",
+          twoFactorEnabled: true,
+        });
+        assert.ok(escalation.status === 200 || escalation.status >= 400);
+        assert.equal(await f.authorize(tech.cookie, "admin"), 403);
+        const stored = await f.pool.query(
+          'SELECT secret,"backupCodes" FROM "twoFactor" WHERE "userId"=$1',
+          [adminId],
+        );
+        assert.ok(!JSON.stringify(stored.rows).includes(recoveryCode));
+      },
+    );
+    await t.test(
+      "invitation authorization, mailbox binding, expiry, revocation, role injection and concurrent single use",
+      async () => {
+        await assert.rejects(
+          f.invite("", "invite@example.invalid"),
+          /Forbidden/,
+        );
+        await assert.rejects(
+          f.invite(tech.cookie, "invite@example.invalid"),
+          /Forbidden/,
+        );
+        async function invitation(email) {
+          await f.invite(admin.cookie, email);
+          return f.mail.at(-1).token;
+        }
+        const token = await invitation("invite@example.invalid");
+        await assert.rejects(
+          f.accept({ token, email: "other@example.invalid", password }),
+        );
+        await assert.rejects(
+          f.accept({
+            token,
+            email: "invite@example.invalid",
+            password,
+            role: "admin",
+          }),
+        );
+        const attempts = await Promise.allSettled([
+          f.accept({ token, email: "invite@example.invalid", password }),
+          f.accept({ token, email: "invite@example.invalid", password }),
+        ]);
+        assert.equal(
+          attempts.filter((a) => a.status === "fulfilled").length,
+          1,
+        );
+        await assert.rejects(
+          f.accept({ token, email: "invite@example.invalid", password }),
+        );
+        for (const kind of ["expired", "revoked"]) {
+          const email = `${kind}@example.invalid`;
+          const value = await invitation(email);
+          if (kind === "expired")
+            await f.pool.query(
+              "UPDATE invitation SET expires_at=now()-interval '1 minute' WHERE digest=$1",
+              [f.digest(value)],
+            );
+          else
+            await f.pool.query(
+              "UPDATE invitation SET revoked=true WHERE digest=$1",
+              [f.digest(value)],
+            );
+          await assert.rejects(f.accept({ token: value, email, password }));
+        }
+      },
+    );
+    await t.test(
+      "challenge cannot access API; recovery code is single-use; logout revokes",
+      async () => {
+        const challenge = client(f.auth);
+        const login = await challenge.call("/sign-in/email", {
+          email: adminEmail,
+          password,
+        });
+        assert.equal(login.data.twoFactorRedirect, true);
+        assert.equal(await f.authorize(challenge.cookie, "admin"), 401);
+        assert.equal(
+          (
+            await challenge.call("/two-factor/verify-backup-code", {
+              code: recoveryCode,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(await f.authorize(challenge.cookie, "admin"), 200);
+        const old = challenge.cookie;
+        assert.equal((await challenge.call("/sign-out", {})).status, 200);
+        assert.equal(await f.authorize(old, "admin"), 401);
+        await challenge.call("/sign-in/email", { email: adminEmail, password });
+        assert.ok(
+          (
+            await challenge.call("/two-factor/verify-backup-code", {
+              code: recoveryCode,
+            })
+          ).status >= 400,
+        );
+      },
+    );
+    await t.test(
+      "session expiry, deactivation and immediate permission/object changes without cache",
+      async () => {
+        await f.pool.query("UPDATE staff SET enabled=false WHERE user_id=$1", [
+          techId,
+        ]);
+        assert.equal(await f.authorize(tech.cookie), 403);
+        await f.pool.query("UPDATE staff SET enabled=true WHERE user_id=$1", [
+          techId,
+        ]);
+        await f.pool.query("UPDATE test_job SET technician_id=$1 WHERE id=$2", [
+          adminId,
+          "assigned",
+        ]);
+        assert.equal(
+          await f.authorize(tech.cookie, undefined, "assigned"),
+          403,
+        );
+        await f.pool.query(
+          'UPDATE session SET "expiresAt"=now()-interval \'1 minute\' WHERE "userId"=$1',
+          [techId],
+        );
+        assert.equal(await f.authorize(tech.cookie), 401);
+      },
+    );
+    await t.test(
+      "password reset safe responses, redirect checks, expiry, single-use, revocation and MFA retention",
+      async () => {
+        const reset = client(f.auth);
+        const valid = await reset.call("/request-password-reset", {
+          email: adminEmail,
+          redirectTo: "https://auth.example.invalid/reset",
+        });
+        const token = f.mail.at(-1).token;
+        const unknown = await reset.call("/request-password-reset", {
+          email: "absent@example.invalid",
+          redirectTo: "https://auth.example.invalid/reset",
+        });
+        assert.equal(valid.status, 200);
+        assert.deepEqual(valid.data, unknown.data);
+        assert.ok(
+          (
+            await client(f.auth).call("/request-password-reset", {
+              email: adminEmail,
+              redirectTo: "https://attacker.invalid",
+            })
+          ).status >= 400,
+        );
+        await f.pool.query(
+          "UPDATE verification SET \"expiresAt\"=now()-interval '1 minute' WHERE identifier=$1",
+          [`reset-password:${token}`],
+        );
+        const nextPassword = randomBytes(24).toString("base64url");
+        assert.ok(
+          (
+            await reset.call("/reset-password", {
+              token,
+              newPassword: nextPassword,
+            })
+          ).status >= 400,
+        );
+        await reset.call("/request-password-reset", { email: adminEmail });
+        const fresh = f.mail.at(-1).token;
+        assert.equal(
+          (
+            await reset.call("/reset-password", {
+              token: fresh,
+              newPassword: nextPassword,
+            })
+          ).status,
+          200,
+        );
+        assert.ok(
+          (
+            await reset.call("/reset-password", {
+              token: fresh,
+              newPassword: password,
+            })
+          ).status >= 400,
+        );
+        assert.equal(await f.authorize(admin.cookie, "admin"), 401);
+        const login = await client(f.auth).call("/sign-in/email", {
+          email: adminEmail,
+          password: nextPassword,
+        });
+        assert.equal(login.data.twoFactorRedirect, true);
+        assert.equal(
+          (await reset.call("/request-password-reset", { email: adminEmail }))
+            .status,
+          429,
+        );
+        assert.ok(!JSON.stringify(f.events).includes(fresh));
+      },
+    );
+    await t.test(
+      "individual and global native revocation invalidate copied cookies",
+      async () => {
+        const a = client(f.auth),
+          b = client(f.auth);
+        await a.call("/sign-in/email", {
+          email: "tech@example.invalid",
+          password,
+        });
+        await b.call("/sign-in/email", {
+          email: "tech@example.invalid",
+          password,
+        });
+        const sessions = await a.call("/list-sessions");
+        assert.equal(sessions.status, 200);
+        const bSession = await b.call("/get-session");
+        assert.equal(
+          (
+            await a.call("/revoke-session", {
+              token: bSession.data.session.token,
+            })
+          ).status,
+          200,
+        );
+        assert.equal(await f.authorize(b.cookie), 401);
+        assert.equal((await a.call("/revoke-sessions", {})).status, 200);
+        assert.equal(await f.authorize(a.cookie), 401);
+      },
+    );
+    await t.test(
+      "SECURITY GATE: a TOTP accepted during enrollment cannot be replayed for a new login",
+      async () => {
+        const email = "replay@example.invalid";
+        await f.provision(email, password, "admin");
+        const enrolled = client(f.auth);
+        await enrolled.call("/sign-in/email", { email, password });
+        const enable = await enrolled.call("/two-factor/enable", { password });
+        const code = totp(enable.data.totpURI);
+        assert.equal(
+          (await enrolled.call("/two-factor/verify-totp", { code })).status,
+          200,
+        );
+        const attacker = client(f.auth);
+        await attacker.call("/sign-in/email", { email, password });
+        const replay = await attacker.call("/two-factor/verify-totp", { code });
+        assert.ok(
+          replay.status >= 400,
+          "Previously accepted TOTP was reused in a distinct login challenge",
+        );
+      },
+    );
+  },
+);

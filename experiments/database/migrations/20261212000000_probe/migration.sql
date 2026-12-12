@@ -1,0 +1,5 @@
+CREATE TABLE "FoundationProbe" (
+  "id" INTEGER NOT NULL,
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "FoundationProbe_pkey" PRIMARY KEY ("id")
+);

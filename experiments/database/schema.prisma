@@ -1,0 +1,9 @@
+datasource db {
+  provider = "postgresql"
+}
+
+// Infrastructure-only entity. This is not the approved CRM schema.
+model FoundationProbe {
+  id        Int      @id
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+}
