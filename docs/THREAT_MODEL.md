@@ -1,0 +1,39 @@
+# Initial threat model
+
+Status: proposed platform model, 2026-12-11. Current delivered application is static.
+Scope includes customer browser, staff/technician sessions, app/API, PostgreSQL, worker,
+private object storage, Telegram and CI/deployment. Refresh at each new trust boundary.
+
+Assets: customer identity/contact/address/comments/photos, appointments, approved scope,
+financial records, employee expense/compensation data, sessions/MFA, bot/storage/database
+secrets, source history, audit evidence and backup integrity. Potential attackers include
+anonymous spammers, compromised customers/staff devices, curious employees, malicious
+uploads/dependencies and external integration failures; accidental staff action matters too.
+
+Boundaries: untrusted public input -> server validation; cookie session -> server policy;
+staff object ID -> object ownership; app -> database transaction; worker -> Telegram;
+upload -> quarantine -> clean private store; PR source -> CI -> approved deployment.
+
+| ID | Threat / impact | Mitigation design | Evidence still needed |
+|---|---|---|---|
+| T-01 | Public spam/DoS consumes DB/worker quota | Limits, anti-spam, bounded requests, dedup keys, backpressure | Rate/concurrency and DB-failure tests |
+| T-02 | BOLA/IDOR exposes another technician's customer/photos | Session + action + association checks, scoped queries and fields | Negative object matrix through every transport |
+| T-03 | Account takeover/privilege escalation | MFA, invite-only membership, grant restrictions, revocable sessions, step-up | Recovery/role escalation/deactivation tests |
+| T-04 | SQLi/XSS/CSRF or unsafe CMS fields | Parameters, strict schemas, encoded rendering, origin checks, safe CMS types/CSP | Stored/reflected payload and cross-origin tests |
+| T-05 | Lead lost on Telegram error or partial commit | Atomic lead+outbox; independent worker | Rollback and persistent-notification-failure integration test |
+| T-06 | Replayed submissions or worker races duplicate messages | Unique idempotency/event keys, claim tokens/leases, audited ambiguous states | Concurrent workers, lease expiry, timeout after send |
+| T-07 | Telegram leaks full PII or bot token | Minimal payload, private destination, authenticated link, URL redaction | Payload/log/tracing scan, wrong-destination test |
+| T-08 | Malicious upload/path traversal/public bucket exposes records | Random keys, bounded type/content, quarantine/scan, signed scoped access | Polyglot/oversize/path/cross-user and revocation tests |
+| T-09 | Concurrent scheduling or price edits corrupt operations | DB invariants/versions, approval snapshots, timezone-aware operations | Race, price-change and DST tests |
+| T-10 | Payment replay/refund misuse or expense self-approval | Signed idempotent events, permission separation, immutable financial history | Provider replay/rounding/self-approval negatives |
+| T-11 | SSRF/open redirect via URLs/integration configuration | Fixed upstreams, strict URL/host policy, no arbitrary fetching | Internal IP/redirect and unsafe CRM URL tests |
+| T-12 | Dependency/Actions compromise steals deployment secrets | Lockfiles/advisories, SHA pins, read-only PR token, approval-separated deploy | CI permissions review, SBOM and secret scan |
+| T-13 | Backups unavailable, ransomware or bad migration loses business | Encrypted off-host backups, least privilege, expand/contract, restore drill | Timed restoration and migration rehearsal |
+| T-14 | Staff cache/log/export leaks PII after revocation | no-store private routes, no public worker cache, scoped exports, retention/redaction | Cache/log/export and deactivation checks |
+
+Residual risks: a single host is a failure domain, privileged insider access cannot be
+eliminated by RBAC alone, and Telegram does not provide application end-to-end exactly-once
+delivery semantics. Mitigate through separate backups, audit/review, minimization and
+operator-visible ambiguity. No real customer data or external bot messages are needed
+for the initial threat verification suite. Security controls remain unimplemented until
+their respective milestones and evidence are recorded.
