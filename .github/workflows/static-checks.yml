@@ -60,4 +60,5 @@ jobs:
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
       - name: Authentication security acceptance gates
+        if: ${{ !cancelled() }}
         run: npm run test:auth

@@ -44,8 +44,7 @@ test("navigation, service pricing and FAQ", async ({
   isMobile,
 }, info) => {
   await page.goto("/");
-  // WebKit follows Safari's alternate-tab convention for focusing links.
-  await page.keyboard.press(info.project.name === "webkit" ? "Alt+Tab" : "Tab");
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("link", { name: "Skip to content" }),
   ).toBeFocused();
