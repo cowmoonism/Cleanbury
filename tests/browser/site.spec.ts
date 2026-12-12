@@ -41,6 +41,12 @@ test("every page: heading, resources, console, mobile overflow and WCAG rules", 
 
 test("navigation, service pricing and FAQ", async ({ page, isMobile }) => {
   await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
   const links = await page
     .locator("#nav a")
     .evaluateAll((nodes) =>

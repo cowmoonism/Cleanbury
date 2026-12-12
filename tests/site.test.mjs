@@ -58,6 +58,8 @@ test(
         "README.md",
         ".env",
         "docs/BUSINESS.md",
+        "experiments/auth/fixture.mjs",
+        "api/auth/sign-in/email",
         "missing.html",
       ]) {
         assert.equal((await fetch(url + "/" + name)).status, 404, name);

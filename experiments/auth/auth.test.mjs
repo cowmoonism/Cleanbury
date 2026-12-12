@@ -102,7 +102,7 @@ test(
           code: totp(enable.data.totpURI),
         });
         assert.equal(verified.status, 200);
-        assert.notEqual(admin.cookie, old);
+        assert.ok(admin.cookie !== old, "Enrollment must rotate the session");
         assert.equal(await f.authorize(old, "admin"), 401);
         assert.equal(await f.authorize(admin.cookie, "admin"), 200);
         assert.equal(
@@ -349,6 +349,42 @@ test(
         assert.equal(await f.authorize(b.cookie), 401);
         assert.equal((await a.call("/revoke-sessions", {})).status, 200);
         assert.equal(await f.authorize(a.cookie), 401);
+      },
+    );
+    await t.test("cross-origin mutations fail", async () => {
+      const result = await client(f.auth).call(
+        "/sign-in/email",
+        { email: "tech@example.invalid", password },
+        { origin: "https://attacker.invalid" },
+      );
+      assert.equal(result.status, 403);
+    });
+    await t.test(
+      "SECURITY GATE: enrollment revokes every pre-MFA session",
+      async () => {
+        const email = "stale-session@example.invalid";
+        await f.provision(email, password, "admin");
+        const enrollment = client(f.auth),
+          stale = client(f.auth);
+        await enrollment.call("/sign-in/email", { email, password });
+        await stale.call("/sign-in/email", { email, password });
+        assert.equal(await f.authorize(stale.cookie, "admin"), 403);
+        const enable = await enrollment.call("/two-factor/enable", {
+          password,
+        });
+        assert.equal(
+          (
+            await enrollment.call("/two-factor/verify-totp", {
+              code: totp(enable.data.totpURI),
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          await f.authorize(stale.cookie, "admin"),
+          401,
+          "A pre-MFA session must not gain privilege merely because the account enabled MFA elsewhere",
+        );
       },
     );
     await t.test(

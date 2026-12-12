@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import pg from "pg";
 import { betterAuth } from "better-auth";
-import { getMigrations } from "better-auth/db";
+import { getMigrations } from "better-auth/db/migration";
 import { hashPassword } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
 
