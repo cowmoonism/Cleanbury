@@ -6,8 +6,8 @@ milestone checks. Architecture migration is blocked until A-01 approval.
 | ID | Task and acceptance criteria | Requirement | Status / dependency |
 |---|---|---|---|
 | G-01 | Preserve 33 original files; digest equality; baseline commit/tag visible remotely | R-01 | Done: 3c4711c / v0.2.0 |
-| G-02 | Add static checks; run locally and in GitHub; protect main requiring successful check/review, verify settings | R-17 | Local checks done; see REPOSITORY.md for remote evidence |
-| G-03 | Publish audit/docs on development branch and PR; remote SHA equals local; report actual CI | R-01/17 | See REPOSITORY.md / milestone report |
+| G-02 | Add static checks; run locally and in GitHub; protect main requiring successful check/review, verify settings | R-17 | CI passed; settings update blocked by automatic approval review, concrete proposal awaits owner confirmation |
+| G-03 | Publish audit/docs on development branch and PR; remote SHA equals local; report actual CI | R-01/17 | Done at 7019d54, PR #1; final evidence follow-up verified in milestone report |
 | B-01 | Review both brief pages against site; record price/policy conflicts and pending publication confirmations | R-03/11 | Done; no material price/policy conflict found |
 | A-01 | Owner reviews ARCHITECTURE.md/ADR-0001 and records explicit approval or revisions | R-07/18 | Waiting for owner; gates 0.4 |
 | F-01 | After approval, pin stable Next/React/TS/Prisma/auth versions; install lockfile, license/advisory review and clean build on Node 24 | R-17 | Pending A-01; reject observed Prisma RC latest |

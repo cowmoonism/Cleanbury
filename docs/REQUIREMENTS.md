@@ -7,7 +7,7 @@ No CRM/backend requirement is marked implemented by documentation.
 
 | ID | Requirement / acceptance evidence | Target | Current state |
 |---|---|---|---|
-| R-01 | Original 33 files preserved with byte hashes, Git commit and remote tag | 0.3 | Local baseline created; remote verification tracked separately |
+| R-01 | Original 33 files preserved with byte hashes, Git commit and remote tag | 0.3 | Verified locally and remotely; see REPOSITORY.md |
 | R-02 | Responsive premium green/cream public website, usable keyboard forms | 0.4-0.15 | Static CSS exists; browser/WCAG verification pending |
 | R-03 | Public catalog, service/location pages, pricing/offers, FAQ, about, reviews/gallery, contact, privacy/terms/warranty | 0.10-0.15 | Catalog exists; location pages, verified gallery and legal pages missing |
 | R-04 | Accepted lead persisted before success, ID, validation, rate limit, deduplication/idempotency | 0.8 | Preview only |

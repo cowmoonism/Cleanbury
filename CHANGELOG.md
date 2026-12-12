@@ -8,6 +8,8 @@
 - Added dependency-free local integrity/secret-signature checks and SHA-pinned GitHub Actions CI.
 - Recorded launch blockers, technical debt, verification limits and actionable roadmap.
 - Preserved all original website bytes; no changes to customer pricing, legal copy or design.
+- Published the audit branch and PR #1 with passing GitHub CI; settings changes await
+  explicit owner confirmation after automatic approval review rejected the write.
 
 ## [0.2.0] - 2026-12-11
 

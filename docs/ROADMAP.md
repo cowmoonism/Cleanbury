@@ -2,8 +2,9 @@
 
 Current phase: **v0.3.0 repository initialization, audit and architecture planning**.
 Original website preserved locally and remotely at v0.2.0. Static source/browser smoke
-review and engineering proposal/documents completed; remote CI/PR/settings evidence is
-recorded in REPOSITORY.md and the milestone report. Architecture remains unapproved.
+review and engineering proposal/documents completed; remote CI passed and PR #1 is open.
+Settings changes await explicit owner confirmation after automatic approval review blocked
+the write; current settings and exact proposal are recorded in REPOSITORY.md. Architecture remains unapproved.
 No major framework migration or CRM implementation begins before explicit owner approval.
 
 | Milestone | Deliverable | Dependencies / exit criteria |

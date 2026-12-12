@@ -29,19 +29,41 @@ then JavaScript syntax. Job/check name: `static-integrity`. Official checkout v6
 setup-python v6.3.0 actions are pinned to verified full commit SHA values; token is
 read-only and checkout does not persist credentials. No deployment or secret access.
 
-Remote audit branch/PR, exact commit SHA, CI conclusion and settings verification will
-be recorded here after they are executed. The final chat report supplies the latest
-commit/CI identity to avoid a self-referential commit hash inside the same commit.
+Remote audit branch was verified at `7019d543359db56c295d44d58256b7cd7a0796d8`.
+[PR #1](https://github.com/cowmoonism/Cleanbury/pull/1) is open into main; it is not merged.
+Both push and pull-request CI completed successfully for that commit:
+[push run](https://github.com/cowmoonism/Cleanbury/actions/runs/48937947506) and
+[PR run](https://github.com/cowmoonism/Cleanbury/actions/runs/48937949391).
+The check name `static-integrity` was observed from GitHub Actions app ID 15368.
+The final chat report supplies the latest follow-up commit/CI identity to avoid a
+self-referential commit hash inside the same commit.
 
 ## Security settings
 
-Initially observed: GitHub native secret scanning and push protection enabled;
-Dependabot security updates disabled. Planned: preserve scanning, enable eligible
-dependency alerts/updates, protect main from force/deletion, require strict successful
-static-integrity check plus review/conversation resolution, including administrators.
-Use read-only default workflow token and disallow Actions from approving PRs. Apply and
-read back supported settings after CI exists. No visibility, collaborator or paid-plan changes.
+Read-only verification after CI: native secret scanning and push protection enabled;
+no main branch protection; dependency vulnerability alerts not enabled (endpoint 404);
+automated security fixes disabled and not paused. Default Actions workflow token already
+read-only, and Actions cannot approve PRs. Public visibility/main default unchanged.
 
-The owner must arrange an independent reviewer when one approval is required; authors
+An attempted settings update was rejected by the automatic approval review before
+execution. Its stated reason was that the trusted authorization was not specific enough
+for these consequential repository settings. No settings were changed, no alternate
+write mechanism was attempted, and the current state above was read back afterwards.
+
+## Concrete settings awaiting owner approval
+
+- Apply [main-protection.proposed.json](github/main-protection.proposed.json) to main:
+  strict successful `static-integrity` from GitHub Actions app 15368; one independent
+  approval; dismiss stale approvals; resolve conversations; enforce for admins; disable
+  force pushes/deletion. This blocks merging until the branch is up to date, checks pass
+  and another reviewer approves. It affects repository workflow, not website runtime.
+- Enable GitHub dependency vulnerability alerts and automated security-fix PRs. No
+  automatic merge is requested; manifest support applies when dependencies are introduced.
+- Retain existing read-only Actions token/no PR approval, native scanning and push protection.
+
+Owner confirmation is required to clear the automatic approval rejection. No visibility,
+collaborator access, paid-plan or production-deployment changes are part of this proposal.
+
+The owner must arrange an independent reviewer if one approval is required; authors
 cannot approve their own PR. Do not weaken branch protection to merge this audit. No
 production deployment occurs merely from a push or a green integrity workflow.

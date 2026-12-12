@@ -25,8 +25,16 @@ Review date: 2026-12-11. Local Git 2.54.0.windows.1, Python 3.14.5, Node 24.19.0
 - Initial sandbox server was unreachable; browser verification succeeded with the
   second loopback-only server. No production endpoint or real lead destination used.
 
-Final `git diff --check`, negative checker probes, remote SHA/tag, CI and repository
-settings evidence are recorded in the milestone report/REPOSITORY.md after execution.
+- `git diff --cached --check` and `git diff --check`: passed before the documentation commit.
+- All 33 manifest digests and original Git blobs matched current bytes. Baseline main/tag
+  and audit branch refs matched local commit IDs on GitHub.
+- Checker negative probes on temporary copies: missing target, duplicate ID, new heading
+  defect, inline handler and a synthetic GitHub-token signature were all rejected;
+  scanner output did not print the synthetic secret. Clean/restored fixture passed.
+- GitHub push and PR runs for 7019d54 completed successfully; links in REPOSITORY.md.
+  Final evidence-only follow-up is checked again after its push.
+- Repository settings were read back. Protection changes did not execute because automatic
+  approval review rejected the write; see the concrete proposal in REPOSITORY.md.
 
 ## NOT VERIFIED / not applicable yet
 
