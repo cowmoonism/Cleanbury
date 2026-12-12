@@ -9,7 +9,6 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-KNOWN_MISSING_H1 = {"about.html", "faq.html", "pricing.html", "service-areas.html"}
 
 
 class Page(HTMLParser):
@@ -57,10 +56,7 @@ def check():
                 errors.append(f"{label}: missing shared script element {required_id}")
         heading_count = sum(t == "h1" for t, _ in page.tags)
         if heading_count != 1:
-            if label in KNOWN_MISSING_H1 and heading_count == 0:
-                warnings.append(f"{label}: expected one h1 (TD-004)")
-            else:
-                errors.append(f"{label}: expected one h1")
+            errors.append(f"{label}: expected one h1")
         for tag, attrs in page.tags:
             if tag == "script" and not attrs.get("src"):
                 errors.append(f"{label}: inline script requires security review")
