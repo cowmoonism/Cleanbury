@@ -11,6 +11,9 @@ credentials*.json
 
 # Dependencies and generated output
 node_modules/
+public/
+next-env.d.ts
+*.tsbuildinfo
 .next/
 out/
 dist/

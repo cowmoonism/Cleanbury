@@ -1,5 +1,10 @@
 # Cleanbury Platform architecture proposal
 
+Foundation direction approved. Follow FOUNDATION.md for implementation scope and verification.
+
+## Historical v0.3 planning record
+
+
 Status: **PROPOSED - owner approval required before migration**. Reviewed 2026-12-11.
 This document describes future work. No framework/API/database has been installed in
 the application. See ADR-0001 for the approval gate and BUSINESS.md for unresolved policy.

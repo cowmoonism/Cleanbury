@@ -9,6 +9,6 @@ outside Git. Run checks from README, stage intended files, repeat the tracked-fi
 secret scan, and inspect `git diff --cached` before committing. Report real failures.
 
 Open a PR with the concrete behavior/problem, scope, checks run, limitations and any
-debt/decision references. Merge only after required CI and review. Do not bypass main
-protection; when no second reviewer exists the owner must establish a review process,
-not disable safeguards. Production deployment requires separate owner approval.
+debt/decision references. Merge through a PR after CI passes and conversations are
+resolved. Required independent approvals are zero during solo development. Revisit
+when the team grows. Production deployment requires separate owner approval.

@@ -1,0 +1,4 @@
+// Business entities and migrations enter in v0.5 after domain review.
+datasource db {
+  provider = "postgresql"
+}

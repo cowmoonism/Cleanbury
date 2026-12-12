@@ -1,0 +1,34 @@
+{
+  "name": "cleanbury-platform",
+  "version": "0.4.0-dev.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "scripts": {
+    "predev": "node scripts/prepare-site.mjs",
+    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "prebuild": "node scripts/prepare-site.mjs",
+    "build": "next build --webpack",
+    "start": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "db:validate": "prisma validate",
+    "test:site": "node --test tests/site.test.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "prisma": "7.10.1",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  }
+}

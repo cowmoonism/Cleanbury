@@ -1,5 +1,10 @@
 # Development roadmap
 
+Current phase: v0.4.0 foundation. v0.3.0 was merged and tagged. See FOUNDATION.md for active stages.
+
+## Historical v0.3 planning record
+
+
 Current phase: **v0.3.0 repository initialization, audit and architecture planning**.
 Original website preserved locally and remotely at v0.2.0. Static source/browser smoke
 review and engineering proposal/documents completed; remote CI passed and PR #1 is open.

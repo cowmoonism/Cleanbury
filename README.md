@@ -1,35 +1,13 @@
 # Cleanbury Platform
 
 Commercial field service platform for Cleanbury Professional Cleaning Services.
-Current implementation: **v0.2 static website prototype**. v0.3.0 adds an audit,
-engineering documentation and static integrity CI. The proposed platform is not implemented.
+The v0.4 foundation serves the original public pages through Next.js. Forms preview
+requests locally. Run Node 24, `npm ci` and `npm run dev`, then open
+http://127.0.0.1:3000/. The original HTML can also be opened directly.
 
-## Run the prototype
-
-Open `index.html`, or use Python 3.14:
-
-```sh
-python -m http.server 8765 --bind 127.0.0.1
-```
-
-Visit `http://127.0.0.1:8765/index.html`. Serve only locally: this command also exposes
-repository files and is not a production server. There is no build or package install.
-Forms preview entered information in the browser; nothing is submitted, persisted,
-notified or booked. No CRM, API, database, authentication or Telegram integration exists.
-
-## Check changes
-
-```sh
-python scripts/check_static.py
-node --check assets/main.js
-git diff --check
-```
-
-Requires Git and Python; Node is used only for JavaScript syntax validation. No runtime
-third-party dependencies or lockfiles exist. The Python check scans Git-tracked files:
-stage intended additions before the final scan. It checks local links/fragments,
-required shared markup and a limited set of secret signatures. It is not a full audit.
-Four existing missing h1 headings remain visible as known findings (TD-004).
+Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck` and
+`npm run test:site`. Database configuration, environment setup and acceptance
+criteria are in the [foundation plan](docs/FOUNDATION.md).
 
 ## Project documents
 

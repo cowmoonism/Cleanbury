@@ -1,5 +1,10 @@
 # ADR-0001: Modular TypeScript platform with PostgreSQL outbox
 
+Approved for Next.js/TypeScript/PostgreSQL/Prisma foundation. Better Auth remains under evaluation.
+
+## Historical v0.3 planning record
+
+
 Date: 2026-12-11. Status: **Proposed, not approved or implemented**.
 
 ## Context

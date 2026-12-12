@@ -1,5 +1,10 @@
 # Actionable tasks
 
+G-01 through G-03 and A-01 are complete. Active v0.4 work and acceptance criteria are in FOUNDATION.md.
+
+## Historical v0.3 planning record
+
+
 Snapshot: 2026-12-11. Each task is complete only with evidence and the applicable
 milestone checks. Architecture migration is blocked until A-01 approval.
 

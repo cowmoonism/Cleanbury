@@ -1,6 +1,12 @@
 # Changelog
 
-## [0.3.0] - 2026-12-11 (candidate, architecture review and protection approval pending)
+## Unreleased - v0.4 foundation
+
+- Serve the existing site through Next.js and verify HTTP parity in CI.
+- Add isolated development/CI PostgreSQL setup, Prisma validation and a staged implementation plan.
+- Enable main protection with zero independent approvals and both Dependabot features.
+
+## [0.3.0] - 2026-12-11
 
 - Added persistent engineering rules, business/requirements documentation and a factual static-site audit.
 - Proposed a TypeScript modular monolith, relational domain, RBAC, reliable Telegram outbox,

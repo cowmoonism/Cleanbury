@@ -6,9 +6,9 @@ commits and customer interfaces in English. This is a commercial project.
 ## Current scope and sources
 
 - The original static website is preserved at `v0.2.0`; see `docs/baseline-manifest.json`.
-- Work in v0.3.0 is repository setup, audit, architecture proposals and initial CI only.
-- Stop before framework migration or CRM implementation until the owner approves
-  `docs/ARCHITECTURE.md` and proposed ADRs. No architecture is approved implicitly.
+- v0.4 foundation is approved. Follow docs/FOUNDATION.md. Authentication selection
+  awaits the integration spike. Require PR, CI and resolved conversations on main.
+  Independent approval is optional during solo development.
 - Read `docs/BUSINESS.md`, `docs/REQUIREMENTS.md`, `docs/TECH_DEBT.md` and
   `docs/TASKS.md` before changes. The two-page website brief was reviewed on 2026-12-11;
   see BUSINESS.md for its digest and approved scope. Do not publish the internal PDF.
@@ -19,7 +19,7 @@ commits and customer interfaces in English. This is a commercial project.
 
 Routine local edits, justified dependencies, branches, commits, development pushes
 and PRs are authorized. Use `main` plus short-lived `feature/*` or `fix/*` branches,
-Conventional Commits and reviewed PRs. Never force push, rewrite history, bypass
+Conventional Commits and CI-checked PRs. Never force push, rewrite history, bypass
 protection, overwrite remote work, or delete unrelated files. Inspect remote state
 before a push. Do not declare push/CI success without verification.
 

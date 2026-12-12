@@ -15,7 +15,19 @@ concurrency:
 jobs:
   static-integrity:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: cleanbury_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres@127.0.0.1:55432/cleanbury_test
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -27,3 +39,14 @@ jobs:
         run: python scripts/check_static.py
       - name: Check JavaScript syntax
         run: node --check assets/main.js
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --strict-peer-deps
+      - run: npm audit --audit-level=high
+      - run: npm run db:validate
+      - name: Verify database connection with Prisma
+        run: echo 'SELECT 1' | npx --no-install prisma db execute --stdin
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm run test:site
