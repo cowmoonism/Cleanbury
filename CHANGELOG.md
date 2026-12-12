@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.0] - 2026-12-11 (candidate, pending remote verification and owner architecture review)
+## [0.3.0] - 2026-12-11 (candidate, architecture review and protection approval pending)
 
 - Added persistent engineering rules, business/requirements documentation and a factual static-site audit.
 - Proposed a TypeScript modular monolith, relational domain, RBAC, reliable Telegram outbox,

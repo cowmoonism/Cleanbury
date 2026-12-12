@@ -63,6 +63,8 @@ returned no refs; GitHub API size 0). Existing visibility was retained.
 - All 30 pages have titles, descriptions and viewport metadata; no canonical link,
   Open Graph metadata, structured data, sitemap.xml or robots.txt supplied (TD-006).
   No final domain is approved, so canonical URLs must not be invented.
+- No favicon supplied; the browser's implicit /favicon.ico request returned 404 during
+  local smoke testing (TD-006). Other observed page/CSS/JS requests returned 200.
 - FAQ contains warranty/exclusions copy but no standalone privacy policy or terms page.
   Location-specific landing pages are missing. Several extra-service pages use generic
   quote content: do not turn this into fabricated scope or low-quality location pages.

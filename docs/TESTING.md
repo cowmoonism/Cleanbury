@@ -35,6 +35,9 @@ Review date: 2026-12-11. Local Git 2.54.0.windows.1, Python 3.14.5, Node 24.19.0
   Final evidence-only follow-up is checked again after its push.
 - Repository settings were read back. Protection changes did not execute because automatic
   approval review rejected the write; see the concrete proposal in REPOSITORY.md.
+- All 17 local Markdown document links resolved; proposed protection JSON parsed and its
+  required review/admin safeguards were checked. Browser's implicit favicon request
+  returned 404, documented under TD-006; page/CSS/JS requests returned 200.
 
 ## NOT VERIFIED / not applicable yet
 
