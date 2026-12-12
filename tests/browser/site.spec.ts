@@ -39,9 +39,13 @@ test("every page: heading, resources, console, mobile overflow and WCAG rules", 
   expect(errors).toEqual([]);
 });
 
-test("navigation, service pricing and FAQ", async ({ page, isMobile }) => {
+test("navigation, service pricing and FAQ", async ({
+  page,
+  isMobile,
+}, info) => {
   await page.goto("/");
-  await page.keyboard.press("Tab");
+  // WebKit follows Safari's alternate-tab convention for focusing links.
+  await page.keyboard.press(info.project.name === "webkit" ? "Alt+Tab" : "Tab");
   await expect(
     page.getByRole("link", { name: "Skip to content" }),
   ).toBeFocused();

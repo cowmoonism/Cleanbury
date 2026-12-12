@@ -169,9 +169,11 @@ export async function fixture() {
   };
 }
 
+let peerId = 0;
 export function client(auth) {
   const cookies = new Map();
-  const peer = randomBytes(8).toString("hex");
+  // RFC 5737 documentation addresses; one mock proxy peer per browser client.
+  const peer = `192.0.2.${++peerId}`;
   return {
     get cookie() {
       return [...cookies].map(([key, value]) => `${key}=${value}`).join("; ");
