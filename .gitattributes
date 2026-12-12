@@ -1,0 +1,9 @@
+# Preserve the original prototype bytes, including its existing line endings.
+*.html -text
+assets/*.css -text
+assets/*.js -text
+README.txt -text
+*.md text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
