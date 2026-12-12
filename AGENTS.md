@@ -1,0 +1,65 @@
+# Cleanbury development rules
+
+Communicate with the project owner in Russian. Write source, comments, documentation,
+commits and customer interfaces in English. This is a commercial project.
+
+## Current scope and sources
+
+- The original static website is preserved at `v0.2.0`; see `docs/baseline-manifest.json`.
+- Work in v0.3.0 is repository setup, audit, architecture proposals and initial CI only.
+- Stop before framework migration or CRM implementation until the owner approves
+  `docs/ARCHITECTURE.md` and proposed ADRs. No architecture is approved implicitly.
+- Read `docs/BUSINESS.md`, `docs/REQUIREMENTS.md`, `docs/TECH_DEBT.md` and
+  `docs/TASKS.md` before changes. The two-page website brief was reviewed on 2026-12-11;
+  see BUSINESS.md for its digest and approved scope. Do not publish the internal PDF.
+- Preserve the v0.2 visual direction and approved prices. Existing warranty/discount
+  copy matches the brief at the business-policy level but still requires pre-launch legal review.
+
+## Authorization and workflow
+
+Routine local edits, justified dependencies, branches, commits, development pushes
+and PRs are authorized. Use `main` plus short-lived `feature/*` or `fix/*` branches,
+Conventional Commits and reviewed PRs. Never force push, rewrite history, bypass
+protection, overwrite remote work, or delete unrelated files. Inspect remote state
+before a push. Do not declare push/CI success without verification.
+
+Owner approval is required for major architectural rewrites, production deployment,
+destructive database operations, publication of private information, changing repository
+visibility to public, paid infrastructure or subscriptions, price/legal/warranty/payroll
+changes, production test notifications and unrelated external systems.
+
+## Engineering requirements
+
+- Prefer a modular monolith; verify maintained versions, licenses and security advisories
+  from official sources before adding dependencies. Pin versions and commit lockfiles.
+- Server-side validation and authorization are mandatory. Invitation-only staff accounts;
+  MFA for privileged roles; deny by default and test object ownership boundaries.
+- Accepted leads and outbox events must commit atomically before returning success.
+  Telegram failure must never lose a lead. Use bounded retries, redacted logs and an
+  authenticated CRM link. No customer addresses/contact details in Telegram by default.
+- Secrets stay on servers and outside Git/client bundles. Never request passwords or
+  tokens in chat. Authenticate using Git Credential Manager or supported CLI login.
+- No production customer data in development. Private uploads require authorization,
+  content/size checks, quarantine, scanning and short-lived access links.
+- Use integer minor units or decimal for money with explicit currency and historical
+  line-item snapshots. Store UTC instants; business scheduling uses America/New_York
+  with explicit DST handling. Do not invent taxes, discounts or compensation formulas.
+- Never fabricate reviews, credentials, offices, performance metrics or completed work.
+- Preserve independent entity lifecycles and audited business transitions.
+- Accessibility targets WCAG 2.2 AA, verified with automated and manual checks.
+- Document decisions, migration/rollback plans and technical debt with impact and owner
+  decisions. Do not create empty checklist documentation or suppress failing checks.
+
+## Verification and reporting
+
+For the static prototype run `python scripts/check_static.py`,
+`node --check assets/main.js` and `git diff --check`. The Python check scans tracked
+files, so stage intended changes before the final secret check. It is not a full
+HTML validator, security scanner, accessibility certification or browser test suite.
+Known heading defects are reported explicitly under TD-004, not represented as fixed.
+For platform milestones add type/lint/build, integration, authorization and E2E gates.
+
+Update CHANGELOG, ROADMAP, TASKS and TECH_DEBT when relevant. Report milestones in
+Russian with actual scope, decisions, changed files, executed tests, security/debt,
+branch, commit, verified push and CI, limitations and owner decisions. Mark unavailable
+checks NOT VERIFIED. Never call the prototype production-ready.

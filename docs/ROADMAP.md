@@ -1,0 +1,35 @@
+# Development roadmap
+
+Current phase: **v0.3.0 repository initialization, audit and architecture planning**.
+Original website preserved locally and remotely at v0.2.0. Static source/browser smoke
+review and engineering proposal/documents completed; remote CI/PR/settings evidence is
+recorded in REPOSITORY.md and the milestone report. Architecture remains unapproved.
+No major framework migration or CRM implementation begins before explicit owner approval.
+
+| Milestone | Deliverable | Dependencies / exit criteria |
+|---|---|---|
+| 0.2.0 | Existing static website baseline | Completed: original file preservation, verified remote commit/tag |
+| 0.3.0 | Git setup, factual audit, proposed architecture/RBAC/domain/outbox/security, docs and static CI | Remote branch/CI verified, owner review package; no migration |
+| 0.4.0 | Approved TypeScript/Next foundation, layout/tokens, developer environment, CI | Architecture approval; dependency/auth compatibility spike and stable lockfile; no deployment implied |
+| 0.5.0 | PostgreSQL schema/migrations, service boundaries, test data and backup design | Foundation, schema constraints and migration/restore tests |
+| 0.6.0 | Invitation auth, MFA, RBAC, secure admin shell, audit | B-06, auth spike, negative action/object tests |
+| 0.7.0 | Customer/property/lead/job domain and administrative workflows | Secure shell and independent lifecycle invariants |
+| 0.8.0 | Website intake and reliable Telegram notifications | CRM/outbox transaction, spam/idempotency/race/failure tests, dedicated test destination |
+| 0.9.0 | Scheduling/dispatch and conflict prevention | Job/technician model, service boundaries, timezone/DST tests |
+| 0.10.0 | CMS, revision publishing and centralized effective pricing | Publish grants, historical line snapshots; approved pricing remains unchanged |
+| 0.11.0 | Mobile technician job/photo/expense experience | Assigned-object authorization, private uploads and safety checks |
+| 0.12.0 | Estimates/invoices/payments/refunds | B-04 approved finance rules and provider; money/idempotency/snapshot tests |
+| 0.13.0 | Expenses/reimbursement/compensation | B-05 approved formulas/policy and audit/approval separation |
+| 0.14.0 | Operational reporting and integrations | Verified metric definitions and data, safe attribution/privacy |
+| 0.15.0 | Public content/UI/accessibility/local SEO/marketing | Brief publication confirmations, domain, verified assets/legal/label evidence |
+| 0.16.0 | Security/performance/operations readiness | Authorization regression, restore drill, measured performance, runbooks and owner risk decisions |
+| 1.0.0 | Approved production launch | Successful applicable gates and explicit production approval |
+
+Dependency clarification: initial catalog IDs/pricing snapshots needed for 0.7/0.8 may
+precede the 0.10 CMS editing interface; do not wait until CMS to enforce historical
+pricing. Design expense upload/authorization foundations when photos arrive in 0.11;
+payroll calculations remain deferred to approved 0.13 rules. Security/accessibility/
+documentation/testing apply continuously rather than only in final milestones.
+
+No calendar delivery dates or paid infrastructure commitments have been approved.
+Update milestones when evidence changes; record scope adjustments and unresolved decisions.

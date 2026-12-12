@@ -1,0 +1,55 @@
+# Security requirements and verification plan
+
+Status: initial source audit and future control plan, 2026-12-11. No claim of compliance,
+production readiness, penetration testing or full ASVS coverage is made. Current static
+form sends no data. See AUDIT.md for actual observations and THREAT_MODEL.md for threats.
+
+## Current controls and gaps
+
+Original files scanned for selected secret patterns; none found. Existing script echoes
+form values with textContent. Repository ignore rules now exclude secrets, local tools
+and private brief inputs; CI scans tracked text and local link integrity with read-only
+permissions. GitHub's native secret scanning/push protection were observed enabled.
+No deployed server/headers, dependency security posture or runtime auth was tested.
+The local signature scanner misses unknown/encoded secrets and is not a complete DLP tool.
+
+## Required platform controls
+
+| Area | Control | Required evidence / milestone |
+|---|---|---|
+| Identity/session | Invite-only maintained auth, privileged MFA, step-up, revocation, secure cookies, recovery | Session/recovery/deactivation and brute-force tests, 0.6 |
+| Authorization | Deny by default; role/action/object/field policy on every API/server action/upload | Negative role/object matrix and mass-assignment tests, 0.6 onward |
+| Input/data | Bounded schemas, parameterized queries, output encoding, strict DTOs, generic errors | Injection/XSS/oversized-input regressions, 0.5 onward |
+| Browser boundary | CSRF/origin validation, exact CORS allowlist, TLS, CSP, frame restrictions, no-store staff responses | Header/session/cross-origin staging checks, 0.4-0.8 |
+| Abuse | Server/distributed rate limits, spam controls, bounded body/query pagination, timeouts | Concurrency/abuse tests and resource measurements, 0.8 |
+| SSRF/redirects | No arbitrary server fetches; allowlisted integration hosts and CRM URL; safe redirects | Host/redirect/IP edge-case tests, integration milestones |
+| Uploads | Object authorization, random paths, quarantine, content sniffing, size limits, malware scan, signed access | Cross-user/type/path/size and revoked access tests, 0.11 |
+| Financial integrity | Versioned approvals and historical snapshots, decimal/minor units, idempotent provider events | Rounding/concurrency/replay tests, 0.12 |
+| Scheduling integrity | Transactional holds/conflict constraints, explicit timezone and DST | Concurrent reservation and DST gap/fold tests, 0.9 |
+| Privacy | Minimal collection/Telegram payloads, retention/deletion rules, no production data in dev | Redaction/retention/export tests, before real lead collection |
+| CMS | Typed safe content, no executable HTML/JS, publish grants and revision audit | Stored XSS/publish/rollback tests, 0.10 |
+| Supply chain | Lockfiles, SHA-pinned actions, advisory/license/SBOM review, least privilege, secret scanning | CI evidence and reviewed updates, 0.4 onward |
+| Operations | Encrypted separate backups, restore drills, secret rotation, protected audit logs, monitoring | Measured restore/incident exercise, before 1.0 |
+
+Adopt the applicable Level 2 requirements of [OWASP ASVS](https://asvs.owasp.org/),
+review current [OWASP API guidance](https://owasp.org/www-project-api-security/) and
+[NIST SSDF](https://csrc.nist.gov/projects/ssdf) during foundation threat review. Create
+control-to-test mappings incrementally; a checklist is not evidence of implementation.
+
+## Deployment and incident rules
+
+Staging/production have separate databases, buckets, secrets and bot destinations.
+Never enable HSTS broadly until approved domains/subdomains all support HTTPS. Develop
+CSP against actual inline-style requirements; do not disable controls to make tests pass.
+No private CRM caching by public service workers or indexing/analytics. robots.txt is
+not access control. No production deployment, paid service or real-channel test without approval.
+
+Log trace/event IDs and safe error classifications, not names/contact data/comments,
+session secrets, DB credentials or bot URLs. Restrict audit access and prevent ordinary
+staff from editing event history. Decide retention with the owner before collecting data.
+
+Suspected incident: restrict affected credentials/service through an approved operational
+process, preserve safe evidence, notify the owner, rotate exposed secrets securely, assess
+data impact and restore from tested backups if needed. Exact notification/retention/legal
+obligations require qualified review; no policy is invented here. Security reports should
+use the owner's existing private communication channel; never publish exploit data or secrets.
