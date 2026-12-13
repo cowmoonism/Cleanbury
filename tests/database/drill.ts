@@ -12,7 +12,6 @@ import {
   mkdtempSync,
   mkdirSync,
   readdirSync,
-  writeFileSync,
 } from "node:fs";
 import pg from "pg";
 import { connect } from "../../src/server/database.ts";
@@ -203,16 +202,13 @@ try {
 }
 
 // Deploy the real first revision alone, then test the rest on populated tables.
-mkdirSync(root + "/migrations");
+mkdirSync(root + "/prisma/migrations", { recursive: true });
 for (const part of [migrations[0], "migration_lock.toml"])
-  cpSync("prisma/migrations/" + part, root + "/migrations/" + part, {
+  cpSync("prisma/migrations/" + part, root + "/prisma/migrations/" + part, {
     recursive: true,
   });
-cpSync("prisma/schema.prisma", root + "/schema.prisma");
-writeFileSync(
-  root + "/prisma.config.ts",
-  readFileSync("prisma.config.ts", "utf8").replaceAll('"prisma/', '"'),
-);
+cpSync("prisma/schema.prisma", root + "/prisma/schema.prisma");
+cpSync("prisma.config.ts", root + "/prisma.config.ts");
 deploy(root + "/prisma.config.ts");
 await inspect(source, false);
 recovery(container);
