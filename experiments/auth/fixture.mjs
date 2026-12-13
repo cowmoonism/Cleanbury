@@ -37,6 +37,19 @@ export async function fixture() {
     secret: randomBytes(48).toString("base64url"),
     database: pool,
     trustedOrigins: ["https://auth.example.invalid"],
+    databaseHooks: {
+      session: {
+        create: {
+          async before({ userId }) {
+            const staff = await pool.query(
+              "SELECT user_id FROM staff WHERE user_id=$1 AND enabled",
+              [userId],
+            );
+            if (!staff.rowCount) return false;
+          },
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -86,12 +99,10 @@ export async function fixture() {
     CREATE TABLE test_job (id text PRIMARY KEY, technician_id text NOT NULL REFERENCES "user"(id));
     CREATE TABLE verified_session (session_id text PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE);
     CREATE TABLE spent_totp (digest text PRIMARY KEY, expires_at timestamptz NOT NULL);`);
-  const auth = sessionPolicy(
-    betterAuth(options),
-    pool,
-    randomBytes(32),
-    events,
-  );
+  const replayKey = randomBytes(32);
+  const createHandler = () =>
+    sessionPolicy(betterAuth(options), pool, replayKey, events);
+  const auth = createHandler();
   const digest = (token) => createHash("sha256").update(token).digest("hex");
   async function provision(email, password, role, client = pool) {
     const id = randomUUID();
@@ -150,7 +161,16 @@ export async function fixture() {
     return { accepted: true }; // Never return the bearer token to the inviter/client.
   }
   async function accept({ token, email, password, ...extra }) {
-    if (Object.keys(extra).length || password.length < 12)
+    if (
+      Object.keys(extra).length ||
+      typeof password !== "string" ||
+      password.length < 12 ||
+      password.length > 128 ||
+      typeof token !== "string" ||
+      !/^[\w-]{43}$/.test(token) ||
+      typeof email !== "string" ||
+      email.length > 254
+    )
       throw new Error("Invalid invitation");
     const client = await pool.connect();
     try {
@@ -200,6 +220,7 @@ export async function fixture() {
   }
   return {
     auth,
+    createHandler,
     resetFactor,
     pool,
     mail,

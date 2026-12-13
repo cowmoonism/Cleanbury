@@ -171,6 +171,14 @@ test(
         }
         const token = await invitation("invite@example.invalid");
         await assert.rejects(
+          f.accept({
+            token: randomBytes(32).toString("base64url"),
+            email: "invite@example.invalid",
+            password,
+          }),
+          /Invalid invitation/,
+        );
+        await assert.rejects(
           f.accept({ token, email: "other@example.invalid", password }),
         );
         await assert.rejects(
@@ -189,6 +197,13 @@ test(
           attempts.filter((a) => a.status === "fulfilled").length,
           1,
         );
+        const accounts = await f.pool.query(
+          'SELECT staff.role, u."emailVerified" FROM "user" u JOIN staff ON staff.user_id=u.id WHERE u.email=$1',
+          ["invite@example.invalid"],
+        );
+        assert.deepEqual(accounts.rows, [
+          { role: "technician", emailVerified: true },
+        ]);
         await assert.rejects(
           f.accept({ token, email: "invite@example.invalid", password }),
         );
@@ -289,7 +304,7 @@ test(
             .status,
           200,
         );
-        const peers = [client(f.auth), client(f.auth)];
+        const peers = [client(f.auth), client(f.createHandler())];
         for (const peer of peers) {
           assert.equal(
             (await peer.call("/sign-in/email", { email, password })).data
@@ -323,6 +338,12 @@ test(
         await assert.rejects(f.resetFactor(tech.cookie, id), /Forbidden/);
         await assert.rejects(f.resetFactor(enrolled.cookie, id), /Forbidden/);
         await f.resetFactor(admin.cookie, id);
+        const disabled = client(f.auth);
+        assert.equal(
+          (await disabled.call("/sign-in/email", { email, password })).status,
+          401,
+        );
+        assert.equal(await f.authorize(disabled.cookie, "admin"), 401);
         for (const peer of [...peers, enrolled])
           assert.equal(await f.authorize(peer.cookie, "admin"), 401);
         assert.equal(

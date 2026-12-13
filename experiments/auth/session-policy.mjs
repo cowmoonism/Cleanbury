@@ -33,7 +33,7 @@ export function sessionPolicy(native, pool, key, events) {
     try {
       await db.query("BEGIN");
       const user = await db.query(
-        'SELECT id FROM "user" WHERE id=$1 AND "twoFactorEnabled" IS TRUE FOR UPDATE',
+        'SELECT u.id FROM "user" u JOIN staff ON u.id=staff.user_id WHERE u.id=$1 AND u."twoFactorEnabled" IS TRUE AND staff.enabled FOR UPDATE',
         [userId],
       );
       let accepted = user.rowCount === 1;
