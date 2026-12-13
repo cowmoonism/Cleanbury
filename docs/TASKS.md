@@ -10,7 +10,7 @@ v0.5.0 is released. Client copy and staff access are separate reviews.
 | D-01 R-08/11/18 | Real empty and populated migration, FK, positive USD cents, ownership and restore drill | CI evidence in TESTING.md |
 | D-02 R-04/05 | Same-key concurrency, changed-body conflict, three rollback cases and independent failure | Internal only. Public L-01 and N-01 remain open |
 | D-03 R-17/18 | Denied DDL, direct PII, role escalation and state injection. Restored runtime queries succeed | Verified on disposable PostgreSQL |
-| I-01 R-07 | Prisma-backed application sessions and deny-by-default role/object tests | v0.6, confirm B-06 and review ADR-0002 |
+| I-01 R-07 | Prisma-backed application sessions and deny-by-default role/object tests | Application CI passed. B-06, recovery policy and independent security review remain |
 | O-01 R-18 | Protected off-host copies and timed point-in-time recovery | Pending B-10 and provisioning |
 | F-03 R-02/03 | Migrate page families with unchanged public behavior | Open under TD-003 |
 

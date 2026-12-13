@@ -186,3 +186,126 @@ model AuditEvent {
 
   @@unique([leadId, action])
 }
+
+enum StaffRole {
+  OWNER
+  ADMINISTRATOR
+  MANAGER
+  DISPATCHER
+  TECHNICIAN
+  ACCOUNTANT
+}
+
+model User {
+  id               String      @id
+  name             String
+  email            String      @unique
+  emailVerified    Boolean     @default(false)
+  image            String?
+  createdAt        DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @db.Timestamptz(3)
+  twoFactorEnabled Boolean     @default(false)
+  role             StaffRole   @default(TECHNICIAN)
+  enabled          Boolean     @default(false)
+  accounts         Account[]
+  sessions         Session[]
+  twoFactor        TwoFactor[]
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Session {
+  id         String    @id
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  token      String    @unique
+  expiresAt  DateTime  @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+  ipAddress  String?
+  userAgent  String?
+  verifiedAt DateTime? @db.Timestamptz(3)
+  seenAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@index([value])
+}
+
+model TwoFactor {
+  id                      String    @id
+  userId                  String    @unique
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  secret                  String
+  backupCodes             String
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+}
+
+model StaffInvite {
+  id        String    @id @default(uuid())
+  digest    String    @unique @db.Char(64)
+  email     String
+  role      StaffRole
+  issuer    String?
+  expiresAt DateTime  @db.Timestamptz(3)
+  closedAt  DateTime? @db.Timestamptz(3)
+
+  @@index([issuer])
+}
+
+model SpentCode {
+  digest    String   @id @db.Char(64)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model SecurityEvent {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor         String?
+  target        String?
+  action        String   @db.VarChar(32)
+  success       Boolean
+  correlationId String   @db.Uuid
+  createdAt     DateTime @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
+model Throttle {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}

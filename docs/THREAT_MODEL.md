@@ -65,3 +65,13 @@ delivery semantics. Mitigate through separate backups, audit/review, minimizatio
 operator-visible ambiguity. No real customer data or external bot messages are needed
 for the initial threat verification suite. Security controls remain unimplemented until
 their respective milestones and evidence are recorded.
+
+## Staff integration review
+
+| Threat | Mitigation | Residual work |
+|---|---|---|
+| Signup, invitation theft, concurrent acceptance | No raw provider, digest, expiry, recipient and issuer checks, transactional claim | Approved delivery channel and mailbox security |
+| Stale MFA, code replay, lost factor | Fresh session proof, database uniqueness, recovery code, cancellation and locked reset | Clock skew, multi-host tests and independent recovery proof |
+| ID substitution or concurrent demotion | Live actor and target checks, advisory lock, scoped deletes and SQL owner guard | Test future CRM access per object and field |
+| CSRF, XSS or token leakage | Exact Origin, POST, fragment handling, no referrers, HttpOnly and restricted logs | Nonces, TLS and proxy testing |
+| Audit forgery, key loss or abuse | Restricted grants, correlation IDs, versioned key overlap and shared limits | Trusted DB operators, atomicity gaps, cleanup, independent alerting and key retirement |

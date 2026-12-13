@@ -1,5 +1,21 @@
 # ADR-0002: Authentication candidate and security acceptance
 
+## v0.6 implementation decision
+
+Retain pinned Better Auth 1.7.30 for the controlled application candidate with
+[Prisma adapter](https://better-auth.com/docs/adapters/prisma), [two-factor plugin](https://better-auth.com/docs/plugins/2fa)
+and [versioned secrets](https://better-auth.com/docs/reference/options). Recheck
+[advisories](https://github.com/better-auth/better-auth/security/advisories)
+and the complete locked graph before every upgrade. Prefer provider functionality
+over custom factors. Keep the outer assurance and replay checks because raw
+account flags and native TOTP acceptance alone failed both original gates.
+
+[Application verification](../TESTING.md) supersedes the experiment-only status
+below for Prisma, persistent events and tested recovery scenarios. Retain the
+original experiment as an independent regression gate. Production approval,
+key retirement, distributed hardening and a phishing-resistant factor decision
+remain open. Evaluate passkeys before enabling privileged live access.
+
 ## v0.5 owner decision
 
 Better Auth is conditionally approved as the primary candidate. Final approval

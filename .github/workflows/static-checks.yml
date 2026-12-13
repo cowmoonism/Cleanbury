@@ -63,6 +63,18 @@ jobs:
         run: npm run test:database
       - run: npm run test:site
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Staff browser, Prisma, authorization and rotation
+        run: npm run test:staff
+      - name: Archive only synthetic staff interface screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staff-ui
+          path: |
+            test-results/staff-login.png
+            test-results/staff-dashboard.png
+            test-results/staff-mobile.png
+          if-no-files-found: error
+          retention-days: 5
       - run: npm run test:browser
       - name: Authentication security acceptance gates
         if: ${{ !cancelled() }}

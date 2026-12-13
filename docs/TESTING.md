@@ -1,5 +1,25 @@
 # Verification record and strategy
 
+## v0.6 staff evidence
+
+[Run 49069093085](https://github.com/cowmoonism/Cleanbury/actions/runs/49069093085)
+passed on 53f0af4. Reproduce in the isolated workflow with the database drill
+before npm run test:staff. No real mail, employee, customer or external system.
+The loopback application uses built Next, Prisma, PostgreSQL and Chromium.
+
+- PASS for bootstrap, issuer and recipient boundaries, stale/expired/cancelled
+  and concurrent redemption, disallowed fields, origin, disabled signup and owner guard.
+- PASS for browser login, enrollment, protected dashboard, axe on entry and
+  dashboard, mobile overflow, cookie flags, stale proof and cross-request replay.
+- PASS for direct API and session ownership denials, delegated role limits,
+  role changes, locking, activation, password change/reset, one-time recovery,
+  rate limiting, session timeouts, logout, individual and global revocation.
+- PASS for restricted SQL, persistent events, sampled log redaction and recovery
+  using the prior key after a versioned restart. The required job also runs
+  the original PoC, migration, pricing, encrypted restore and public site tests.
+- NOT VERIFIED for production TLS, timing resistance, independent security
+  assessment, full manual WCAG, distributed clock skew and final key retirement.
+
 ## v0.5 database evidence, 2026-12-12
 
 [Run 49052225895](https://github.com/cowmoonism/Cleanbury/actions/runs/49052225895/job/150883743751)

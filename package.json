@@ -1,6 +1,6 @@
 {
   "name": "cleanbury-platform",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,9 +21,11 @@
     "test:database": "node --conditions=react-server tests/database/drill.ts",
     "test:site": "node --test tests/site.test.mjs",
     "lint": "eslint .",
-    "format:check": "prettier --check \"src/**/*.ts\" \"prisma/*.ts\" \"*.ts\" \"*.mjs\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,mjs}\" \"experiments/**/*.mjs\" assets/main.js package.json",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"prisma/*.ts\" \"*.ts\" \"*.mjs\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,mjs}\" \"experiments/**/*.mjs\" assets/main.js package.json",
     "test:browser": "playwright test",
-    "test:auth": "node --test experiments/auth/auth.test.mjs"
+    "test:auth": "node --test experiments/auth/auth.test.mjs",
+    "staff:bootstrap": "node --conditions=react-server scripts/bootstrap.ts",
+    "test:staff": "node tests/staff/suite.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -32,7 +34,8 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "better-auth": "1.7.30"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -40,7 +43,6 @@
     "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
-    "better-auth": "1.7.30",
     "eslint": "10.17.0",
     "prettier": "3.10.2",
     "prisma": "7.10.1",

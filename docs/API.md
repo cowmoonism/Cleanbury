@@ -1,8 +1,25 @@
 # Internal application contracts
 
-The Next.js public process only exposes GET /api/health for liveness. No CRM,
-authentication, database health or lead submission route is mounted. The estimate
-form is an unsent preview. [Service code](../src/server/lead.ts) is internal.
+GET /api/health provides liveness. No customer or lead HTTP API is mounted.
+The estimate form is an unsent preview. The development-only staff facade
+accepts POST /api/staff/{action}, exact configured Origin and application/json,
+no query string, at most 4096 bytes and only the fields defined in
+src/server/staff/handler.ts. No direct /api/auth provider endpoint is mounted.
+
+| Actions | Boundary |
+|---|---|
+| login, recover, reset, accept | Synthetic credentials, recovery proof or invitation. No signup, redirect or self-selected role |
+| enroll, totp, backup, logout | Password session for enrollment, MFA proof for grant, logout also cancels pending challenges |
+| password, revoke, revoke-all | Verified own session. Current password except for individual own-session revocation |
+| invite, cancel, role, activate, deactivate, reset-factor | Verified session, password, live role and target checks per [RBAC](RBAC.md) |
+
+Expect 200 for success, generic 403 on denial, 429 on limit and 503 when
+unavailable. Recovery gives a generic reply for an eligible or unknown address.
+Only enrollment returns factor material. Treat it as secret. No-store responses.
+
+## Internal intake
+
+ [Service code](../src/server/lead.ts) is internal.
 
 acceptLead(db, input, context) requires a first name for follow-up, either email
 or a US phone for contact and one active requestedCode for routing. An address,
