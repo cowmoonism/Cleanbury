@@ -1,6 +1,5 @@
 "use client";
-import Image from "next/image";
-import logo from "./cleanbury.png";
+import { BrandImage } from "../brand/image.tsx";
 import {
   useState,
   useRef,
@@ -586,12 +585,7 @@ export function Workspace({
     <div className="crm">
       <aside>
         <a className="crm-brand" href={link("dashboard")}>
-          <Image
-            src={logo}
-            sizes="225px"
-            alt="Cleanbury Professional Cleaning Services"
-            loading="eager"
-          />
+          <BrandImage />
         </a>
         <nav aria-label="CRM">
           {areas

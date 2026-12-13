@@ -36,7 +36,7 @@ def check():
     errors = []
     pages = {p.resolve(): Page(p) for p in ROOT.glob("*.html")}
     baseline = json.loads((ROOT / "docs/foundation-baseline.json").read_text(encoding="utf-8"))
-    sources = [*pages, ROOT / "assets/main.js", ROOT / "assets/styles.css"]
+    sources = [*pages, ROOT / "assets/main.js", ROOT / "assets/styles.css", *ROOT.glob("assets/cleanbury*")]
     current = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                for p in sources}
     for name in current.keys() | baseline["files"].keys():
