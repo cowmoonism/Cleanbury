@@ -41,7 +41,7 @@ function reply(
 }
 export async function GET(req: Request) {
   const s = settings();
-  if (!s || new URL(req.url).origin !== s.origin)
+  if (!s || req.headers.get("host") !== new URL(s.origin).host)
     return reply(200, { services: [] });
   try {
     const services = await database().service.findMany({
@@ -83,7 +83,7 @@ export async function POST(req: Request) {
   if (!s) return reply(404);
   if (
     req.headers.get("origin") !== s.origin ||
-    new URL(req.url).origin !== s.origin ||
+    req.headers.get("host") !== new URL(s.origin).host ||
     new URL(req.url).search ||
     (req.headers.get("sec-fetch-site") &&
       req.headers.get("sec-fetch-site") !== "same-origin")
