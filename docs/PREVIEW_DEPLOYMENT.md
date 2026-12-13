@@ -1,28 +1,30 @@
 # Static client preview
 
-Status on 2026-12-12: local Chromium PASS, hosted deployment NOT VERIFIED.
-No authenticated Render workspace was confirmed. No service, DNS, public URL,
-hosted commit or charge is claimed. Requested name cleanbury-preview, subject
-to availability. The GitHub repository was already public at inspection. Limit
-the Render GitHub App to cowmoonism/Cleanbury. Treat the artifact as public.
+Verified 2026-12-12 in anonymous Chromium over HTTPS on Render Static Sites.
+[cleanbury-preview](https://cleanbury-preview.onrender.com/) served the deployment
+from 387c197b9189348543fc0cd643474eafa5cae50a. The GitHub repository was already
+public. The Blueprint uses its public URL. Limit any GitHub App connection to
+cowmoonism/Cleanbury. Treat the artifact and repository as publicly readable.
 
 ## Source and limits
 
-Use a Render Static Site and the reviewed feature/client-preview branch only.
-The source tree derives from v0.5 release candidate be91510. The deployment
-commit is the reviewed branch head recorded in the preview PR. Do not point at
+Use only feature/client-preview. Public inputs match v0.5.0 (fff257d).
+Do not point at
 main or authentication development. Build with `node scripts/preview.mjs`.
 Publish only `./dist`. No secrets, custom domains, database, functions, API,
 tracking or paid instance. Use the reviewed render.yaml via a Blueprint on
 this branch. Disable PR previews and require successful checks before automatic
 deployment. Keep branch write access limited to reviewed preview updates.
-Do not deploy before verifying the approved version, workspace and billing limits.
+The Blueprint requests checksPass. Automatic updates from a public URL remain
+unverified until a subsequent successful CI run produces a matching Render event.
+If missing, connect the scoped GitHub App and check service and Blueprint settings.
+Until confirmed, manually select only a reviewed green SHA in the service dashboard.
 
 [Static sites](https://render.com/docs/static-sites) include a managed HTTPS
 onrender.com address. [Hobby](https://render.com/pricing) has a $0 base fee,
 5 GB outbound traffic and 500 standard pipeline minutes per workspace per month
-on the reviewed plan. Check actual remaining usage, legacy plans, spending and
-overage behavior before activation. Require a zero-cost configuration. No paid
+on the verified plan. The dashboard showed $0.00 and no payment method. Check usage and
+overage behavior before updates. Require a zero-cost configuration. No paid
 overages are authorized. Render describes Hobby for individuals and prototypes.
 Its [terms](https://render.com/terms) and [acceptable use](https://render.com/aup)
 apply. This is an unpaid prototype, no hosting resale or live operations.
@@ -44,6 +46,7 @@ Run `node tests/preview.mjs` after the build. Without PREVIEW_URL the test serve
 the artifact on loopback using configured headers. Local evidence covers both
 1440 and 390 widths, 778 anchor references per viewport, prices, resource and
 console checks, menu, FAQ, form, no submission requests and nine excluded paths.
+The same checks passed on the hosted origin, including all four prices.
 Screenshots stay under ignored .local/evidence. After linking, confirm HTTPS and
 the deployed SHA, set PREVIEW_URL to the actual origin without a trailing slash
 and rerun the browser checks anonymously. Share only after remote verification.
