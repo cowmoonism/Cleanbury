@@ -10,6 +10,7 @@ import {
   type Data,
   type Entity,
 } from "../../crm/shared.ts";
+import { dispatchCounts } from "./board.ts";
 import { notifications, indicators } from "./deliveries.ts";
 import { check, fields, id } from "./mutations.ts";
 import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
@@ -214,6 +215,7 @@ export async function read(
     return {
       title,
       metrics,
+      schedule: await dispatchCounts(tx),
       columns: headers,
       rows: leadRows(
         await tx.lead.findMany({

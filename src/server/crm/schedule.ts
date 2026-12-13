@@ -1,0 +1,524 @@
+import "server-only";
+import type { Tx } from "../staff/runtime.ts";
+import type { Data } from "../../crm/shared.ts";
+import {
+  fieldSteps,
+  local,
+  validDay,
+  weekday,
+  nextStages,
+  instant,
+  clock,
+  minute,
+  openStages,
+  hours,
+} from "../../crm/time.ts";
+import { check, fields, id, Invalid } from "./mutations.ts";
+
+export class Conflict extends Invalid {}
+function requireFree(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Conflict(message);
+}
+function authorize(ok: unknown): asserts ok {
+  if (!ok) throw Error();
+}
+const current = { released: null };
+const active = { stage: { in: openStages } };
+const planners = ["OWNER", "ADMINISTRATOR", "MANAGER", "DISPATCHER"];
+export const leadsTeam = (role: string) => planners.slice(0, 3).includes(role);
+export const plans = (role: string) => planners.includes(role);
+const stale =
+  "The record has changed. Close this form and refresh before trying again.";
+function int(s: string, max: number, min = 0) {
+  check(
+    /^\d{1,8}$/.test(s) && +s >= min && +s <= max,
+    "Enter a valid number of minutes.",
+  );
+  return +s;
+}
+export const employee = {
+  enabled: true,
+  twoFactorEnabled: true,
+  role: "TECHNICIAN" as const,
+};
+export const present = {
+  active: true,
+  OR: [{ userId: null }, { user: employee }],
+};
+export const rules = {
+  where: { removed: null },
+  orderBy: { day: "desc" as const },
+};
+export function civil(r: {
+  day: Date;
+  weekday: number;
+  kind: string;
+  start: number;
+  end: number;
+  id: string;
+}) {
+  return {
+    id: r.id,
+    day: r.day.toISOString().slice(0, 10),
+    weekday: r.weekday,
+    kind: r.kind,
+    start: r.start,
+    end: r.end,
+  };
+}
+type Slot = { start: Date; end: Date; before: number; after: number };
+const buffered = (s: Slot) => [
+  +s.start - s.before * 60000,
+  +s.end + s.after * 60000,
+];
+function within(s: Slot, list: ReturnType<typeof civil>[]) {
+  const [a, b] = buffered(s);
+  const day = local(s.start).slice(0, 10);
+  const { shift, blocks } = hours(list, day);
+  if (!shift) return false;
+  const left = local(new Date(a)),
+    right = local(new Date(b));
+  if (!left.startsWith(day) || !right.startsWith(day)) return false;
+  const lo = minute(left.slice(11)),
+    hi = minute(right.slice(11));
+  return (
+    lo >= shift.start &&
+    hi <= shift.end &&
+    !blocks.some((x) => x.start < hi && lo < x.end)
+  );
+}
+function slot(b: Data) {
+  const start = instant(b.day, b.time);
+  check(start, "Choose a valid, unambiguous Eastern date and time.");
+  const duration = int(b.duration, 1439, 1);
+  const before = int(b.before, 240),
+    after = int(b.after, 240);
+  const end = new Date(+start + duration * 60000);
+  const lo = minute(b.time) - before,
+    hi = lo + before + duration + after;
+  check(
+    lo >= 0 &&
+      hi < 1440 &&
+      +instant(b.day, clock(lo))! === +start - before * 60000 &&
+      +instant(b.day, clock(hi))! === +end + after * 60000 &&
+      +instant(b.day, clock(hi - after))! === +end,
+    "Visit and buffers must fit one Eastern date without a clock change.",
+  );
+  check((b.notes || "").length <= 500 && (b.instructions || "").length <= 500);
+  return {
+    start,
+    end,
+    before,
+    after,
+    notes: b.notes || "",
+    instructions: b.instructions || "",
+  };
+}
+async function available(
+  tx: Tx,
+  s: Slot,
+  crew: string[],
+  jobId: string,
+  except?: string,
+) {
+  const [a, b] = buffered(s);
+  const team = await tx.technician.findMany({
+    where: { id: { in: crew }, ...present },
+    include: { hours: rules },
+  });
+  requireFree(
+    team.length === crew.length,
+    "Choose active technicians with valid staff access.",
+  );
+  for (const t of team)
+    requireFree(
+      within(s, t.hours.map(civil)),
+      t.name +
+        " is outside working hours or unavailable. Check breaks and travel buffers.",
+    );
+  const neighbors = await tx.visit.findMany({
+    where: {
+      ...active,
+      id: { not: except },
+      start: { lt: new Date(b + 240 * 60000) },
+      end: { gt: new Date(a - 240 * 60000) },
+      OR: [
+        { jobId },
+        { assignments: { some: { ...current, technicianId: { in: crew } } } },
+      ],
+    },
+    select: { start: true, end: true, before: true, after: true, jobId: true },
+  });
+  for (const other of neighbors) {
+    const [c, d] = buffered(other);
+    requireFree(
+      d <= a || b <= c,
+      (jobId === other.jobId ? "This job" : "A technician") +
+        " already has an overlapping visit or travel buffer at " +
+        local(other.start) +
+        " ET.",
+    );
+  }
+}
+export async function writeSchedule(
+  tx: Tx,
+  actor: string,
+  role: string,
+  action: string,
+  b: Data,
+  correlationId: string,
+) {
+  // All writers hold the same transaction lock as staff revocation and job changes.
+  const field = role === "TECHNICIAN";
+  authorize(plans(role) || (field && action === "transition"));
+  async function audit(
+    entity: string,
+    target: string,
+    event: string,
+    body: string,
+  ) {
+    const a = await tx.activity.create({
+      data: {
+        actor,
+        entity,
+        target,
+        action: event,
+        success: true,
+        correlationId,
+      },
+      select: { id: true },
+    });
+    await tx.recordNote.create({ data: { activityId: a.id, body } });
+  }
+  if (action === "profile" || action === "hours") {
+    const create = action === "profile" && !b.id;
+    if (action === "profile") authorize(leadsTeam(role));
+    const t = create
+      ? null
+      : await tx.technician.findUniqueOrThrow({ where: { id: id(b.id) } });
+    if (t) requireFree(String(t.version) === b.version, stale);
+    let key = t?.id,
+      record = "";
+    if (action === "profile") {
+      fields(b, "id version name userId skills regions notes active");
+      check(
+        b.name &&
+          b.name.length <= 80 &&
+          ["yes", "no"].includes(b.active) &&
+          [b.skills, b.regions, b.notes].every((v) => !v || v.length <= 500),
+      );
+      if (role === "MANAGER" && t?.userId && !b.userId) b.userId = t.userId;
+      if (b.userId) {
+        authorize(
+          role === "OWNER" ||
+            role === "ADMINISTRATOR" ||
+            t?.userId === b.userId,
+        );
+        await tx.user.findFirstOrThrow({
+          where: { id: b.userId, ...employee },
+          select: { id: true },
+        });
+        requireFree(
+          !(await tx.technician.count({
+            where: { userId: b.userId, id: { not: key } },
+          })),
+          "This account already has a profile.",
+        );
+      }
+      if (t?.userId && !b.userId)
+        authorize(role === "OWNER" || role === "ADMINISTRATOR");
+      const profile = {
+        name: b.name,
+        active: b.active === "yes",
+        skills: b.skills || "",
+        regions: b.regions || "",
+        notes: b.notes || "",
+        userId: b.userId || null,
+      };
+      if (t) {
+        if (t.userId && profile.userId !== t.userId)
+          requireFree(
+            !(await tx.assignment.count({
+              where: { technicianId: t.id, ...current, visit: active },
+            })),
+            "Resolve current assignments before changing the linked account.",
+          );
+        await tx.technician.update({
+          where: { id: t.id, version: t.version },
+          data: { ...profile, version: { increment: 1 } },
+        });
+      } else key = (await tx.technician.create({ data: profile })).id;
+      record =
+        (profile.active ? "Active" : "Inactive") +
+        " profile. " +
+        (t?.userId !== profile.userId
+          ? "Account link updated."
+          : "Details updated.");
+    } else {
+      fields(b, "id version kind weekday day start end remove");
+      check(t);
+      if (b.remove) {
+        const result = await tx.shift.updateMany({
+          where: { id: id(b.remove), technicianId: t.id, removed: null },
+          data: { removed: new Date() },
+        });
+        requireFree(result.count === 1, stale);
+        record = "Removed availability rule " + b.remove;
+      } else {
+        check(
+          validDay(b.day) &&
+            ["WEEKLY", "OFF", "EXTRA", "BLOCK"].includes(b.kind),
+        );
+        const weekly = ["WEEKLY", "OFF"].includes(b.kind);
+        const wd = weekly ? int(b.weekday, 6) : weekday(b.day);
+        const off =
+          b.kind === "OFF" || (!b.start && !b.end && b.kind === "BLOCK");
+        const start = off ? 0 : minute(b.start),
+          end = off ? 1440 : minute(b.end);
+        check(start < end, "End must follow start on the same day.");
+        if (!weekly && !off)
+          check(
+            instant(b.day, b.start) && instant(b.day, b.end),
+            "Choose unambiguous Eastern hours.",
+          );
+        const day = new Date(b.day + "T00:00Z");
+        const match = { technicianId: t.id, removed: null, day };
+        if (b.kind === "BLOCK")
+          requireFree(
+            !(await tx.shift.count({
+              where: {
+                ...match,
+                kind: "BLOCK",
+                start: { lt: end },
+                end: { gt: start },
+              },
+            })),
+            "An unavailable period already covers this time.",
+          );
+        else
+          await tx.shift.updateMany({
+            where: {
+              ...match,
+              weekday: wd,
+              kind: weekly ? { in: ["WEEKLY", "OFF"] } : "EXTRA",
+            },
+            data: { removed: new Date() },
+          });
+        await tx.shift.create({
+          data: {
+            kind: b.kind,
+            day,
+            weekday: wd,
+            start,
+            end,
+            technicianId: t.id,
+          },
+        });
+        record = [b.kind, b.day, "weekday", wd, clock(start), clock(end)].join(
+          " ",
+        );
+      }
+      await tx.technician.update({
+        where: { id: t.id, version: t.version },
+        data: { version: { increment: 1 } },
+      });
+    }
+    check(key);
+    const changed = await tx.technician.findUniqueOrThrow({
+      where: { id: key },
+      include: {
+        hours: rules,
+        assignments: {
+          where: { ...current, visit: active },
+          select: {
+            visit: {
+              select: {
+                start: true,
+                end: true,
+                before: true,
+                after: true,
+                job: { select: { reference: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const affected = changed.assignments.filter(
+      ({ visit }) =>
+        !changed.active || !within(visit, changed.hours.map(civil)),
+    );
+    requireFree(
+      !affected.length,
+      "Resolve " +
+        affected.length +
+        " affected visit(s) first: " +
+        affected
+          .slice(0, 3)
+          .map(({ visit: v }) => v.job.reference + " " + local(v.start))
+          .join(", "),
+    );
+    await audit(
+      "technicians",
+      key,
+      create ? "created" : action === "hours" ? "availability" : "edited",
+      record,
+    );
+    return key;
+  }
+
+  const create = action === "book";
+  const transition = action === "transition";
+  check(create || action === "move" || transition);
+  const visitFields = "day time duration before after notes instructions team";
+  fields(
+    b,
+    create
+      ? "jobId " + visitFields
+      : transition
+        ? "id version status reason"
+        : "id version reason " + visitFields,
+  );
+  const old = create
+    ? null
+    : await tx.visit.findFirstOrThrow({
+        where: {
+          id: id(b.id),
+          ...(field
+            ? {
+                stage: { in: openStages },
+                assignments: {
+                  some: {
+                    ...current,
+                    technician: { userId: actor, active: true },
+                  },
+                },
+              }
+            : {}),
+        },
+        include: { assignments: { where: current } },
+      });
+  if (old) requireFree(String(old.version) === b.version, stale);
+  const jobId = old?.jobId ?? id(b.jobId);
+  const job = await tx.job.findFirstOrThrow({
+    where: { id: jobId },
+    select: {
+      stage: true,
+      property: { select: { customer: { select: { archivedAt: true } } } },
+    },
+  });
+  requireFree(
+    ["OPEN", "IN_PROGRESS"].includes(job.stage) &&
+      !job.property.customer.archivedAt,
+    "The job or customer is closed.",
+  );
+  const previous = old?.assignments.map((a) => a.technicianId).sort() ?? [];
+  const reason = b.reason || "";
+  check(reason.length <= 240);
+  const now = new Date();
+  if (transition) {
+    check(
+      old && nextStages[old.stage]?.includes(b.status),
+      "This status change is unavailable.",
+    );
+    if (field) authorize(fieldSteps.includes(b.status));
+    check(
+      previous.length || b.status === "CANCELLED",
+      "Assign a technician first.",
+    );
+    if (["CANCELLED", "NO_SHOW"].includes(b.status))
+      check(reason, "Provide a reason.");
+    if (!["CANCELLED", "NO_SHOW"].includes(b.status))
+      requireFree(
+        (await tx.technician.count({
+          where: { ...present, id: { in: previous } },
+        })) === previous.length,
+        "Resolve inactive assignments first.",
+      );
+    await tx.visit.update({
+      where: { id: old.id, version: old.version },
+      data: {
+        stage: b.status,
+        version: { increment: 1 },
+        ...(b.status === "ARRIVED" ? { arrived: now } : {}),
+        ...(b.status === "COMPLETED" ? { finished: now } : {}),
+        ...(["CANCELLED", "NO_SHOW"].includes(b.status)
+          ? { cancelled: now, cancelledBy: actor, reason }
+          : {}),
+      },
+    });
+    await audit(
+      "jobs",
+      jobId,
+      "visit_status",
+      old.id + " " + old.stage + " to " + b.status + " " + reason,
+    );
+    return old.id;
+  }
+  if (old)
+    check(
+      ["SCHEDULED", "CONFIRMED"].includes(old.stage) && reason,
+      "Give a reason for the change before travel begins.",
+    );
+  const crew = b.team ? b.team.split(",").map(id).sort() : [];
+  check(
+    crew.length <= 12 && crew.length === new Set(crew).size,
+    "Select each technician once.",
+  );
+  const s = slot(b);
+  await available(tx, s, crew, jobId, old?.id);
+  const changed = !old || +s.start !== +old.start || +s.end !== +old.end;
+  const visit = old
+    ? await tx.visit.update({
+        where: { id: old.id, version: old.version },
+        data: {
+          ...s,
+          stage: changed || !crew.length ? "SCHEDULED" : old.stage,
+          version: { increment: 1 },
+        },
+      })
+    : await tx.visit.create({ data: { jobId, ...s } });
+  const removed = previous.filter((x) => !crew.includes(x)),
+    added = crew.filter((x) => !previous.includes(x));
+  if (removed.length)
+    await tx.assignment.updateMany({
+      where: { visitId: visit.id, technicianId: { in: removed }, ...current },
+      data: { released: now },
+    });
+  if (added.length)
+    await tx.assignment.createMany({
+      data: added.map((technicianId) => ({ technicianId, visitId: visit.id })),
+    });
+  const describe = (v: Slot & { stage: string }) =>
+    local(v.start) +
+    "-" +
+    local(v.end).slice(11) +
+    " ET (" +
+    v.before +
+    "/" +
+    v.after +
+    " min) " +
+    v.stage;
+  await audit(
+    "jobs",
+    jobId,
+    create ? "visit_created" : "visit_moved",
+    [visit.id, old ? describe(old) + " to " : "", describe(visit), reason].join(
+      " ",
+    ),
+  );
+  if (removed.length || added.length)
+    await audit(
+      "jobs",
+      jobId,
+      "crew_changed",
+      visit.id +
+        " removed [" +
+        removed.join(", ") +
+        "] assigned [" +
+        added.join(", ") +
+        "] " +
+        reason,
+    );
+  return visit.id;
+}

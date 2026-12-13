@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { connect, type Database } from "../../../server/database.ts";
 import { current, staff, lock, audit } from "../../../server/staff/runtime.ts";
+import { board } from "../../../server/crm/board.ts";
+import {
+  plans,
+  writeSchedule,
+  Conflict,
+} from "../../../server/crm/schedule.ts";
 import { retry } from "../../../server/crm/deliveries.ts";
 import { read } from "../../../server/crm/query.ts";
 import { mutate, Invalid, check } from "../../../server/crm/mutations.ts";
@@ -61,7 +67,11 @@ export async function POST(req: Request) {
     const { area, action, ...data } = await parse(req);
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
-    if (!isArea(area) || !allowed(session.user.role, area)) throw Error();
+    if (
+      area !== "dispatch" &&
+      (!isArea(area) || !allowed(session.user.role, area))
+    )
+      throw Error();
     const db = (pool.crmPool ??= connect(process.env, "cb_crm"));
     const result = await db.$transaction(async (tx) => {
       // Serialize with staff revocation and conversion. Never use client role or actor fields.
@@ -80,6 +90,20 @@ export async function POST(req: Request) {
         select: { user: { select: { role: true } } },
       });
       const role = live.user.role;
+      if (area === "dispatch") {
+        if (!plans(role) && role !== "TECHNICIAN") throw Error();
+        if (action === "read") return board(tx, session.user.id, role, data);
+        return {
+          id: await writeSchedule(
+            tx,
+            session.user.id,
+            role,
+            action,
+            data,
+            correlation,
+          ),
+        };
+      }
       if (!allowed(role, area)) throw Error();
       if (action === "read") return read(tx, role, area, data);
       if (area === "notifications") {
@@ -106,6 +130,7 @@ export async function POST(req: Request) {
     } catch {
       return reply({ error: "Service unavailable." }, 503);
     }
+    if (error instanceof Conflict) return reply({ error: error.message }, 409);
     if (error instanceof Invalid) return reply({ error: error.message }, 400);
     return reply(
       {

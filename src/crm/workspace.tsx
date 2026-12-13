@@ -52,7 +52,7 @@ const filters: Partial<Record<Area, string[]>> = {
   properties: ["CT", "MA", "RI"],
   jobs: ["ACTIVE", "OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
 };
-const paths = {
+export const paths = {
   dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   leads: "M3 4h18v16H3zM3 6l9 7 9-7",
   customers:
@@ -62,7 +62,7 @@ const paths = {
   notifications: "M3 5h18v14H3zM3 5l9 8 9-8",
   catalog: "M3 3h8l10 10-8 8L3 11zM7 7h1v1H7z",
 };
-const link = (area: Area, id = "", filter = "") =>
+export const link = (area: Area, id = "", filter = "") =>
   "/admin/crm/" +
   area +
   (id ? "/" + id : "") +
@@ -610,6 +610,8 @@ export function Workspace({
           <BrandImage />
         </a>
         <nav aria-label="CRM">
+          <a href="/admin/crm/dispatch">Dispatch Center</a>
+          <a href="/admin/crm/technicians">Technicians</a>
           {areas
             .filter((a) => allowed(role, a))
             .map((a) => (
@@ -652,6 +654,16 @@ export function Workspace({
               <h1>{view?.title || labels[area]}</h1>
               {view?.subtitle && <p>{view.subtitle}</p>}
               {f.status && status(f.status)}
+              {area === "jobs" &&
+                id &&
+                ["OPEN", "IN_PROGRESS"].includes(f.status) && (
+                  <a
+                    className="primary"
+                    href={"/admin/crm/dispatch?filter=" + id}
+                  >
+                    Schedule visit
+                  </a>
+                )}
             </div>
             {!id &&
               area !== "catalog" &&
@@ -694,6 +706,12 @@ export function Workspace({
               {dashboard && (
                 <>
                   <div className="metrics">
+                    {view.schedule?.map(([k, v]) => (
+                      <a key={k} href="/admin/crm/dispatch">
+                        <span>{k}</span>
+                        <strong>{v}</strong>
+                      </a>
+                    ))}
                     {view.metrics?.map((m) => (
                       <a key={m.label} href={link(m.area, "", m.filter)}>
                         <span>{m.label}</span>

@@ -1,4 +1,5 @@
 import "server-only";
+import { openStages } from "../../crm/time.ts";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { normalize, validState } from "../lead.ts";
 import { transitions, type Entity, type Data } from "../../crm/shared.ts";
@@ -376,6 +377,13 @@ export async function mutate(
       transitions[old]?.includes(b.status),
       "This status change is unavailable. Refresh the record.",
     );
+    if (!lead && ["CANCELLED", "COMPLETED"].includes(b.status))
+      check(
+        !(await tx.visit.count({
+          where: { jobId: key, stage: { in: openStages } },
+        })),
+        "Resolve open visits first.",
+      );
     if (lead)
       await tx.lead.update({
         where: { id: key, status: old as LeadStatus },
