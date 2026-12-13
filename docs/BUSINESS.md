@@ -55,11 +55,31 @@ standard sweeping and visual flue/structure/cap/firebox/damper inspection; sever
 blockages, animal nests, extra units/flues/access/labor may require approved extras.
 
 Sanitizing and whole-system deodorizing are offered when appropriate after cleaning.
-The brief requests label-conforming EnviroCON wording, but product registration,
-manufacturer attribution and efficacy have not been independently verified. Current
-label evidence and legal review for CT/MA/RI remain launch prerequisites. No legal policy
-edits or new product claims were made. Final scope/profitability and whether all estimate
+The [extended client requirements and evidence](CONTENT_COVERAGE.md) supplement
+the brief. Kemin Bio Solutions identifies EnviroCON as its development. EPA lists
+Kemin Industries, Inc. and active 9804-3. Limit duct wording to deodorization
+and reserve microbial-control language for label-listed, pre-cleaned components.
+Commercial publication requires the B-11 checks below.
+Final scope/profitability and whether all estimate
 types are free must still be confirmed as requested by the brief.
+
+## Confirmed client additions, 2026-12-12
+
+- Professional, courteous technicians respect property and provide quality
+  workmanship. Explain scope and pricing, offer written estimates upon request,
+  document standard cleaning with before and after photos and obtain advance
+  approval for extras. No unauthorized charges. Retain the existing exclusions
+  and consumer rights for the 30-Day Workmanship Warranty on eligible services.
+- Air Duct Sanitizing and Chimney Camera Inspection are examples of eligible
+  additional services under the existing 10% policy. One discount per transaction.
+  No stacking or discounts on promotional packages, bundles or separately
+  charged parts and materials. Whole-system deodorizing starts at $99.
+- Basic visual checks during sweeping and separate camera views alone do not
+  satisfy a formal Level 2 inspection. No certification asserted.
+- Annual reminders cover duct, dryer vent and chimney maintenance planning.
+  Frequency depends on condition, use and applicable recommendations. Referral
+  rewards and returning customer offers are inquiry-only. No subscription,
+  mandatory cleaning cycle, award values or new discount policy.
 
 ## Owner decisions and missing inputs
 
@@ -74,6 +94,8 @@ types are free must still be confirmed as requested by the brief.
 | B-07 | Approve privacy/terms, data retention, photo rights and warranty wording | Production lead collection/uploads |
 | B-08 | Supply dedicated Telegram test destination and later production configuration securely | Notification testing/production |
 | B-09 | Confirm domain, verified photos/reviews/credentials and asset rights | Public production content/SEO |
+| B-11 | Verify current container label, service naming, state product and business status, applicator credentials or exemptions and advertising requirements for CT, MA and RI | Commercial treatment publication and work |
+| B-12 | Approve reminder consent, frequency, channels, referral and loyalty rules | CRM automation, customer contact and rewards |
 | B-10 | Confirm uptime, recovery objectives and operating budget | Hosting/backup design and launch |
 
 Unconfirmed extra-service scopes retain quote wording. Do not create fake reviews,

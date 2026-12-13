@@ -26,6 +26,8 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-17 | Lockfile CI, lint/type/build/unit/integration/E2E/security/migration gates as relevant | 0.3-0.16 | Format/lint/type/build/browser/DB/auth/security acceptance gates; see TESTING.md |
 | R-18 | Staging/production separation, secrets, backups/restore drill, rollback and observability | 0.4-0.16 | Isolated runtime grants and synthetic CI restore implemented; hosted staging/production not provisioned |
 | R-19 | Canonical metadata, sitemap, redirects, structured data, consent-safe analytics; no private indexing | 0.15 | Basic title/description only |
+| R-21 | Extended public copy, label-specific claims, maintenance, loyalty, discounts and inspection limits | Client preview | See CONTENT_COVERAGE.md and tests/site.test.mjs. B-11 blocks commercial use |
+| R-22 | Recurring customer records, optional maintenance reminders, referral tracking and returning customer offers | CRM backlog | Pending B-12. No outreach or rewards active |
 | R-20 | WCAG 2.2 AA; measured LCP <=2.5s, INP <=200ms, CLS <=0.1 | 0.15-0.16 | Targets, NOT VERIFIED |
 
 Every future task must link requirement IDs and evidence. Security, documentation,
