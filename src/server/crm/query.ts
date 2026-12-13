@@ -484,6 +484,7 @@ async function detail(
     v.subtitle = name(l);
     v.fields = {
       status: l.status,
+      canCreateJob: canJobs ? "yes" : "no",
       firstName: l.firstName,
       lastName: l.lastName || "",
       email: l.email || "",

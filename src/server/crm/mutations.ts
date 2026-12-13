@@ -202,32 +202,32 @@ export async function mutate(
         new Set(codes).size === codes.length,
     );
     const at = new Date();
-    const lines = await Promise.all(
-      codes.map(async (code) => {
-        const entry = await tx.service.findFirstOrThrow({
-          where: { code, active: true },
+    const selected = await tx.service.findMany({
+      where: { code: { in: codes }, active: true },
+      select: {
+        code: true,
+        name: true,
+        prices: {
+          where: { effectiveFrom: { lte: at } },
+          orderBy: { effectiveFrom: "desc" },
+          take: 1,
           select: {
-            name: true,
-            prices: {
-              where: { effectiveFrom: { lte: at } },
-              orderBy: { effectiveFrom: "desc" },
-              take: 1,
-              select: {
-                effectiveFrom: true,
-                kind: true,
-                cents: true,
-                currency: true,
-              },
-            },
+            effectiveFrom: true,
+            kind: true,
+            cents: true,
+            currency: true,
           },
-        });
-        check(
-          entry.prices[0],
-          "A selected service has no active price revision.",
-        );
-        return { name: entry.name, serviceCode: code, ...entry.prices[0] };
-      }),
-    );
+        },
+      },
+    });
+    check(selected.length === codes.length, "Select active services.");
+    const lines = selected.map((entry) => {
+      check(
+        entry.prices[0],
+        "A selected service has no active price revision.",
+      );
+      return { name: entry.name, serviceCode: entry.code, ...entry.prices[0] };
+    });
     const saved = await tx.job.create({
       data: { reference: ref("JB"), customerId, propertyId, leadId },
       select: { id: true },
@@ -392,6 +392,23 @@ export async function mutate(
     return key;
   }
   check(entity === "leads");
+  if (action === "createJob") {
+    fields(b, "id");
+    const origin = await tx.lead.findFirstOrThrow({
+      where: { id: key, status: "CONVERTED" },
+      select: { customerId: true, propertyId: true, requestedCode: true },
+    });
+    check(origin.customerId && origin.propertyId);
+    await active(origin.customerId);
+    await place(origin.customerId, origin.propertyId);
+    await job(
+      origin.customerId,
+      origin.propertyId,
+      [origin.requestedCode],
+      key,
+    );
+    return key;
+  }
   if (action === "assign") {
     fields(b, "id assigneeId followUp");
     await tx.lead.findFirstOrThrow({

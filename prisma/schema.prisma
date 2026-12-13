@@ -75,8 +75,8 @@ model Customer {
   lastName   String?    @db.VarChar(80)
   email      String?    @db.VarChar(254)
   phone      String?    @db.VarChar(16)
-  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime   @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt  DateTime   @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  updatedAt  DateTime   @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
   archivedAt DateTime?  @db.Timestamptz(3)
   properties Property[]
   leads      Lead[]
@@ -97,8 +97,8 @@ model Property {
   city       String    @db.VarChar(80)
   state      String    @db.VarChar(2)
   zip        String    @db.VarChar(10)
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  createdAt  DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  updatedAt  DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
   archivedAt DateTime? @db.Timestamptz(3)
   leads      Lead[]
 
@@ -345,9 +345,9 @@ model Job {
   property   Property  @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
   leadId     String?   @unique @db.Uuid
   lead       Lead?     @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  stage      JobStage  @default(OPEN)
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  stage      JobStage  @default(dbgenerated("'OPEN'::\"JobStage\""))
+  createdAt  DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  updatedAt  DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
   items      JobLine[]
 
   @@index([customerId, propertyId])
@@ -377,7 +377,7 @@ model Activity {
   action        String      @db.VarChar(40)
   correlationId String      @db.Uuid
   success       Boolean
-  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  createdAt     DateTime    @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
   note          RecordNote?
 
   @@unique([correlationId, entity, target, action])
