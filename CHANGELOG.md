@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - v0.4 foundation
+## [0.4.0] - 2026-12-12
 
 - Serve the existing site through Next.js and verify HTTP parity in CI.
 - Add isolated development/CI PostgreSQL setup, Prisma validation and a staged implementation plan.
