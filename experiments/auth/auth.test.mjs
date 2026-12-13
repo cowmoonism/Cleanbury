@@ -4,7 +4,7 @@ import { randomBytes, createHmac } from "node:crypto";
 import { fixture, client } from "./fixture.mjs";
 
 // RFC 6238 generator used only by tests; secrets never leave process memory.
-function totp(uri) {
+function totp(uri, step = 0) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   const secret = new URL(uri).searchParams.get("secret");
   const bits = [...secret.toUpperCase()]
@@ -12,7 +12,7 @@ function totp(uri) {
     .join("");
   const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + step));
   const mac = createHmac("sha1", key).update(counter).digest();
   const offset = mac[mac.length - 1] & 15;
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(
@@ -86,9 +86,22 @@ test(
           password,
         });
         assert.equal(login.status, 200);
+        const initialCookie = admin.cookie;
+        assert.equal(
+          (await admin.call("/sign-in/email", { email: adminEmail, password }))
+            .status,
+          200,
+        );
+        assert.ok(
+          admin.cookie !== initialCookie,
+          "Credential login must issue a new session identifier",
+        );
         const cookieHeader = login.headers.getSetCookie().join(";");
         for (const attr of [/HttpOnly/i, /Secure/i, /SameSite=Lax/i])
-          assert.match(cookieHeader, attr);
+          assert.ok(
+            attr.test(cookieHeader),
+            "Missing session cookie attribute",
+          );
         assert.equal(await f.authorize(admin.cookie, "admin"), 403);
         const old = admin.cookie;
         const enable = await admin.call("/two-factor/enable", { password });
@@ -132,7 +145,7 @@ test(
           role: "admin",
           twoFactorEnabled: true,
         });
-        assert.ok(escalation.status === 200 || escalation.status >= 400);
+        assert.equal(escalation.status, 403);
         assert.equal(await f.authorize(tech.cookie, "admin"), 403);
         const stored = await f.pool.query(
           'SELECT secret,"backupCodes" FROM "twoFactor" WHERE "userId"=$1',
@@ -231,6 +244,14 @@ test(
     await t.test(
       "session expiry, deactivation and immediate permission/object changes without cache",
       async () => {
+        await f.pool.query(
+          "UPDATE staff SET role='technician' WHERE user_id=$1",
+          [adminId],
+        );
+        assert.equal(await f.authorize(admin.cookie, "admin"), 403);
+        await f.pool.query("UPDATE staff SET role='admin' WHERE user_id=$1", [
+          adminId,
+        ]);
         await f.pool.query("UPDATE staff SET enabled=false WHERE user_id=$1", [
           techId,
         ]);
@@ -251,6 +272,75 @@ test(
           [techId],
         );
         assert.equal(await f.authorize(tech.cookie), 401);
+      },
+    );
+    await t.test(
+      "concurrent TOTP challenges grant one session and an operator reset revokes both factors and sessions",
+      async () => {
+        const email = "concurrent@example.invalid";
+        const id = await f.provision(email, password, "admin");
+        const enrolled = client(f.auth);
+        await enrolled.call("/sign-in/email", { email, password });
+        const setup = await enrolled.call("/two-factor/enable", { password });
+        const uri = setup.data.totpURI;
+        const initial = totp(uri);
+        assert.equal(
+          (await enrolled.call("/two-factor/verify-totp", { code: initial }))
+            .status,
+          200,
+        );
+        const peers = [client(f.auth), client(f.auth)];
+        for (const peer of peers) {
+          assert.equal(
+            (await peer.call("/sign-in/email", { email, password })).data
+              .twoFactorRedirect,
+            true,
+          );
+          assert.equal(await f.authorize(peer.cookie, "admin"), 401);
+        }
+        // Use the next accepted time step so this exercises a fresh code, even on fast CI.
+        const code = totp(uri, 1);
+        const responses = await Promise.all(
+          peers.map((peer) => peer.call("/two-factor/verify-totp", { code })),
+        );
+        assert.deepEqual(responses.map((r) => r.status).sort(), [200, 403]);
+        assert.equal(
+          responses.find((r) => r.status === 403).headers.has("set-cookie"),
+          false,
+        );
+        assert.deepEqual(
+          (
+            await Promise.all(
+              peers.map((peer) => f.authorize(peer.cookie, "admin")),
+            )
+          ).sort(),
+          [200, 401],
+        );
+        assert.equal(
+          (await enrolled.call("/two-factor/disable", { password })).status,
+          403,
+        );
+        await assert.rejects(f.resetFactor(tech.cookie, id), /Forbidden/);
+        await assert.rejects(f.resetFactor(enrolled.cookie, id), /Forbidden/);
+        await f.resetFactor(admin.cookie, id);
+        for (const peer of [...peers, enrolled])
+          assert.equal(await f.authorize(peer.cookie, "admin"), 401);
+        assert.equal(
+          (
+            await f.pool.query('SELECT id FROM "twoFactor" WHERE "userId"=$1', [
+              id,
+            ])
+          ).rowCount,
+          0,
+        );
+        assert.equal(
+          (
+            await f.pool.query("SELECT enabled FROM staff WHERE user_id=$1", [
+              id,
+            ])
+          ).rows[0].enabled,
+          false,
+        );
       },
     );
     await t.test(
@@ -401,8 +491,14 @@ test(
           200,
         );
         const attacker = client(f.auth);
-        await attacker.call("/sign-in/email", { email, password });
+        assert.equal(
+          (await attacker.call("/sign-in/email", { email, password })).data
+            .twoFactorRedirect,
+          true,
+        );
         const replay = await attacker.call("/two-factor/verify-totp", { code });
+        assert.equal(replay.status, 403);
+        assert.equal(await f.authorize(attacker.cookie, "admin"), 401);
         assert.ok(
           replay.status >= 400,
           "Previously accepted TOTP was reused in a distinct login challenge",

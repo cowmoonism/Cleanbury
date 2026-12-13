@@ -5,13 +5,16 @@ import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { hashPassword } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
+import { sessionPolicy } from "./session-policy.mjs";
 
 export async function fixture() {
   const url = new URL(process.env.AUTH_TEST_DATABASE_URL || "http://invalid");
   if (
     !["postgres:", "postgresql:"].includes(url.protocol) ||
     !["127.0.0.1", "localhost"].includes(url.hostname) ||
-    url.pathname !== "/cleanbury_auth_test"
+    url.pathname !== "/cleanbury_auth_test" ||
+    url.search ||
+    url.hash
   ) {
     throw new Error(
       "AUTH_TEST_DATABASE_URL must name the dedicated loopback cleanbury_auth_test database",
@@ -80,8 +83,15 @@ export async function fixture() {
   await migrations.runMigrations();
   await pool.query(`CREATE TABLE staff (user_id text PRIMARY KEY REFERENCES "user"(id), role text NOT NULL CHECK (role IN ('admin','technician')), enabled boolean NOT NULL DEFAULT true);
     CREATE TABLE invitation (digest text PRIMARY KEY, email text NOT NULL, expires_at timestamptz NOT NULL, revoked boolean NOT NULL DEFAULT false, used boolean NOT NULL DEFAULT false);
-    CREATE TABLE test_job (id text PRIMARY KEY, technician_id text NOT NULL REFERENCES "user"(id));`);
-  const auth = betterAuth(options);
+    CREATE TABLE test_job (id text PRIMARY KEY, technician_id text NOT NULL REFERENCES "user"(id));
+    CREATE TABLE verified_session (session_id text PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE);
+    CREATE TABLE spent_totp (digest text PRIMARY KEY, expires_at timestamptz NOT NULL);`);
+  const auth = sessionPolicy(
+    betterAuth(options),
+    pool,
+    randomBytes(32),
+    events,
+  );
   const digest = (token) => createHash("sha256").update(token).digest("hex");
   async function provision(email, password, role, client = pool) {
     const id = randomUUID();
@@ -100,17 +110,22 @@ export async function fixture() {
     return id;
   }
   async function authorize(cookie, role, jobId) {
-    const session = await auth.api.getSession({
-      headers: new Headers({ cookie }),
-    });
+    const session = await auth.sessionFrom(cookie);
     if (!session) return 401;
     const {
       rows: [staff],
-    } = await pool.query("SELECT * FROM staff WHERE user_id=$1", [
-      session.user.id,
-    ]);
+    } = await pool.query(
+      `SELECT staff.*, v.session_id AS assurance FROM staff
+       JOIN session s ON s."userId"=staff.user_id AND s.id=$2 AND s."expiresAt">now()
+       LEFT JOIN verified_session v ON v.session_id=s.id WHERE staff.user_id=$1`,
+      [session.user.id, session.session.id],
+    );
     if (!staff?.enabled || (role && staff.role !== role)) return 403;
-    if (staff.role === "admin" && !session.user.twoFactorEnabled) return 403;
+    if (
+      staff.role === "admin" &&
+      (!session.user.twoFactorEnabled || !staff.assurance)
+    )
+      return 403;
     if (jobId && staff.role !== "admin") {
       const job = await pool.query(
         "SELECT id FROM test_job WHERE id=$1 AND technician_id=$2",
@@ -156,8 +171,36 @@ export async function fixture() {
       client.release();
     }
   }
+  // Synthetic operator reset. Lock the account until staff identity is rechecked.
+  async function resetFactor(cookie, userId) {
+    if ((await authorize(cookie, "admin")) !== 200)
+      throw new Error("Forbidden");
+    const actor = await auth.sessionFrom(cookie);
+    if (!actor || actor.user.id === userId) throw new Error("Forbidden");
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      await db.query('UPDATE "user" SET "twoFactorEnabled"=false WHERE id=$1', [
+        userId,
+      ]);
+      await db.query("UPDATE staff SET enabled=false WHERE user_id=$1", [
+        userId,
+      ]);
+      await db.query('DELETE FROM session WHERE "userId"=$1', [userId]);
+      await db.query('DELETE FROM "twoFactor" WHERE "userId"=$1', [userId]);
+      await db.query("DELETE FROM verification WHERE value=$1", [userId]);
+      await db.query("COMMIT");
+      events.push({ event: "factor-reset", actor: actor.user.id, userId });
+    } catch (error) {
+      await db.query("ROLLBACK");
+      throw error;
+    } finally {
+      db.release();
+    }
+  }
   return {
     auth,
+    resetFactor,
     pool,
     mail,
     events,

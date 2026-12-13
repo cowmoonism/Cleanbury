@@ -2,7 +2,10 @@ import { defineConfig, env } from "prisma/config";
 const url = new URL(env("DATABASE_URL"));
 if (
   !["localhost", "127.0.0.1"].includes(url.hostname) ||
-  url.pathname !== "/cleanbury_test"
+  url.pathname !== "/cleanbury_test" ||
+  url.search ||
+  url.hash ||
+  !["postgres:", "postgresql:"].includes(url.protocol)
 ) {
   throw new Error(
     "Infrastructure probe requires the isolated loopback cleanbury_test database",
