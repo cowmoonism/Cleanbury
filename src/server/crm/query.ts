@@ -149,7 +149,10 @@ async function history(tx: Tx, role: string, area?: Entity, key?: string) {
     select: { id: true, name: true },
   });
   return events.map((e) => ({
-    actor: people.find((u) => u.id === e.actor)?.name || "Former staff",
+    actor:
+      e.actor === "demo-seed"
+        ? "Demo import"
+        : people.find((u) => u.id === e.actor)?.name || "Former staff",
     action: e.action,
     time: e.createdAt.toISOString(),
     area: e.entity as Area,
@@ -240,6 +243,7 @@ export async function read(
     };
   }
   if (b.options) {
+    check((b.q || "").length <= 100);
     const v: View = { title };
     if (area === "jobs" || area === "leads")
       v.services = (await catalog(tx)).map((s) => ({
@@ -259,6 +263,8 @@ export async function read(
                 OR: [
                   { firstName: { contains: b.q, mode: "insensitive" } },
                   { lastName: { contains: b.q, mode: "insensitive" } },
+                  { email: { contains: b.q, mode: "insensitive" } },
+                  { phone: { contains: b.q } },
                 ],
               }
             : {}),

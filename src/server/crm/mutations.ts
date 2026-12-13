@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
-import { normalize } from "../lead.ts";
+import { normalize, validState } from "../lead.ts";
 import { transitions, type Entity, type Data } from "../../crm/shared.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
@@ -76,7 +76,7 @@ function address(b: Data) {
       street.length <= 160 &&
       city &&
       city.length <= 80 &&
-      /^[A-Z]{2}$/.test(region) &&
+      validState(region) &&
       /^\d{5}(-\d{4})?$/.test(zip) &&
       (!unit || unit.length <= 50),
     "A street, city, state and ZIP code are required.",

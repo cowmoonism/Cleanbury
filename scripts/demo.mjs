@@ -146,6 +146,13 @@ async function main() {
     ...config.app,
     AUTH_BASE_URL: "http://127.0.0.1:3000",
   };
+  if (command === "seed") {
+    run("--conditions=react-server", ["scripts/demo-seed.ts"], {
+      ...base,
+      CRM_DATABASE_URL: config.app.CRM_DATABASE_URL,
+    });
+    return;
+  }
   if (command === "invite") {
     run("--conditions=react-server", ["scripts/bootstrap.ts"], {
       ...env,

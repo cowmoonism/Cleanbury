@@ -45,7 +45,7 @@ async function parse(req: Request) {
 }
 export async function POST(req: Request) {
   const correlation = randomUUID();
-  let actor: string | undefined;
+  let actor: string | undefined, target: string | undefined;
   try {
     const { origin } = staff();
     if (
@@ -58,6 +58,8 @@ export async function POST(req: Request) {
     actor = session?.user.id;
     if (!session?.verified) throw Error();
     const { area, action, ...data } = await parse(req);
+    if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
+      target = data.id;
     if (!isArea(area) || !allowed(session.user.role, area)) throw Error();
     const db = (pool.crmPool ??= connect(process.env, "cb_crm"));
     const result = await db.$transaction(async (tx) => {
@@ -95,7 +97,7 @@ export async function POST(req: Request) {
     return reply(result);
   } catch (error) {
     try {
-      await audit(staff().db, "denied", false, actor, undefined, correlation);
+      await audit(staff().db, "denied", false, actor, target, correlation);
     } catch {
       return reply({ error: "Service unavailable." }, 503);
     }

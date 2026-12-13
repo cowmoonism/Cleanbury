@@ -114,6 +114,29 @@ function Editor({
   const [options, setOptions] = useState<View>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [lookup, setLookup] = useState("");
+  async function findPeople() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await request({
+        area,
+        action: "read",
+        id,
+        options: "yes",
+        q: lookup,
+      });
+      setOptions(result);
+      setCustomer("");
+      setProperty("");
+      if (!result.people?.length) setError("No matching active customers.");
+    } catch {
+      setError("Search failed. Please retry.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const [customer, setCustomer] = useState(initial.customerId || ""),
     [property, setProperty] = useState(initial.propertyId || "");
   const [key] = useState(() => crypto.randomUUID());
@@ -205,6 +228,34 @@ function Editor({
         <form onSubmit={submit} method="post">
           {(convert || area === "properties" || job) && (
             <>
+              {mode !== "edit" && (
+                <div className="pair">
+                  <label>
+                    Find existing customer
+                    <input
+                      type="search"
+                      maxLength={100}
+                      placeholder="Name, phone or email"
+                      value={lookup}
+                      onChange={(e) => setLookup(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void findPeople();
+                        }
+                      }}
+                    />
+                  </label>
+                  <button
+                    className="plain"
+                    type="button"
+                    disabled={busy}
+                    onClick={findPeople}
+                  >
+                    Find customers
+                  </button>
+                </div>
+              )}
               {mode === "edit" ? (
                 <input type="hidden" name="customerId" value={customer} />
               ) : (
@@ -357,8 +408,14 @@ function Editor({
                 </label>
               )}
               <label className="check">
-                <input type="checkbox" name="confirmed" required value="yes" />I
-                confirmed the customer and service address.
+                <input
+                  key={customer + property}
+                  type="checkbox"
+                  name="confirmed"
+                  required
+                  value="yes"
+                />
+                I confirmed the customer and service address.
               </label>
             </>
           )}

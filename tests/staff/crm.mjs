@@ -125,6 +125,49 @@ export async function crmSuite({
   };
   const second = await op("customers", "create", other);
   await op("customers", "create", other, 400);
+  await op(
+    "properties",
+    "create",
+    { customerId, ...address, state: "ZZ" },
+    400,
+  );
+  const returning = await op("leads", "create", {
+    ...lead,
+    requestKey: randomUUID(),
+  });
+  await op("leads", "status", { id: returning.id, status: "CONTACTED" });
+  await op("leads", "status", { id: returning.id, status: "QUALIFIED" });
+  const existing = {
+    id: returning.id,
+    customerId,
+    propertyId,
+    confirmed: "yes",
+  };
+  await op("leads", "convert", { ...existing, customerId: second.id }, 403);
+  const choices = await op("leads", "read", {
+    id: returning.id,
+    options: "yes",
+    q: lead.email,
+  });
+  assert.deepEqual(
+    choices.people.map((p) => p.id),
+    [customerId],
+  );
+  const jobsBefore = await count("Job");
+  await op("leads", "convert", existing);
+  assert.equal(await count("Job"), jobsBefore);
+  assert.equal(await count("Customer"), prior + 2);
+  assert.equal(
+    (await op("leads", "read", { id: returning.id })).fields.customerId,
+    customerId,
+  );
+  await assert.rejects(
+    query(
+      `INSERT INTO "Job" (reference,"customerId","propertyId","updatedAt") VALUES ('JB-0000000000000001',$1,$2,now())`,
+      [second.id, propertyId],
+    ),
+    { code: "23503" },
+  );
   await op("properties", "create", {
     customerId,
     ...address,
@@ -289,7 +332,9 @@ export async function crmSuite({
   await open("dashboard");
   assert.ok(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
     ),
   );
   await page.screenshot({

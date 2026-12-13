@@ -402,6 +402,25 @@ try {
   await post(worker, "login", { email: member, password });
   const factor = await post(worker, "enroll", { password });
   await post(worker, "totp", { code: totp(factor.secret) });
+  await pageStatus(worker, "/admin/crm/jobs", 404);
+  const dispatch = async (area, action, data = {}) =>
+    worker.post(origin + "/api/crm", {
+      data: { area, action, ...data },
+      headers: { origin },
+    });
+  const limited = await (await dispatch("dashboard", "read")).json();
+  assert.equal(limited.metrics.length, 3);
+  assert.ok(limited.history.every((h) => h.area !== "jobs"));
+  assert.equal((await dispatch("jobs", "read")).status(), 403);
+  const record = (
+    await query("SELECT id FROM \"Lead\" WHERE status='CONVERTED' LIMIT 1")
+  ).rows[0];
+  const info = await (await dispatch("leads", "read", record)).json();
+  assert.ok(!info.related.some((r) => r.area === "jobs"));
+  assert.equal((await dispatch("leads", "createJob", record)).status(), 400);
+  console.log(
+    "PASS dispatcher scope, linked record filtering and direct job denial",
+  );
   const changed = fresh();
   await post(worker, "password", { password, next: changed });
   await pageStatus(worker, "/admin", 307);
