@@ -2,8 +2,9 @@
 
 Use a trusted local Windows account, Git, Node 24.19.0 with npm, Docker Desktop in
 Linux container mode, a TOTP authenticator and a current browser. Start Docker Desktop.
-The web application binds to 127.0.0.1 on port 3000. PostgreSQL 17 uses port 55432
-on that same interface. Keep both ports private. All data must be synthetic.
+The web application binds to 127.0.0.1 on port 17849. PostgreSQL 17 uses port 55432
+on that same interface. Use a dedicated browser profile for the demo to isolate
+loopback cookies from unrelated local apps. Keep both ports private. All data must be synthetic.
 
 ## First installation only
 
@@ -43,11 +44,11 @@ unrelated existing records. Skip it to inspect empty lists.
    leaves the machine. The invitation expires after one hour and works once.
    If expired before acceptance, run the invite command again. A live invitation
    or an existing staff user blocks the initial bootstrap.
-3. [Sign in](http://127.0.0.1:3000/admin/login). Select Set up authenticator,
+3. [Sign in](http://127.0.0.1:17849/admin/login). Select Set up authenticator,
    add the displayed key to the authenticator, store recovery codes privately
    and verify a new TOTP. Sign out and sign in with the next code to test MFA.
    Keep the only Owner's factor and recovery codes safe. See [recovery](AUTHENTICATION.md).
-4. Open the [dashboard](http://127.0.0.1:3000/admin/crm/dashboard). Open a new lead,
+4. Open the [dashboard](http://127.0.0.1:17849/admin/crm/dashboard). Open a new lead,
    mark it contacted and qualified, then confirm the customer and property.
    Create a linked job later. Check the original address, job snapshot and history.
    Do not submit real contacts, addresses or credentials in notes.

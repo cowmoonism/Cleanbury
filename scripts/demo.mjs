@@ -144,7 +144,7 @@ async function main() {
   const env = {
     ...base,
     ...config.app,
-    AUTH_BASE_URL: "http://127.0.0.1:3000",
+    AUTH_BASE_URL: "http://127.0.0.1:17849",
   };
   if (command === "seed") {
     run("--conditions=react-server", ["scripts/demo-seed.ts"], {
@@ -169,7 +169,7 @@ async function main() {
         "--hostname",
         "127.0.0.1",
         "--port",
-        "3000",
+        "17849",
       ],
       { env, stdio: "inherit" },
     );

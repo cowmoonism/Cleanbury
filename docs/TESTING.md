@@ -19,6 +19,19 @@ and test larger datasets before rollout. [Demo steps](CRM_DEMO.md).
 The released v0.6.0 tree passed [main CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49074798641)
 and [tag CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49074821034).
 
+### Development verification on Windows
+
+The eaffbda CRM workflow, local PostgreSQL 17, MFA, logo and desktop/mobile screenshots
+passed on Windows. The 30-page WebKit accessibility sweep exceeded 120 seconds
+locally even with one worker. A diagnostic run of the same test with a 300-second
+limit completed in 3.1 minutes. The other 17 applicable browser checks passed with
+the default limit, including both Windows visual comparisons. Investigate local
+resource contention and split the sweep by page if it persists. Keep CI limits intact.
+The [PR run](https://github.com/cowmoonism/Cleanbury/actions/runs/49076801114)
+passed all 16 applicable Linux browser tests, the staff and CRM suite, the database
+restore drill and all 12 authentication checks. The local launcher subsequently
+moved to port 17849 because Docker already served another project on 3000.
+
 ## v0.6 staff evidence
 
 [Run 49069093085](https://github.com/cowmoonism/Cleanbury/actions/runs/49069093085)
