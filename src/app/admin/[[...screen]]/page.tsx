@@ -1,0 +1,283 @@
+import { headers } from "next/headers";
+import { redirect, notFound } from "next/navigation";
+import { current, staff, audit } from "../../../server/staff/runtime.ts";
+import {
+  pageAllowed,
+  manages,
+  directory,
+} from "../../../server/staff/policy.ts";
+import { Action, Access } from "./controls.tsx";
+import "./staff.css";
+
+export const dynamic = "force-dynamic";
+export const metadata = {
+  title: "Staff workspace · Cleanbury",
+  robots: { index: false, follow: false },
+};
+const href = "/admin";
+function Brand() {
+  return (
+    <a className="brand" href={href}>
+      <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="currentColor" d="M1 21 20 4l19 17-3 3-3-3v15H7V21l-3 3z" />
+        <path
+          fill="#f1f9df"
+          d="M20 13q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"
+        />
+      </svg>
+      cleanbury<span>.</span>
+    </a>
+  );
+}
+export default async function Screen({
+  params,
+}: {
+  params: Promise<{ screen?: string[] }>;
+}) {
+  const path = (await params).screen?.join("/") ?? "";
+  if (
+    ["login", "invite", "forgot-password", "reset-password", "mfa"].includes(
+      path,
+    )
+  ) {
+    return (
+      <main className="access">
+        <section className="panel">
+          <Brand />
+          <div>
+            <span className="tag">Staff workspace</span>
+            <h1>
+              Welcome to
+              <br />
+              Cleanbury.
+            </h1>
+            <p>One secure place for your team account and access settings.</p>
+          </div>
+          <small>Cleanbury Professional Cleaning Services</small>
+        </section>
+        <section className="gate">
+          <Access path={path} />
+        </section>
+      </main>
+    );
+  }
+  const me = await current(await headers()).catch(() => null);
+  if (!me) redirect("/admin/login");
+  if (!me.verified) redirect("/admin/mfa");
+  const { user } = me;
+  if (!pageAllowed(user.role, path)) notFound();
+  const { db } = staff();
+  const settings = path === "settings/security";
+  const users = path === "settings/users";
+  const security = "/admin/settings/security",
+    team = "/admin/settings/users";
+  const sessions = settings
+    ? await db.session.findMany({
+        where: { userId: user.id, expiresAt: { gt: new Date() } },
+        select: { id: true, createdAt: true, seenAt: true, verifiedAt: true },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const events = settings
+    ? await db.securityEvent.findMany({
+        where: user.role === "OWNER" ? {} : { actor: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+        select: {
+          id: true,
+          action: true,
+          success: true,
+          createdAt: true,
+          actor: true,
+          target: true,
+        },
+      })
+    : [];
+  if (settings || users)
+    await audit(db, settings ? "events" : "directory", true, user.id);
+  const scope =
+    user.role === "OWNER"
+      ? {}
+      : {
+          role: {
+            notIn: ["OWNER", "ADMINISTRATOR"] as ("OWNER" | "ADMINISTRATOR")[],
+          },
+        };
+  const people = users
+    ? await db.user.findMany({
+        where: scope,
+        select: { id: true, name: true, role: true, enabled: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
+  const invites = users
+    ? await db.staffInvite.findMany({
+        where: { ...scope, closedAt: null, expiresAt: { gt: new Date() } },
+        select: { id: true, email: true, role: true },
+      })
+    : [];
+  return (
+    <>
+      <header>
+        <Brand />
+        <nav>
+          <a href={href}>Overview</a>
+          <a href={security}>Security</a>
+          {directory(user.role) && <a href={team}>Team</a>}
+        </nav>
+        <Action action="logout" label="Sign out" />
+      </header>
+      <main className="workspace">
+        <span className="tag">Staff workspace / {user.role.toLowerCase()}</span>
+        <h1>
+          {settings
+            ? "Account security"
+            : users
+              ? "Team access"
+              : "Welcome, " + user.name.split(" ")[0] + "."}
+        </h1>
+        {!path && (
+          <>
+            <section className="hero">
+              <span className="badge">
+                ✓ &nbsp; Two-step verification active
+              </span>
+              <h2>Your account</h2>
+              <p>
+                {user.name} · {user.email}
+              </p>
+              <a className="button" href={security}>
+                Manage security ↗
+              </a>
+            </section>
+            <div className="grid">
+              <a className="card" href={security}>
+                <span className="tag">Personal</span>
+                <h2>Sessions & activity ↗</h2>Review sign-ins, sign out devices
+                or change your password.
+              </a>
+              {directory(user.role) && (
+                <a className="card" href={team}>
+                  <span className="tag">Administration</span>
+                  <h2>Team access ↗</h2>Invite staff and manage account access.
+                </a>
+              )}
+            </div>
+            <p className="muted">
+              Customer records, jobs and scheduling are not available in this
+              version.
+            </p>
+          </>
+        )}
+        {settings && (
+          <>
+            <div className="grid">
+              <section className="card">
+                <h2>Change password</h2>
+                <Action action="password" label="Change and sign out" />
+              </section>
+              <section className="card">
+                <h2>Active sessions</h2>
+                {sessions.map((s) => (
+                  <div key={s.id} className="row">
+                    <span>
+                      {s.id === me.id
+                        ? "This device"
+                        : s.verifiedAt
+                          ? "Verified"
+                          : "Pending verification"}{" "}
+                      · {s.seenAt.toISOString().slice(0, 16)} UTC
+                    </span>
+                    <Action action="revoke" id={s.id} label="Revoke" />
+                  </div>
+                ))}
+                <Action action="revoke-all" label="Sign out everywhere" />
+              </section>
+            </div>
+            <section className="card">
+              <h2>Security history</h2>
+              {events.map((e) => (
+                <div key={e.id} className="row">
+                  <strong>
+                    {e.action} · {e.success ? "Success" : "Denied"}
+                  </strong>
+                  <span>
+                    {e.actor === user.id
+                      ? "You"
+                      : e.actor?.slice(0, 8) || "System"}{" "}
+                    {e.target && "→ " + e.target.slice(0, 8)}
+                  </span>
+                  <time>{e.createdAt.toISOString().slice(0, 16)} UTC</time>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
+        {users && (
+          <>
+            <div className="grid">
+              <section className="card">
+                <h2>Invite employee</h2>
+                <Action
+                  action="invite"
+                  label="Send invitation"
+                  owner={user.role === "OWNER"}
+                />
+              </section>
+              <section className="card">
+                <h2>Pending invitations</h2>
+                {!invites.length && <p>No pending invitations.</p>}
+                {invites.map((i) => (
+                  <div key={i.id}>
+                    <strong>
+                      {i.email} · {i.role}
+                    </strong>
+                    <Action
+                      action="cancel"
+                      label="Revoke invitation"
+                      id={i.id}
+                    />
+                  </div>
+                ))}
+              </section>
+            </div>
+            <section className="card">
+              <h2>Staff accounts</h2>
+              {people.map((p) => (
+                <details key={p.id}>
+                  <summary>
+                    {p.name} · {p.role} · {p.enabled ? "Active" : "Disabled"}
+                  </summary>
+                  {user.id !== p.id && manages(user.role, p.role) ? (
+                    <div className="grid">
+                      <Action
+                        action="role"
+                        label="Assign role"
+                        id={p.id}
+                        owner={user.role === "OWNER"}
+                      />
+                      <Action
+                        action={p.enabled ? "deactivate" : "activate"}
+                        label={p.enabled ? "Deactivate" : "Activate"}
+                        id={p.id}
+                      />
+                      {user.role === "OWNER" && (
+                        <Action
+                          action="reset-factor"
+                          label="Reset MFA and lock"
+                          id={p.id}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <p>Your role and access cannot be changed here.</p>
+                  )}
+                </details>
+              ))}
+            </section>
+          </>
+        )}
+      </main>
+    </>
+  );
+}

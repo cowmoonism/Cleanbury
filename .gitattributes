@@ -10,4 +10,6 @@ README.txt -text
 *.sql text eol=lf
 *.prisma text eol=lf
 *.ts text eol=lf
+*.tsx text eol=lf
+src/**/*.css text eol=lf
 *.mjs text eol=lf
