@@ -66,3 +66,10 @@ no-submit transformations intact. Rerun tests/preview.mjs on the actual HTTPS
 origin and compare served HTML with the reviewed artifact. Revert the content
 change in a new commit or restore the preceding verified Render deployment on
 failure. Never promote the application or staff routes through this workflow.
+
+## Responsive review
+
+The earlier preview overflowed at 320px in service areas and on tablets in
+the navigation bar. Stack city cards through 360px and use the existing menu
+through 870px. Keep the original desktop and mobile pricing layouts. Exercise
+320px, 768px and 800px in Playwright, including link and menu activation.
