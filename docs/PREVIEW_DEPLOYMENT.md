@@ -6,7 +6,12 @@ from 387c197b9189348543fc0cd643474eafa5cae50a. The GitHub repository was already
 public. The Blueprint uses its public URL. Limit any GitHub App connection to
 cowmoonism/Cleanbury. Treat the artifact and repository as publicly readable.
 
-## Source and limits
+## Branding promotion
+The reviewed public inputs come from 3f60899. The allowlist now includes 30 HTML
+files, CSS, script, WebP lockup and three PNG icons. Compare all 36 files after
+deployment. No CRM, master artwork, form submission endpoint or secrets are shipped.
+
+## Historical source and limits
 
 Deploy only feature/client-preview. The last observed automatic deployment was
 e5f6138f2df20bd69e053c7534a5ea5514db5a85 with the original v0.5.0 public inputs.
@@ -33,7 +38,7 @@ if unclear. No claim of contractual approval or guaranteed free hosting.
 
 ## Security and evidence
 
-Export from the SHA-256 allowlist, exactly 30 HTML documents and two assets.
+Export from the SHA-256 allowlist, exactly 30 HTML documents and six assets.
 Reject stale output, unknown entries and symlinks. Add a visible preview banner,
 noindex in markup and headers, no-referrer, nosniff, framing and sensor restrictions,
 same-origin scripts, no connections or form actions. Inline styles support existing

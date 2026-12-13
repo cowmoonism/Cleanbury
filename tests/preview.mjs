@@ -19,11 +19,15 @@ const server = createServer((req, res) => {
   if (!files.includes(name)) return res.writeHead(404).end();
   res.writeHead(200, {
     ...headers,
-    "Content-Type": name.endsWith(".js")
-      ? "application/javascript"
-      : name.endsWith(".css")
-        ? "text/css"
-        : "text/html; charset=utf-8",
+    "Content-Type": name.endsWith(".webp")
+      ? "image/webp"
+      : name.endsWith(".png")
+        ? "image/png"
+        : name.endsWith(".js")
+          ? "application/javascript"
+          : name.endsWith(".css")
+            ? "text/css"
+            : "text/html; charset=utf-8",
   });
   res.end(readFileSync("dist/" + name));
 });
@@ -39,7 +43,7 @@ const origin = remote || "http://127.0.0.1:" + server.address().port;
 const browser = await chromium.launch();
 try {
   mkdirSync(".local/evidence", { recursive: true });
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 768, 390]) {
     const page = await browser.newPage({
       viewport: { width, height: width === 390 ? 844 : 960 },
     });
@@ -65,6 +69,13 @@ try {
     for (const file of files.filter((f) => f.endsWith(".html"))) {
       const r = await page.goto(origin + "/" + file);
       assert.ok(r.ok());
+      assert.equal(await page.locator(".brand img").count(), 2);
+      assert.ok(
+        await page
+          .locator(".brand img")
+          .evaluateAll((images) => images.every((i) => i.naturalWidth === 720)),
+      );
+      assert.equal(await page.locator('link[rel="icon"]').count(), 2);
       for (const [k, v] of Object.entries(headers))
         assert.equal(r.headers()[k.toLowerCase()], v);
       assert.match(
@@ -154,11 +165,14 @@ try {
       "Served file differs from reviewed artifact: " + name,
     );
   }
-  console.log("PASS byte comparison of all 32 published files");
+  console.log("PASS byte comparison of all 36 published files");
   for (const path of [
     "/.env",
     "/.git/config",
     "/admin",
+    "/api/crm",
+    "/api/leads",
+    "/admin/crm/dashboard",
     "/admin/login",
     "/api/staff/login",
     "/docs/CONTENT_COVERAGE.md",
