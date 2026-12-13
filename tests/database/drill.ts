@@ -106,8 +106,10 @@ async function inspect(name: string, restored: boolean) {
   await sql.connect();
   try {
     await sql.query(access);
-    if (restored)
+    if (restored) {
       await sql.query(readFileSync("prisma/staff-access.sql", "utf8"));
+      await sql.query(readFileSync("prisma/crm-access.sql", "utf8"));
+    }
     await privileges(env.DATABASE_URL);
     if (!restored) {
       await initializeCatalog(owner);
@@ -117,6 +119,7 @@ async function inspect(name: string, restored: boolean) {
       deploy();
       await sql.query(access);
       await sql.query(readFileSync("prisma/staff-access.sql", "utf8"));
+      await sql.query(readFileSync("prisma/crm-access.sql", "utf8"));
       console.log(
         "PASS empty initialization, populated forward migration and repeat deployment",
       );
@@ -191,7 +194,13 @@ function recovery(id: string) {
 await admin.connect();
 try {
   // Fresh CI cluster only. Never repurpose an existing role or database.
-  for (const role of ["cb_migrate", "cb_runtime", "cb_backup", "cb_auth"]) {
+  for (const role of [
+    "cb_migrate",
+    "cb_runtime",
+    "cb_backup",
+    "cb_auth",
+    "cb_crm",
+  ]) {
     await admin.query(
       "CREATE ROLE " +
         role +
@@ -208,7 +217,9 @@ try {
     );
     await admin.query("REVOKE ALL ON DATABASE " + name + " FROM PUBLIC");
     await admin.query(
-      "GRANT CONNECT ON DATABASE " + name + " TO cb_runtime,cb_backup,cb_auth",
+      "GRANT CONNECT ON DATABASE " +
+        name +
+        " TO cb_runtime,cb_backup,cb_auth,cb_crm",
     );
   }
 } finally {

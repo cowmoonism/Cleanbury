@@ -58,6 +58,7 @@ model PackageComponent {
 }
 
 model ServicePrice {
+  jobLines      JobLine[]
   serviceCode   String    @db.VarChar(64)
   service       Service   @relation(fields: [serviceCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
   effectiveFrom DateTime  @db.Timestamptz(3)
@@ -82,6 +83,12 @@ model Customer {
 }
 
 model Property {
+  sizeSqFt   Int?
+  hvac       String?   @db.VarChar(300)
+  dryer      String?   @db.VarChar(300)
+  chimney    String?   @db.VarChar(300)
+  access     String?   @db.VarChar(500)
+  jobs       Job[]
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   customerId String    @db.Uuid
   customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -108,6 +115,8 @@ enum LeadStatus {
 
 // Database-owned defaults keep status, event fields and creation times outside runtime grants.
 model Lead {
+  work           LeadWork?
+  job            Job?
   id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   reference      String        @unique @db.VarChar(24)
   requestKey     String        @unique @db.Uuid
@@ -197,6 +206,7 @@ enum StaffRole {
 }
 
 model User {
+  assigned         LeadWork[]
   id               String      @id
   name             String
   email            String      @unique
@@ -308,4 +318,75 @@ model Throttle {
   expiresAt DateTime @db.Timestamptz(3)
 
   @@index([expiresAt])
+}
+
+model LeadWork {
+  leadId     String    @id @db.Uuid
+  lead       Lead      @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  assigneeId String?
+  assignee   User?     @relation(fields: [assigneeId], references: [id], onDelete: Restrict)
+  followUp   DateTime? @db.Date
+
+  @@index([assigneeId, followUp])
+}
+
+enum JobStage {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Job {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference  String    @unique @db.VarChar(24)
+  customerId String    @db.Uuid
+  propertyId String    @db.Uuid
+  property   Property  @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  leadId     String?   @unique @db.Uuid
+  lead       Lead?     @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stage      JobStage  @default(OPEN)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  items      JobLine[]
+
+  @@index([customerId, propertyId])
+  @@index([stage, createdAt])
+}
+
+model JobLine {
+  jobId         String       @db.Uuid
+  job           Job          @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  serviceCode   String       @db.VarChar(64)
+  effectiveFrom DateTime     @db.Timestamptz(3)
+  revision      ServicePrice @relation(fields: [serviceCode, effectiveFrom], references: [serviceCode, effectiveFrom], onDelete: Restrict, onUpdate: Restrict)
+  name          String       @db.VarChar(120)
+  kind          PriceKind
+  cents         Int?
+  currency      String       @db.VarChar(3)
+
+  @@id([jobId, serviceCode])
+  @@index([serviceCode, effectiveFrom])
+}
+
+model Activity {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor         String
+  entity        String      @db.VarChar(16)
+  target        String      @db.Uuid
+  action        String      @db.VarChar(40)
+  correlationId String      @db.Uuid
+  success       Boolean
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  note          RecordNote?
+
+  @@unique([correlationId, entity, target, action])
+  @@index([entity, target, createdAt])
+  @@index([createdAt])
+}
+
+model RecordNote {
+  activityId String   @id @db.Uuid
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  body       String   @db.VarChar(2000)
 }
