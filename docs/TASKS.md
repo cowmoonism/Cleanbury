@@ -1,17 +1,17 @@
 # Actionable tasks
 
-Content merged in PR #5. PR #6 shipped as v0.6.0. CRM is a separate development review.
+Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. Retarget PR #11 to main once branding PR #9 lands and recheck CI. Require separate release approval.
 
 | Work | Acceptance | State |
 |---|---|---|
 | C-01 R-08 | Verify concurrent conversion, job snapshots, scoped dashboard, history and cross-customer constraints | Implemented in development. Owner workflow review pending |
-| L-01 R-04 | Before enabling intake, test consent, idempotent website acceptance, validation, throttling, abuse and browser feedback | Blocked for launch under TD-001 |
-| N-01 R-05 | Test isolated worker, attempt history, privacy, leases, bounded retries and dead letters against a fake destination | Planned v0.8 |
+| L-01 R-04 | Before enabling intake, test consent, idempotent website acceptance, validation, throttling, abuse and browser feedback | Passed locally. Live launch blocked by TD-001 |
+| N-01 R-05 | Test isolated worker, attempt history, privacy, leases, bounded retries and dead letters against a fake destination | Verified with MOCK. Real Telegram test deferred by owner |
 | W-02 R-21 | Review all 30 pages, prices, label boundaries and disclaimers. Verify approved preview separately | CONTENT_COVERAGE.md. B-11 open |
 | C-02 R-22 | Link recurring customer history to authorized properties. Record opt-in and withdrawal. Deduplicate and suppress cancelled reminders in synthetic tests | Backlog, B-07/12 |
 | C-03 R-22 | Record consented referral attribution, prevent duplicate credit, restrict access and audit offers. No automated payout or discount without approved rules | Backlog, B-12 |
 | D-01 R-08/11/18 | Real empty and populated migration, FK, positive USD cents, ownership and restore drill | CI evidence in TESTING.md |
-| D-02 R-04/05 | Same-key concurrency, changed-body conflict, three rollback cases and independent failure | Internal only. Public L-01 and N-01 remain open |
+| D-02 R-04/05 | Same-key concurrency, changed-body conflict, three rollback cases and independent failure | Verified on isolated DB and local HTTP adapter |
 | D-03 R-17/18 | Denied DDL, direct PII, role escalation and state injection. Restored runtime queries succeed | Verified on disposable PostgreSQL |
 | I-01 R-07 | Prisma-backed application sessions and deny-by-default role/object tests | Application CI passed. B-06, recovery policy and independent security review remain |
 | O-01 R-18 | Protected off-host copies and timed point-in-time recovery | Pending B-10 and provisioning |

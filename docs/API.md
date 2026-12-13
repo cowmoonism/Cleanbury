@@ -1,5 +1,32 @@
 # Internal application contracts
 
+## Website adapter in v0.8
+
+GET /api/leads returns {services: [{code, name}]} for active services or an empty list
+when disabled. POST is anonymous, loopback-only, no query string or staff authority.
+Require configured Host, exact Origin, same-origin Fetch Metadata when supplied,
+Content-Type application/json and Idempotency-Key (lowercase UUIDv4). The UTF-8
+stream is capped at 16 KiB. Responses are no-store. Disabled POST returns 404.
+
+Send a flat object with firstName (80), phone (US, 32 input) or email (254),
+requestedCode (active, 64), page (manifest HTML filename), company (empty honeypot)
+and consent (true). Optional lastName (80), street (160), unit (50), city (80),
+state (US abbreviation), zip (ZIP or ZIP+4), property (500), comments (2000),
+utmSource, utmCampaign, utmMedium, utmTerm, utmContent (100 each). Use preferredDate
+(YYYY-MM-DD, today or later in America/New_York) with optional integer minute pair
+0 <= preferredStart < preferredEnd <= 1440. Unknown keys, prices, roles and status fail.
+
+200 returns only {reference} after commit. Reuse the same key with unchanged normalized
+fields after a lost response. A changed payload needs a new key. No cross-key contact
+deduplication. 400 invalid request, 403 origin policy, 409 conflicting reuse, 413 size,
+415 media type, 429 throttle (Retry-After 60), 503 unavailable. Never infer delivery
+from acceptance. See [security](SECURITY.md) for limits.
+
+For POST /api/crm use area notifications, action read with optional q (reference),
+page, filter or id. Filters include WAITING, ATTENTION, PENDING, LEASED, RETRY_DUE,
+DELIVERED, FAILED and AMBIGUOUS. Owner retry uses action retry, event id and expected
+attempt number as a string. Stale or unauthorized writes cannot reset a live lease.
+
 ## CRM Core development API
 
 POST /api/crm requires the configured Origin, application/json, no search string, a verified
@@ -24,7 +51,7 @@ manual request key fails without a second lead. The public intake contract remai
 
 ## Other endpoints
 
-GET /api/health provides liveness. No public customer or lead endpoint is mounted.
+GET /api/health provides liveness. No public customer lookup or lead read endpoint is mounted.
 The estimate form is an unsent preview. The development-only staff facade
 accepts POST /api/staff/{action}, exact configured Origin and application/json,
 no query string, at most 4096 bytes and only the fields defined in
@@ -51,14 +78,14 @@ surname, date, paired local minute window, comments and the five UTM fields are
 optional. Reject unrecognized keys, overlong values, invalid dates and unauthorized
 status, assignment, price or owner fields. Do not bind request bodies directly to
 Prisma. The trusted caller supplies source, a UUIDv4 request key and optional
-versioned consent evidence. A future HTTP adapter must construct that context,
+versioned consent evidence. The website adapter must construct that context,
 enforce request limits, origin policy, consent and abuse controls and map failures
 to safe HTTP responses. It must never accept demo/test provenance from the browser.
 
 One READ COMMITTED transaction obtains a transaction-scoped key lock, checks for a
 prior normalized SHA-256 digest and otherwise writes Lead, OutboxEvent and AuditEvent.
 The digest covers the fixed-field normalized request and trusted context including
-the key. Reuse the same consent timestamp for a retry. Concurrent duplicates wait
+the key. The website digest excludes server consent time so retries preserve the original evidence. Concurrent duplicates wait
 and see the committed receipt. A unique key protects against alternate writers.
 An identical retry returns the original reference, a changed body returns conflict.
 No contact-based deduplication. Keep the key for the lead lifetime pending retention review.
@@ -69,5 +96,5 @@ reference, after commit. Invalid and conflict indicate bad input or changed reus
 Unavailable suppresses SQL and infrastructure errors. Do not log raw errors. No
 customer, event or session row is returned. Internal database readiness uses a
 narrow query and a boolean. It has no public transport.
-The future worker workflow and independent delivery states are in
+The worker workflow and independent delivery states are in
 [Telegram integration](TELEGRAM_INTEGRATION.md).

@@ -10,9 +10,9 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-01 | Original 33 files preserved with byte hashes, Git commit and remote tag | 0.3 | Verified locally and remotely; see REPOSITORY.md |
 | R-02 | Responsive premium green/cream public website, usable keyboard forms | 0.4-0.15 | Browser/axe and keyboard regression gates added; complete manual WCAG audit pending |
 | R-03 | Public catalog, service/location pages, pricing/offers, FAQ, about, reviews/gallery, contact, privacy/terms/warranty | 0.10-0.15 | Catalog exists; location pages, verified gallery and legal pages missing |
-| R-04 | Accepted lead persisted before success, ID, validation, rate limit, deduplication/idempotency | 0.8 | Preview only |
-| R-05 | Lead and outbox created in one transaction; Telegram failure cannot lose lead | 0.8 | Internal v0.5 transaction and failed event tested. No public intake or real delivery |
-| R-06 | Telegram retries/backoff/retry-after, minimal personal data, authenticated lead link and delivery administration | 0.8 | Not implemented |
+| R-04 | Accepted lead persisted before success, ID, validation, rate limit, deduplication/idempotency | 0.8 | Local website verified. Static preview disabled |
+| R-05 | Lead and outbox created in one transaction; Telegram failure cannot lose lead | 0.8 | Website commit and independent simulated failure tested locally |
+| R-06 | Telegram retries/backoff/retry-after, minimal personal data, authenticated lead link and delivery administration | 0.8 | MOCK verified. External provider test pending approval |
 | R-07 | Invitation-only accounts, privileged MFA, revocation/recovery, deny-by-default RBAC and object tests | 0.6 | Staff integration tested in CI. Production identity operations pending TD-016 |
 | R-08 | Leads/customers/multiple properties/jobs with independent states, notes, activity and duplicate detection | 0.7 | Implemented for synthetic staff use. See CRM_SPECIFICATION.md and TESTING.md |
 | R-09 | Calendar, assignments, availability, concurrent conflict prevention, reschedule/cancel, DST | 0.9 | Not implemented |

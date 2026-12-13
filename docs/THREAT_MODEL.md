@@ -1,5 +1,18 @@
 # Initial threat model
 
+## v0.8 residual risks
+
+- A bot can forge Origin outside a browser, fill plausible contacts or exhaust the
+  global counter. Apply a trusted edge limit before exposure. Evaluate a challenge
+  only if abuse evidence justifies the accessibility and privacy costs.
+- Leaked references are identifiers. Every CRM deep link requires staff authentication,
+  MFA and object authorization. Keep campaign fields out of logs and provider text.
+- A crash between provider acceptance and acknowledgement can duplicate a message.
+  Park uncertain results for human review. A stale completion cannot finish a new lease.
+- Shared application credentials cannot attest the staff actor independently. Protect
+  database access, audit retries and review retention and off-host recovery before launch.
+  A worker can affect delivery integrity even without direct access to contacts.
+
 ## CRM Core review
 
 | Risk | Current controls | Residual work |

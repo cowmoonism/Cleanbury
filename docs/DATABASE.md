@@ -1,5 +1,21 @@
 # Database model and integrity
 
+## v0.8 extension
+
+20261213010000_notifications backfills operation=accept on original events, replaces
+lead/type uniqueness with (leadId,type,operation) and retains the deferred creation
+and audit checks. lead.created v1 always uses accept. Future lead.followup identifiers
+are reserved, with no enabled producer or consumer. WebsiteSubmission fixes page,
+optional property description and MOCK or TEST destination. Only matching website
+acceptances can be claimed. DeliveryAttempt is keyed by event and lifetime attempt
+number. DeliveryRetry records actor, correlation and prior attempt once per recovery.
+The lifetime counter survives manual resets of the five-attempt cycle.
+IntakeWindow holds expiring throttle counters. 20261213020000_worker_health adds
+WorkerHealth by destination and wraps the claim operation with heartbeat and shared
+pause checks. Reapply prisma/notification-access.sql with the schema owner after
+migrations. See [runbook](RUNBOOK.md) before any upgrade or recovery.
+The earlier foundation diagram below describes the pre-extension model.
+
 ## CRM Core schema and migration
 
 ```mermaid
@@ -16,7 +32,10 @@ erDiagram
   Service ||--o{ ServicePrice : versions
   ServicePrice ||--o{ JobLine : snapshots
   Activity ||--o| RecordNote : accompanies
-  Lead ||--o| OutboxEvent : intake
+  Lead ||--o| WebsiteSubmission : attributes
+  Lead ||--o{ OutboxEvent : emits
+  OutboxEvent ||--o{ DeliveryAttempt : tracks
+  OutboxEvent ||--o{ DeliveryRetry : authorizes
   Lead ||--o| AuditEvent : acceptance
 ```
 

@@ -1,5 +1,14 @@
 # Cleanbury identity
 
+## Inquiry interaction
+
+The static preview keeps its demo notice. Only the configured loopback app enhances
+the quote dialog after receiving the catalog. Keep native controls, visible labels,
+unchecked service consent, keyboard access and live status feedback. Disable repeat
+submission while waiting. Retain input on an unconfirmed result. After acceptance
+hide the form, show the opaque reference and explicitly exclude booking confirmation.
+No-JS dialog submission must never put customer fields in the URL.
+
 The owner-approved raster master lives at branding/cleanbury.png (1983 by 793).
 Keep the building, tree, wordmark, subtitle, state outline and original green field
 together on both light and dark surfaces. Never recolor, stretch or trace it.

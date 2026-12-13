@@ -1,5 +1,15 @@
 # Active staff permissions and ownership
 
+## Website delivery access
+
+Website submission confers no staff access. Only Owner and Admin may inspect delivery
+history, notification indicators and operational details. Only Owner may retry a
+failed website event at its current attempt number. The server checks role and scope
+before the database conditionally resets the event and records the actor. The shared
+cb_crm database login cannot establish staff identity. Keep application authorization
+and credential isolation intact. Dispatcher and technician have no diagnostic rights.
+cb_worker has no staff login or customer table access. See [security](SECURITY.md).
+
 ## CRM operational grants in development
 
 | Role | Leads, customers, properties and notes | Dashboard and active catalog | Jobs | Customer archive |

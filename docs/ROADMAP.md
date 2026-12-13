@@ -2,15 +2,20 @@
 
 v0.4.0 was released at 46ef06a. v0.5.0 was released at fff257d.
 Database constraints, migration and recovery acceptance are in [testing](TESTING.md).
-v0.6.0 shipped at ed817f0. CRM remains in development until separate approval. Production deployment is separate.
+v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is separate.
 
 ## Next milestones
 
-- v0.7 delivers the [local CRM](CRM_DEMO.md) for review. Verify company-wide permissions, manual workflows and catalog snapshots. Production staff access remains blocked on B-06 and TD-016.
+- v0.7 delivered the [local CRM](CRM_DEMO.md) for review. Verify company-wide permissions, manual workflows and catalog snapshots. Production staff access remains blocked on B-06 and TD-016.
 - Follow-up CRM work covers recurring customers, maintenance reminder preferences,
   referral management and returning customer offers after B-12 approval.
-- v0.8 adds the actual lead API, abuse protection, delivery records, worker,
-  recovery of expired leases and private Telegram integration with approved tests.
+- v0.8 review covers local website intake, abuse controls, worker recovery and MOCK delivery.
+  Real Telegram testing, release and live hosting each need separate approval.
+- v0.9 proposal: model dispatcher availability and technician assignments in America/New_York.
+  Reject nonexistent times, disambiguate repeated times and transactionally prevent
+  overlapping assignments even under concurrent requests. Audit changes and cancellations.
+  Test calendar keyboard access and assigned-job-only technician projections. Keep route
+  optimization, customer messaging and payroll out of the first scheduling increment.
 - React migration remains tracked through v0.10. Preserve public routes, approved
   pricing and visual/keyboard checks. No production acceptance until launch gates.
 

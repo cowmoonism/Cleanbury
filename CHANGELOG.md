@@ -1,6 +1,15 @@
 # Changelog
 
-## [Unreleased] CRM Core 0.7
+## [Unreleased] Website intake and notification review
+
+- Apply the approved green brand across public and staff screens in PR #9. Publish a separate static-only demo through PR #10.
+- Accept synthetic inquiries locally with versioned consent, abuse limits, conflict detection and a committed receipt. Retain all inquiry options without inventing prices.
+- Add a separate SQL-restricted worker, delivery history, destination cooldown, heartbeat and Owner recovery. Verify Telegram with simulated responses only.
+- Split the 30-page accessibility sweep into timed groups to preserve full WebKit coverage.
+
+## [0.7.0] - 2026-12-13
+
+Released the reviewed PR #8 tree at a81f908. The private package version remains 0.7.0-dev.0 in that tag.
 
 - Add a private dashboard, lead assignment and conversion, contact review, property details, operational jobs and a read-only service catalog.
 - Add a dedicated database role, immutable job price snapshots, transactional activity and separate notes.

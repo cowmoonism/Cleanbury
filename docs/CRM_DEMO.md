@@ -1,5 +1,38 @@
 # Inspect CRM Core locally
 
+## Existing v0.8 demo with MOCK
+
+For an existing installation keep .local/crm-dev.json, .local/delivery-dev.json (when
+present), the database volume and MFA material private. Stop this demo's web and
+worker processes before updating. Start Docker Desktop and back up first. In PowerShell
+run the following from the checkout. Upgrade resumes the identified local container,
+deploys pending migrations and reapplies grants. Never repeat init, seed or invite
+to upgrade an existing Owner.
+
+```powershell
+npm.cmd ci --strict-peer-deps
+npm.cmd run build
+node scripts/demo.mjs upgrade
+node scripts/demo.mjs start
+```
+
+1. In another terminal run `node scripts/demo.mjs worker success`. For later restarts
+   use just start and the worker command. Stop each foreground process with Ctrl+C.
+2. [Sign in](http://127.0.0.1:17849/admin/login) with the existing Owner and current
+   authenticator code. In a separate private window open [the site](http://127.0.0.1:17849/).
+3. Open the quote form. Enter Website, website-demo@example.invalid, choose Fresh Home
+   Bundle and check service consent. Send once. Copy the CB reference. No booking occurs.
+4. In CRM open Leads, inspect the new website record and follow delivery status.
+   Search [Notifications](http://127.0.0.1:17849/admin/crm/notifications) by reference.
+   Refresh after processing. Check MOCK, Delivered and the first attempt.
+5. With no other eligible work, stop the success worker. Submit a new synthetic request.
+   Run `node scripts/demo.mjs worker temporary`. Watch RETRY_DUE, then automatic success.
+   Stop that worker. Submit another request and run `node scripts/demo.mjs worker fail --once`.
+   Review the rejection. As Owner choose Retry delivery and restart the success worker.
+   Confirm both attempts and the recovery entry. Use ambiguous instead of fail to rehearse
+   an unknown outcome. Reconcile before retrying. --once takes at most one eligible event.
+   Do not run competing workers when demonstrating a particular simulated outcome.
+
 Use a trusted local Windows account, Git, Node 24.19.0 with npm, Docker Desktop in
 Linux container mode, a TOTP authenticator and a current browser. Start Docker Desktop.
 The web application binds to 127.0.0.1 on port 17849. PostgreSQL 17 uses port 55432
@@ -8,7 +41,7 @@ loopback cookies from unrelated local apps. Keep both ports private. All data mu
 
 ## First installation only
 
-In PowerShell from a clean checkout of feature/v0.7.0-crm-core, run
+In PowerShell from a clean checkout of feature/v0.8.0-website-leads-telegram, run
 
 ```powershell
 npm.cmd ci --strict-peer-deps

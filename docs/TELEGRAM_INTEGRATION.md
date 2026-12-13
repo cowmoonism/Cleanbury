@@ -1,36 +1,59 @@
-# Reliable Telegram lead notifications (design, not implemented)
+# Website delivery in v0.8
 
-## CRM handoff for v0.8
+## Current behavior
 
-Manual leads write Activity only. No CRM action enqueues public intake notifications.
-For the next migration keep the original acceptance event and audit constraints intact.
-Add an operation identifier per business action, backfill legacy acceptance keys and
-deduplicate by event type, operation and destination. Reuse that key for every retry.
-Allow repeat events of the same type for distinct actions on one lead. Require the
-specific acceptance event in the deferred check before widening the allowed types.
+The Owner selected MOCK. No provider call or credential is needed. Only website
+lead.created v1 events with a matching destination and acceptance operation are eligible.
+Manual CRM creation, historical internal fixtures and the public preview cannot trigger
+a send. The worker runs separately from the web process. See [demo](CRM_DEMO.md).
 
-Store each delivery attempt separately with event ID, attempt number, destination alias,
-lease identity, timestamps, sanitized result, provider message reference if known and
-next retry. Enforce uniqueness for event, destination and attempt. Use a bounded backoff,
-expired-lease recovery, terminal failure review and an audited retry operation. Test a
-crash after sending and before acknowledgement. External delivery may be duplicated.
-Only send an opaque reference and authenticated CRM link. Keep preview and real sends off.
+A claim locks one eligible row with SKIP LOCKED, increments the counter, records a
+DeliveryAttempt and commits a 45-second lease with random proof. Network work follows
+outside the transaction. Finish validates the active token, updates the attempt and
+event together and stores a provider message ID only on confirmed success. A missing
+acknowledgement or expired lease may mean the message arrived. There is no guarantee
+of exactly-once delivery. Staff must reconcile ambiguous outcomes in Notifications.
 
-## v0.5 persisted event boundary
+| Outcome | Action |
+|---|---|
+| Positive sendMessage receipt | DELIVERED |
+| Explicit rejection, e.g. HTTP 400, 401 or 403 | FAILED. Check destination and permissions |
+| Explicit server failure or connection establishment failure | RETRY_DUE within budget |
+| HTTP 429 | Respect retry_after (fallback 60 s), share destination pause across worker instances |
+| Deadline, 408, malformed success, connection loss or lease expiry | Hold for review as ambiguous, no blind retry |
 
-The internal transaction now commits Lead + OutboxEvent + AuditEvent before a
-receipt. OutboxEvent v1 stores type lead.created, version 1 and leadId as the
-entire business payload. Unique (leadId,type) is the creation key. Version is a
-decoder contract. Expand the check and deploy compatible consumers before adding a
-version. Unknown versions must stop for authorized review.
+Each cycle permits five claims. Delay uses the larger of provider guidance and
+5 seconds doubled by lifetime attempt number, capped at 3600 seconds plus 0-4 seconds
+of jitter. Provider delays above 86400 seconds or exhausted attempts require operator
+review. The shared pause can outlast an individual retry. A manual retry starts a new
+cycle and preserves attempt numbers. [Recovery steps](RUNBOOK.md).
 
-PENDING and RETRY_DUE use availableAt. LEASED requires a token and expiry.
-DELIVERED and FAILED require completedAt. Retry and failure codes use a bounded
-allowlist. Claims, attempt records, network delivery and private-channel permissions
-remain v0.8. Record each attempt and delivery acknowledgement separately from
-acceptance. CRM remains authoritative. Never put a bot secret, raw error, request
-body or customer address into an event. Use the minimal authenticated link design
-below. Real credentials and external messages remain disabled.
+The [Bot API](https://core.telegram.org/bots/api#sendmessage) adapter uses HTTPS POST,
+no redirects, an eight-second timeout, plain text, protected content and disabled link
+previews. Only a reference, constrained service label and Website source accompany
+the CRM button. No customer text, name, contacts, address, campaign or price. The
+link uses a validated UUID and the configured loopback origin. Authentication, MFA
+and CRM authorization remain mandatory. Provider acceptance of a loopback link is
+unverified. A phone cannot use it to reach this computer.
+
+## Future private smoke test only after separate approval
+
+1. Create a dedicated bot via [BotFather](https://core.telegram.org/bots/features#botfather)
+   using /newbot and a private synthetic test channel. Grant the minimum posting right.
+   Confirm the negative channel ID via a trusted private Bot API client using a new
+   channel_post update. Do not put token URLs in a browser or command history.
+2. Restrict .local/telegram.env to the local operator. Store TELEGRAM_BOT_TOKEN and
+   TELEGRAM_LEADS_CHAT_ID there. Never commit, print, share or prefix these with NEXT_PUBLIC.
+   Token-bearing URL paths must be excluded from proxy and tracing logs.
+3. Stop the demo, confirm no old TEST backlog, then only with approval run
+   `node scripts/demo.mjs start --telegram-test`. Submit one synthetic request.
+   Run `node scripts/demo.mjs worker --telegram-test --once` in another terminal.
+   The worker reads the secrets. The web process only sets the destination marker.
+4. Check the channel, receipt, CRM permissions and [rate feedback](https://core.telegram.org/bots/api#responseparameters).
+   Stop on any uncertainty. Return to default MOCK commands. Revoke the test token after
+   testing. Never redirect queued MOCK messages or expose a tunnel to resolve link issues.
+
+The following historical proposals are superseded by the implementation above.
 
 ## Historical v0.4 review and future worker contract
 
