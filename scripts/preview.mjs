@@ -13,7 +13,7 @@ const { files } = JSON.parse(
   readFileSync("docs/foundation-baseline.json", "utf8"),
 );
 const names = Object.keys(files);
-assert.equal(names.length, 32);
+assert.equal(names.length, 36);
 assert.equal(names.filter((n) => /^[a-z0-9-]+\.html$/.test(n)).length, 30);
 assert.ok(
   files["index.html"] && files["assets/styles.css"] && files["assets/main.js"],
@@ -39,6 +39,14 @@ for (const name of names) {
     createHash("sha256").update(raw).digest("hex"),
     files[name],
     name,
+  );
+  if (/^assets\/cleanbury(?:-(?:48|180|512)\.png|\.webp)$/.test(name)) {
+    writeFileSync(root + "/" + name, raw);
+    continue;
+  }
+  assert.ok(
+    /^[a-z0-9-]+\.html$/.test(name) ||
+      ["assets/main.js", "assets/styles.css"].includes(name),
   );
   let content = raw.toString("utf8");
   if (name.endsWith(".html")) {
@@ -89,4 +97,4 @@ for (const name of names) {
   writeFileSync(root + "/" + name, content);
 }
 assert.deepEqual(paths(), [...names, "assets"].sort());
-console.log("PASS 30 verified public pages and two assets");
+console.log("PASS 30 verified public pages and six assets");
