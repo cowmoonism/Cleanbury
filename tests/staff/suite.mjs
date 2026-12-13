@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
+import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
 const url = (user) =>
@@ -22,6 +23,7 @@ const env = {
   AUTH_KEYRING: JSON.stringify([key]),
   AUTH_REPLAY_KEY: fresh(),
   AUTH_DATABASE_URL: url("cb_auth"),
+  CRM_DATABASE_URL: url("cb_crm"),
   OWNER_TEST_MAILBOX: email,
 };
 delete env.DATABASE_URL;
@@ -310,6 +312,7 @@ try {
   ).rows[0].id;
   await post(tech, "revoke", { id: foreign }, 403);
   await pageStatus(owner, "/admin", 200);
+  await crmSuite({ origin, url, owner, guest, tech, query, page, pageStatus });
   await post(owner, "deactivate", { id: techId, password });
   await pageStatus(tech, "/admin", 307);
   await post(tech, "login", { email: techEmail, password }, 403);
@@ -399,6 +402,25 @@ try {
   await post(worker, "login", { email: member, password });
   const factor = await post(worker, "enroll", { password });
   await post(worker, "totp", { code: totp(factor.secret) });
+  await pageStatus(worker, "/admin/crm/jobs", 404);
+  const dispatch = async (area, action, data = {}) =>
+    worker.post(origin + "/api/crm", {
+      data: { area, action, ...data },
+      headers: { origin },
+    });
+  const limited = await (await dispatch("dashboard", "read")).json();
+  assert.equal(limited.metrics.length, 3);
+  assert.ok(limited.history.every((h) => h.area !== "jobs"));
+  assert.equal((await dispatch("jobs", "read")).status(), 403);
+  const record = (
+    await query("SELECT id FROM \"Lead\" WHERE status='CONVERTED' LIMIT 1")
+  ).rows[0];
+  const info = await (await dispatch("leads", "read", record)).json();
+  assert.ok(!info.related.some((r) => r.area === "jobs"));
+  assert.equal((await dispatch("leads", "createJob", record)).status(), 400);
+  console.log(
+    "PASS dispatcher scope, linked record filtering and direct job denial",
+  );
   const changed = fresh();
   await post(worker, "password", { password, next: changed });
   await pageStatus(worker, "/admin", 307);

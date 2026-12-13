@@ -6,7 +6,7 @@ import { databaseUrl, type Settings } from "../../prisma/settings.ts";
 
 export function connect(
   env: Settings,
-  user?: "cb_runtime" | "cb_migrate" | "cb_auth",
+  user?: "cb_runtime" | "cb_migrate" | "cb_auth" | "cb_crm",
 ) {
   const adapter = new PrismaPg({
     connectionString: databaseUrl(env, user),

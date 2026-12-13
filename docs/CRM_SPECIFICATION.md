@@ -1,17 +1,48 @@
-# CRM and technician portal specification (proposed)
+# CRM Core
 
-## v0.5 persistence boundary
+## Implemented in the v0.7 development branch
 
-[Customers, properties and leads](DATABASE.md) are persisted only by synthetic
-fixtures and internal intake. CRM staff cannot log in yet. Conversion in the
-fixture proves ownership keys, not authorization. v0.7 needs authorized transition
-services, duplicate review, notes, assignment, immutable job lines and an audit
-trail. Customer, staff and technician identities are distinct. The grants below
-remain proposals pending B-06.
+Use the [local demo](CRM_DEMO.md) and [operational permissions](RBAC.md).
+The shared staff shell offers keyboard-accessible links, native dialogs, explicit
+confirmation, search, filters, ten-row pages, status feedback and mobile navigation.
+The owner-supplied PNG is imported from src/crm/cleanbury.png for staff navigation.
 
-Status: future requirements, not implemented. Role policy needs owner approval B-06.
-Use the same React UI primitives and validated server application operations as the
-public app, with private routes and server-side deny-by-default authorization.
+- Dashboard counts all customers including archives, NEW leads and CONTACTED or
+  QUALIFIED leads awaiting follow-up regardless of date. Only job readers see open
+  (OPEN or IN_PROGRESS) and COMPLETED counts. It shows six recent leads and seven
+  permitted activity events without note bodies. No financial projections.
+- Leads preserve the submitted contact, source, service, address, preferences and
+  message. Store a follow-up calendar date and optional active operational assignee
+  separately. A requested Eastern time window never holds a slot.
+- NEW may become CONTACTED, then QUALIFIED. Any of these three may be LOST.
+  Only the dedicated conversion can move QUALIFIED to CONVERTED. Both end states
+  are final. Keep corrections in operational records and notes.
+- Conversion requires confirmation. Search the active customer picker by contact,
+  then choose an owned property or create one. A new customer requires a new property.
+  A matching normalized phone or case-insensitive email needs explicit review for a
+  distinct profile. No automated identity decision or destructive merge occurs.
+  One transaction saves associations, activity and optionally a job. The qualified
+  predicate, lock and unique origin protect concurrent calls. Jobs can also be
+  created independently or once later for a converted lead.
+- Each customer can own multiple properties. Structured address is required for
+  property creation. Unit, square footage, equipment descriptions and access notes
+  are optional. Reparenting is unavailable. Archive retains history and prevents
+  new work on the profile. Resolve open jobs first.
+- OPEN jobs can enter IN_PROGRESS and then COMPLETED. Either active state may
+  become CANCELLED. A job has one to twelve distinct service or package lines.
+  Read-only catalog and job details distinguish fixed, starting, parts and quote
+  pricing. Fresh Home Bundle is $279. USD cents can be null for an unknown charge.
+  A revision snapshot is a catalog reference only. Estimates, accepted charges,
+  invoicing and payments remain separate future decisions.
+- Record history displays the last 100 events. Notes live outside audit metadata.
+  No bulk action, export, CMS, dispatch scheduling or delivery worker is active.
+
+## Future scope and role proposals
+
+The sections below describe expansion beyond the implemented permissions. B-06
+must be reviewed before rollout. Track annual maintenance reminders, returning offers,
+loyalty, referral rewards, recurring service history and follow-up automation under
+B-07 and B-12. Require consent and approved terms before automating any benefit.
 
 ## Modules and initial screens
 

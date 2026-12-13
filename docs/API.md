@@ -1,6 +1,30 @@
 # Internal application contracts
 
-GET /api/health provides liveness. No customer or lead HTTP API is mounted.
+## CRM Core development API
+
+POST /api/crm requires the configured Origin, application/json, no search string, a verified
+staff session and a flat object of strings up to 16 KiB. Send area and action. Read accepts
+id for detail, q/filter/page for lists or options=yes for authorized picker values. Search
+stays out of URLs. A successful write returns the relevant record id. Responses are private
+and uncached. GET returns 404. Invalid fields or transitions return 400. Inaccessible,
+conflicting or unavailable records share a generic 403. Audit unavailability returns 503.
+Refresh after uncertain outcomes. Never blindly repeat a write.
+
+| Area | Allowed actions subject to role |
+|---|---|
+| dashboard, catalog | read |
+| leads | read, create with requestKey, assign, status, note, convert, createJob |
+| customers | read, create, edit, archive, note |
+| properties | read, create, edit, note |
+| jobs | read, create, status, note |
+
+Identifiers for actor, role, audit outcome, timestamps and amounts are server controlled.
+The schema for each write is allowlisted in src/server/crm/mutations.ts. A duplicate
+manual request key fails without a second lead. The public intake contract remains separate.
+
+## Other endpoints
+
+GET /api/health provides liveness. No public customer or lead endpoint is mounted.
 The estimate form is an unsent preview. The development-only staff facade
 accepts POST /api/staff/{action}, exact configured Origin and application/json,
 no query string, at most 4096 bytes and only the fields defined in

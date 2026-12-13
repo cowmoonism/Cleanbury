@@ -1,16 +1,18 @@
 export type Settings = Record<string, string | undefined>;
 export function databaseUrl(
   env: Settings,
-  user: "cb_runtime" | "cb_migrate" | "cb_auth" = "cb_runtime",
+  user: "cb_runtime" | "cb_migrate" | "cb_auth" | "cb_crm" = "cb_runtime",
 ) {
   try {
     const stage = env.APP_ENV;
     const url = new URL(
-      (user === "cb_auth"
-        ? env.AUTH_DATABASE_URL
-        : user === "cb_runtime"
-          ? env.DATABASE_URL
-          : env.MIGRATION_DATABASE_URL) ?? "",
+      (user === "cb_crm"
+        ? env.CRM_DATABASE_URL
+        : user === "cb_auth"
+          ? env.AUTH_DATABASE_URL
+          : user === "cb_runtime"
+            ? env.DATABASE_URL
+            : env.MIGRATION_DATABASE_URL) ?? "",
     );
     if (
       !stage ||

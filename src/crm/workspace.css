@@ -1,0 +1,470 @@
+.crm {
+  --ink: #123b30;
+  --leaf: #237956;
+  --line: #dde5dd;
+  --lime: #d8ed9d;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 225px minmax(0, 1fr);
+  background: #f7f8f2;
+  color: var(--ink);
+  font:
+    15px/1.5 Arial,
+    sans-serif;
+}
+.crm aside {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  overflow-y: auto;
+  padding: 28px 16px;
+  background: var(--ink);
+  color: #fff;
+}
+.crm aside a {
+  color: inherit;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+.crm .crm-brand {
+  margin: -28px -16px 0;
+  padding: 0;
+  border-radius: 0;
+}
+.crm .crm-brand img {
+  width: 100%;
+  height: auto;
+}
+.crm nav {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.crm nav svg {
+  width: 20px;
+}
+.crm nav a:hover {
+  background: #245546;
+}
+.crm nav a[aria-current] {
+  background: var(--lime);
+  color: var(--ink);
+}
+.crm .account {
+  margin-top: auto;
+  color: #edf4ef;
+  font-size: 14px;
+}
+.crm main,
+.crm .work,
+.crm .sheet,
+.crm .detail-layout > div,
+.crm label,
+.crm fieldset {
+  min-width: 0;
+}
+.crm .topline,
+.crm .titlebar,
+.crm .pages,
+.crm .buttons,
+.crm .editor-head,
+.crm .filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.crm .topline {
+  background: white;
+  padding: 19px 4%;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.crm .topline span {
+  text-transform: capitalize;
+}
+.crm .work {
+  max-width: 1550px;
+  margin: auto;
+  padding: 36px 4% 64px;
+}
+.crm .kicker {
+  font-size: 11px;
+  color: var(--leaf);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.crm h1 {
+  font:
+    normal clamp(36px, 4vw, 54px)/1.12 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.crm h2 {
+  font:
+    bold 20px/1.3 Arial,
+    sans-serif;
+  letter-spacing: -0.5px;
+}
+.crm .titlebar {
+  margin-bottom: 24px;
+}
+.crm .titlebar p {
+  margin: 4px 0;
+  color: #4f635a;
+}
+.crm .metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.crm .sheet,
+.crm .metrics a {
+  display: block;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.crm .metrics a {
+  font-size: 14px;
+  padding: 20px;
+}
+.crm .metrics a:first-child {
+  background: var(--ink);
+  color: white;
+}
+.crm .metrics a:first-child strong {
+  color: var(--lime);
+}
+.crm .metrics strong {
+  font:
+    normal 42px/1 Georgia,
+    serif;
+  margin-top: 18px;
+  display: block;
+}
+.crm .metrics a:hover {
+  border-color: var(--leaf);
+}
+.crm .sheet {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.crm .scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.crm table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+  overflow-wrap: normal;
+}
+.crm td,
+.crm th {
+  padding: 15px 12px;
+  border-bottom: 1px solid #e9ede8;
+  white-space: nowrap;
+}
+.crm th {
+  background: #f4f7f3;
+  color: #4d6259;
+  font-size: 12px;
+}
+.crm tr:hover {
+  background: #f7faf4;
+}
+.crm .state {
+  display: inline-block;
+  padding: 5px 11px;
+  border-radius: 16px;
+  background: #e6effb;
+  color: #234b77;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.crm .QUALIFIED,
+.crm .COMPLETED,
+.crm .ACTIVE,
+.crm .CONVERTED {
+  background: #def2dc;
+  color: #155137;
+}
+.crm .LOST,
+.crm .ARCHIVED,
+.crm .CANCELLED {
+  background: #f5e8e2;
+  color: #773722;
+}
+.crm .IN_PROGRESS,
+.crm .CONTACTED {
+  background: #fcf1ce;
+  color: #6a4a00;
+}
+.crm .empty {
+  padding: 32px 16px;
+  text-align: center;
+}
+.crm .empty p {
+  color: #52675d;
+  margin: 8px 0;
+}
+.crm .event,
+.crm .related {
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  display: block;
+}
+.crm .event a,
+.crm .related {
+  text-transform: capitalize;
+}
+.crm .event p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+.crm small {
+  color: #50675c;
+  display: block;
+  font-size: 13px;
+}
+.crm .filters {
+  align-items: end;
+  justify-content: flex-start;
+  margin-bottom: 20px;
+}
+.crm .filters label:first-child {
+  flex: 1 1 215px;
+}
+.crm .filters a {
+  padding: 10px;
+}
+.crm .pages {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.crm .pages span {
+  margin-right: auto;
+}
+.crm .detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 1fr);
+  gap: 20px;
+}
+.crm dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  gap: 6px;
+}
+.crm dt {
+  width: 158px;
+  color: #516c60;
+}
+.crm dd {
+  flex: 1 1 150px;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.crm button,
+.crm .primary {
+  background: var(--leaf);
+  border-radius: 9px;
+  min-height: 44px;
+  padding: 10px 16px;
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: bold;
+}
+.crm button:hover,
+.crm .primary:hover {
+  background: var(--ink);
+  color: white;
+}
+.crm button:disabled {
+  cursor: default;
+}
+.crm .plain {
+  color: var(--ink);
+  background: #eef3ea;
+}
+.crm .buttons {
+  justify-content: flex-start;
+}
+.crm input,
+.crm select,
+.crm textarea {
+  font:
+    normal 16px Arial,
+    sans-serif;
+  border: 1px solid #82998e;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 10px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.crm textarea {
+  min-height: 95px;
+  resize: vertical;
+}
+.crm dialog {
+  width: min(610px, 95vw);
+  border: none;
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 10px 45px #123b3033;
+  color: var(--ink);
+  max-height: 90dvh;
+}
+.crm dialog::backdrop {
+  background: #0c261f99;
+}
+.crm .editor-head {
+  margin-bottom: 16px;
+}
+.crm .editor-head h2 {
+  margin: 0;
+}
+.crm .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.crm fieldset {
+  border: 1px solid var(--line);
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  border-radius: 12px;
+  margin: 0;
+}
+.crm legend {
+  font-weight: 700;
+}
+.crm .check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+}
+.crm .check input {
+  width: 19px;
+  height: 19px;
+  min-height: 19px;
+  flex-shrink: 0;
+  accent-color: var(--leaf);
+}
+.crm [role="status"] {
+  padding: 12px;
+  background: #e1efdb;
+  border-radius: 10px;
+}
+@media (max-width: 1080px) {
+  .crm .detail-layout {
+    display: block;
+  }
+  .crm .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .crm {
+    display: block;
+  }
+  .crm aside {
+    position: static;
+    height: auto;
+    gap: 14px;
+    padding: 14px;
+  }
+  .crm .crm-brand {
+    margin: 0;
+    max-width: min(210px, 59%);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .crm .account {
+    position: absolute;
+    right: 6px;
+    top: 12px;
+    padding: 9px;
+    font-size: 12px;
+  }
+  .crm nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: start;
+  }
+  .crm nav a {
+    font-size: 13px;
+    padding: 8px;
+    gap: 6px;
+  }
+  .crm .work {
+    padding-top: 24px;
+  }
+  .crm .topline {
+    padding: 12px 4%;
+    font-size: 13px;
+  }
+  .crm .sheet {
+    padding: 16px;
+  }
+  .crm .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .crm .metrics a {
+    padding: 14px;
+  }
+  .crm .metrics strong {
+    font-size: 34px;
+    margin-top: 10px;
+  }
+  .crm .titlebar {
+    margin-bottom: 16px;
+  }
+}
+@media (max-width: 520px) {
+  .crm .pair {
+    grid-template-columns: 1fr;
+  }
+  .crm .account {
+    font-size: 11px;
+  }
+  .crm nav svg {
+    width: 16px;
+  }
+  .crm dialog {
+    padding: 16px;
+  }
+  .crm dd {
+    flex-basis: 100%;
+  }
+  .crm .filters label {
+    width: 100%;
+  }
+}

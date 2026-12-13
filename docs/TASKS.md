@@ -1,9 +1,12 @@
 # Actionable tasks
 
-v0.5.0 is released. Client copy and staff access are separate reviews.
+Content merged in PR #5. PR #6 shipped as v0.6.0. CRM is a separate development review.
 
 | Work | Acceptance | State |
 |---|---|---|
+| C-01 R-08 | Verify concurrent conversion, job snapshots, scoped dashboard, history and cross-customer constraints | Implemented in development. Owner workflow review pending |
+| L-01 R-04 | Before enabling intake, test consent, idempotent website acceptance, validation, throttling, abuse and browser feedback | Blocked for launch under TD-001 |
+| N-01 R-05 | Test isolated worker, attempt history, privacy, leases, bounded retries and dead letters against a fake destination | Planned v0.8 |
 | W-02 R-21 | Review all 30 pages, prices, label boundaries and disclaimers. Verify approved preview separately | CONTENT_COVERAGE.md. B-11 open |
 | C-02 R-22 | Link recurring customer history to authorized properties. Record opt-in and withdrawal. Deduplicate and suppress cancelled reminders in synthetic tests | Backlog, B-07/12 |
 | C-03 R-22 | Record consented referral attribution, prevent duplicate credit, restrict access and audit offers. No automated payout or discount without approved rules | Backlog, B-12 |

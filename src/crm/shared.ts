@@ -1,0 +1,86 @@
+export const areas = [
+  "dashboard",
+  "leads",
+  "customers",
+  "properties",
+  "jobs",
+  "catalog",
+] as const;
+export type Area = (typeof areas)[number];
+export type Entity = Exclude<Area, "dashboard" | "catalog">;
+export function isArea(name: string): name is Area {
+  return areas.some((a) => a === name);
+}
+export function allowed(role: string, area: Area) {
+  if (["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role)) return true;
+  return role === "DISPATCHER" && area !== "jobs";
+}
+export const transitions: Record<string, string[]> = {
+  NEW: ["CONTACTED", "LOST"],
+  CONTACTED: ["QUALIFIED", "LOST"],
+  QUALIFIED: ["LOST"],
+  CONVERTED: [],
+  LOST: [],
+  OPEN: ["IN_PROGRESS", "CANCELLED"],
+  IN_PROGRESS: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+export function priceText(kind: string, cents: number | null) {
+  const amount =
+    cents === null
+      ? ""
+      : new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: "USD",
+        }).format(cents / 100);
+  switch (kind) {
+    case "FIXED":
+      return amount + " package";
+    case "STARTING":
+      return "From " + amount;
+    case "PLUS_PARTS":
+      return "From " + amount + " + parts";
+    case "PARTS_LABOR":
+      return "Filter + labor";
+    case "CONDITION_QUOTE":
+      return "Condition-based quote";
+    default:
+      return "Custom quote";
+  }
+}
+export const labels = {
+  dashboard: "Dashboard",
+  leads: "Leads",
+  customers: "Customers",
+  properties: "Properties",
+  jobs: "Jobs",
+  catalog: "Service catalog",
+};
+export const pageSize = 10;
+export type Data = Record<string, string>;
+export type Choice = { id: string; label: string; owner?: string };
+export type View = {
+  title: string;
+  subtitle?: string;
+  columns?: string[];
+  rows?: { id: string; cells: string[]; status?: string }[];
+  total?: number;
+  metrics?: { label: string; count: number; area: Area; filter?: string }[];
+  fields?: Data;
+  facts?: [string, string][];
+  related?: { area: Area; id: string; label: string }[];
+  history?: {
+    actor: string;
+    action: string;
+    time: string;
+    note?: string;
+    area: Area;
+    id: string;
+  }[];
+  prices?: { name: string; price: string; version: string }[];
+  services?: Choice[];
+  people?: Choice[];
+  places?: Choice[];
+  team?: Choice[];
+};

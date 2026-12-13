@@ -62,6 +62,7 @@ test(
         "api/auth/sign-in/email",
         "api/v1/leads",
         "api/crm",
+        "api/crm/export",
         "prisma/schema.prisma",
         "src/server/database.ts",
         "missing.html",

@@ -8,6 +8,8 @@ import {
 } from "../../../server/staff/policy.ts";
 import { Action, Access } from "./controls.tsx";
 import "./staff.css";
+import { Workspace } from "../../../crm/workspace.tsx";
+import { allowed, isArea } from "../../../crm/shared.ts";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -31,7 +33,9 @@ function Brand() {
 }
 export default async function Screen({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<{ filter?: string }>;
   params: Promise<{ screen?: string[] }>;
 }) {
   const path = (await params).screen?.join("/") ?? "";
@@ -65,6 +69,26 @@ export default async function Screen({
   if (!me) redirect("/admin/login");
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
+  if (path === "crm" || path.startsWith("crm/")) {
+    const [, area = "dashboard", id = "", extra] = path.split("/");
+    if (
+      !isArea(area) ||
+      extra ||
+      !allowed(user.role, area) ||
+      (id && !/^[a-f0-9-]{36}$/.test(id))
+    )
+      notFound();
+    const { filter } = await searchParams;
+    return (
+      <Workspace
+        area={area}
+        id={id}
+        user={user.name}
+        role={user.role}
+        filter={typeof filter === "string" ? filter : ""}
+      />
+    );
+  }
   if (!pageAllowed(user.role, path)) notFound();
   const { db } = staff();
   const settings = path === "settings/security";
@@ -122,6 +146,9 @@ export default async function Screen({
         <Brand />
         <nav>
           <a href={href}>Overview</a>
+          {allowed(user.role, "dashboard") && (
+            <a href="/admin/crm/dashboard">CRM</a>
+          )}
           <a href={security}>Security</a>
           {directory(user.role) && <a href={team}>Team</a>}
         </nav>
@@ -164,8 +191,13 @@ export default async function Screen({
               )}
             </div>
             <p className="muted">
-              Customer records, jobs and scheduling are not available in this
-              version.
+              {allowed(user.role, "dashboard") ? (
+                <a className="button" href="/admin/crm/dashboard">
+                  Open CRM dashboard →
+                </a>
+              ) : (
+                "Scheduling and financial tools are not available in this version."
+              )}
             </p>
           </>
         )}

@@ -9,7 +9,7 @@ Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck`,
 `npm run test:site`, `npm run format:check`, `npm run lint` and `npm run test:browser`.
 Install browser binaries with `npx --no-install playwright install chromium firefox webkit`.
 The isolated authentication experiment is described in [experiments](experiments/README.md)
-and [ADR-0002](docs/ADR/0002-authentication-evaluation.md). The staff candidate
+and [ADR-0002](docs/ADR/0002-authentication-evaluation.md). Try the [local CRM demo](docs/CRM_DEMO.md) on the development branch. The staff foundation
 uses [local setup](docs/AUTHENTICATION.md) and [role checks](docs/RBAC.md).
 The [Render demo](docs/PREVIEW_DEPLOYMENT.md) contains no staff functionality.
 See the [database review](docs/DATABASE_FOUNDATION.md) and

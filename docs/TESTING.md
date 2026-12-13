@@ -1,5 +1,37 @@
 # Verification record and strategy
 
+## CRM Core acceptance
+
+After the populated migration and encrypted restore drill, CI runs tests/staff/suite.mjs
+against the built application and isolated PostgreSQL. tests/staff/crm.mjs exercises SQL
+grant denials, invalid inputs and origin, direct API and page denials, filtered lists,
+empty results, paging, assignment, duplicate review, rollback, concurrent conversion,
+confirmed reuse, cross-customer SQL and API failures, history, archival and no change
+in outbox count. A disposable price revision proves that existing lines stay unchanged.
+
+Playwright creates a lead, qualifies and converts it without a job, then adds the job.
+It checks the dashboard, four lists, four detail pages and catalog with axe and saves
+synthetic screenshots under test-results. It also checks mobile overflow and the brand image.
+The dispatcher session verifies filtered activity, links, metrics and blocked job access.
+These checks do not certify accessibility. Repeat manual keyboard and screen reader checks
+and test larger datasets before rollout. [Demo steps](CRM_DEMO.md).
+
+The released v0.6.0 tree passed [main CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49074798641)
+and [tag CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49074821034).
+
+### Development verification on Windows
+
+The eaffbda CRM workflow, local PostgreSQL 17, MFA, logo and desktop/mobile screenshots
+passed on Windows. The 30-page WebKit accessibility sweep exceeded 120 seconds
+locally even with one worker. A diagnostic run of the same test with a 300-second
+limit completed in 3.1 minutes. The other 17 applicable browser checks passed with
+the default limit, including both Windows visual comparisons. Investigate local
+resource contention and split the sweep by page if it persists. Keep CI limits intact.
+The [PR run](https://github.com/cowmoonism/Cleanbury/actions/runs/49076801114)
+passed all 16 applicable Linux browser tests, the staff and CRM suite, the database
+restore drill and all 12 authentication checks. The local launcher subsequently
+moved to port 17849 because Docker already served another project on 3000.
+
 ## v0.6 staff evidence
 
 [Run 49069093085](https://github.com/cowmoonism/Cleanbury/actions/runs/49069093085)

@@ -1,5 +1,25 @@
 # Active staff permissions and ownership
 
+## CRM operational grants in development
+
+| Role | Leads, customers, properties and notes | Dashboard and active catalog | Jobs | Customer archive |
+|---|---|---|---|---|
+| Owner, Administrator | Read, write, assign lead, convert | Full | Read, create, transition, note | Yes |
+| Manager | Same | Full | Same | Denied |
+| Dispatcher | Same, conversion without job | Excludes job data | Denied | Denied |
+| Technician, Accountant | Denied | Denied | Denied | Denied |
+
+This is one organization. Authorized operational roles share records across the company.
+A lead assignee indicates responsibility. No assignment-based technician access exists.
+Only active customers and their own active properties qualify for new associations.
+Archive requires no open work. A record ID confers no permissions. Hidden links, related
+records, activity, metrics, option queries and direct actions follow server-side scope.
+No price edits, bulk changes, exports, deletion, scheduling or finance permissions exist.
+See src/crm/shared.ts, src/app/api/crm/route.ts and src/server/crm. Production approval
+of staff and field scope is pending B-06.
+
+## Staff account controls
+
 Deny by default in src/server/staff/policy.ts and handler.ts. All six roles
 require a live enabled account and session-specific MFA. Public flows only
 authenticate, initiate recovery, redeem a bound link or complete a challenge.
@@ -8,12 +28,12 @@ authenticate, initiate recovery, redeem a bound link or complete a challenge.
 |---|---|---|---|---|---|
 | Owner | Yes | All | Other users of all roles | Yes | Authorized management and ownership |
 | Administrator | Yes | Own actor | Manager, Dispatcher, Technician and Accountant only | No | Delegated operations |
-| Manager | Yes | Own actor | No | No | Customers, properties, leads, jobs and estimates |
-| Dispatcher | Yes | Own actor | No | No | Scheduling, assignments and necessary contacts |
+| Manager | Yes | Own actor | No | No | Estimates and financial overrides |
+| Dispatcher | Yes | Own actor | No | No | Scheduling and job assignments |
 | Technician | Yes | Own actor | No | No | Assigned work, own updates, expenses and reports |
 | Accountant | Yes | Own actor | No | No | Authorized financial records with minimal customer data |
 
-No CRM data grants. No user deletion, self role change, self deactivation or
+No user deletion, self role change, self deactivation or
 self factor reset. Both existing and proposed roles must be manageable. A shared
 transaction lock serializes management with acceptance. SQL additionally rejects a
 last active Owner downgrade. Changes invalidate target sessions, verification
@@ -22,5 +42,4 @@ revocation is scoped by actor and session ID. A page link never grants authority
 
 B-06 must confirm Owner-to-Owner delegation, administrator scope, the MFA
 requirement for all staff, operator identity proof and emergency recovery.
-Before enabling CRM implement resource-specific decisions, field selection and
-cross-object denial tests for each role, including reassignment and concurrency.
+Extend denial tests before enabling any future technician, scheduling or accounting privileges.

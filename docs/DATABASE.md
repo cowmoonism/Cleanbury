@@ -1,5 +1,49 @@
 # Database model and integrity
 
+## CRM Core schema and migration
+
+```mermaid
+erDiagram
+  Customer ||--o{ Property : owns
+  Customer o|--o{ Lead : identifies
+  Property o|--o{ Lead : serves
+  Lead ||--o| LeadWork : tracks
+  User o|--o{ LeadWork : assigned
+  Lead o|--o| Job : originates
+  Customer ||--o{ Job : requests
+  Property ||--o{ Job : locates
+  Job ||--|{ JobLine : includes
+  Service ||--o{ ServicePrice : versions
+  ServicePrice ||--o{ JobLine : snapshots
+  Activity ||--o| RecordNote : accompanies
+  Lead ||--o| OutboxEvent : intake
+  Lead ||--o| AuditEvent : acceptance
+```
+
+Migration 20261212040000_crm adds optional property details, assignment and follow-up,
+jobs with a unique optional lead origin, frozen service lines and operational history.
+Composite references bind job, property, customer and originating lead. A deferred
+constraint requires at least one line. The line trigger checks name, currency, pricing
+type and nullable cents against the selected revision. The application selects the
+current revision at job creation. The database timestamps activity. Its logical target
+is the pair of entity and UUID checked by the application, without a polymorphic FK.
+Each operation can have multiple correlated events. Actors are staff IDs or the
+reserved local fixture actor. Failed requests use SecurityEvent.
+
+Only cb_crm can commit a manual lead with its creation activity. Existing internal
+intake retains its mandatory audit and outbox pair. Manual operations generate neither.
+The historical diagram below covers non-manual submissions only.
+
+Before migration verify a restorable backup, provision cb_crm with restricted LOGIN
+and CONNECT only, then deploy with cb_migrate. Apply access.sql, staff-access.sql and
+crm-access.sql from prisma in order, including after restore. Check the grants with
+the negative probes in tests/staff/crm.mjs. For rollback stop CRM writes, drain
+connections, disable the CRM login and use the prior application with CRM disabled.
+Keep additive records. Never roll back by dropping populated tables. Rehearse a
+forward fix or restore separately and reconcile new records before any cutover.
+
+## Historical v0.5 intake boundary
+
 Scope for v0.5 covers R-04/05, R-08, R-11, R-17/18. Only server-side services and
 isolated tests enter this model. The public site cannot submit data. See
 [operations](DATABASE_FOUNDATION.md), [intake](API.md) and [recovery](DISASTER_RECOVERY.md).
@@ -38,25 +82,16 @@ meaningful spelling, unit, comments and campaign fields. No second raw request c
 A service or package code expresses interest, never a price promise. The random
 UUID is internal. The printable CB reference is random and unique, never an access grant.
 
-Future CRM conversion requires authorized staff review. Look up possible duplicates
-by contact and address, display provenance to permitted staff, confirm identity and
-choose or create a customer and optionally a complete property in one transaction.
-Link the lead and audit the state change. A composite FK plus a null check rejects a
-property owned by anyone else. Require a customer for CONVERTED. A future merge must
+CRM conversion checks possible contact matches, requires staff confirmation and
+links the lead to an active customer and a complete property in one transaction.
+A composite FK rejects a property owned by anyone else. A future merge must
 lock both records, review conflicting fields and historical references, preserve
 lineage, reassign reviewed relationships atomically, archive the duplicate and record
 actor, reason and reversal plan. Never bulk-merge on email or phone. No profile write
 or transition permission exists for the intake runtime.
 
-Lead states are NEW, CONTACTED, QUALIFIED, CONVERTED and LOST. Assignment and
-follow-up need staff identity and permission checks first. Jobs and job items wait for
-v0.7. Each job will reference a customer and a property of that customer and may
-reference the originating lead. Distinct lifecycle, status history, approved extras,
-technicians, completion and appointment records belong to jobs. No fabricated job
-fixture or parallel identity tables. v0.6 owns staff, roles, invitations, sessions and
-MFA. Delivery attempts and destination deduplication belong to v0.8. Scheduling,
-promotions, CMS, settings, uploads, estimates, invoices, payments and expenses follow
-their roadmap milestones.
+See [CRM workflows](CRM_SPECIFICATION.md) for the implemented state machines.
+Future dispatch, billing and notification delivery remain independent.
 
 ## Catalog and pricing
 
@@ -114,7 +149,7 @@ cb_auth can select, insert and update users, accounts and invites. Session,
 verification, factor and transient state also allow deletion. SecurityEvent
 permits reads and limited inserts only. No business data access. cb_runtime has
 no staff grant. cb_backup is privileged for reads and must stay offline.
-Provision separate CRM and delivery identities when their operations exist.
+CRM uses cb_crm. Provision a separate worker identity before delivery.
 Rollback disables staff access and preserves these additive tables.
 
 The diagram describes exactly one v1 acceptance pair. Lead collections already

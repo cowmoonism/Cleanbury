@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] CRM Core 0.7
+
+- Add a private dashboard, lead assignment and conversion, contact review, property details, operational jobs and a read-only service catalog.
+- Add a dedicated database role, immutable job price snapshots, transactional activity and separate notes.
+- Add a loopback demo, synthetic import, authorization probes and browser workflows. Use the supplied Cleanbury logo in staff navigation.
+- Leave the public site, preview, lead intake and notifications unchanged.
+
 ## [0.6.0] - 2026-12-12
 
 ### Staff foundation

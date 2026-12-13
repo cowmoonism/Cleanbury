@@ -43,6 +43,10 @@ const states = new Set(
   ),
 );
 
+export function validState(code: string) {
+  return states.has(code);
+}
+
 export function businessDate(time: Date) {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "America/New_York",
