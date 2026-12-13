@@ -1,5 +1,20 @@
 # Cleanbury Platform architecture proposal
 
+## Current foundation review — 2026-12-12
+
+The implemented runtime is Next.js with strict TypeScript, an explicit public-file
+allowlist and a process-only liveness route. No CRM/auth/worker is exposed. Module
+boundaries remain appropriate for identity, CRM, scheduling, technician, billing,
+expenses, CMS/catalog, files and audit; no extra services beyond a future worker
+are required now. Foundation tests use node:test; Vitest/Tailwind in the historical
+proposal below are not installed requirements. No empty module directories were added.
+
+The legacy HTML is a temporary route owner. FOUNDATION.md contains the staged React
+migration and rollback acceptance. Prisma uses a dedicated test configuration and
+minimal probe; no business schema was implicitly approved. Auth ADR-0002 distinguishes
+native primitives from custom policy and does not approve production authentication.
+
+
 Foundation direction approved. Follow FOUNDATION.md for implementation scope and verification.
 
 ## Historical v0.3 planning record

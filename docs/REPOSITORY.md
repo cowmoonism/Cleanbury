@@ -23,9 +23,9 @@ confirmed admin/push permissions. No passwords or access tokens were requested i
 ## Development workflow and CI
 
 Audit branch: `feature/v0.3.0-project-audit`; review through a PR into main. No permanent
-develop branch is justified. v0.3.0 is a review candidate, not a production release tag.
-CI runs on push/PR/manual dispatch: Python static integrity and selected secret patterns,
-then JavaScript syntax. Job/check name: `static-integrity`. Official checkout v6.1.0 and
+develop branch is justified. The v0.3.0 tag identifies the merged audit.
+CI runs on push, PR and manual dispatch. See TESTING.md for the current foundation
+checks in `static-integrity`. Official checkout v6.1.0 and
 setup-python v6.3.0 actions are pinned to verified full commit SHA values; token is
 read-only and checkout does not persist credentials. No deployment or secret access.
 
@@ -34,7 +34,7 @@ The foundation branch starts at that commit.
 
 ## Active GitHub settings
 
-Verified via the GitHub REST API on 2026-12-11. Main requires a PR with zero
+Verified again via the GitHub REST API on 2026-12-12. Main requires a PR with zero
 independent approvals, resolved conversations and an up-to-date successful
 static-integrity check from GitHub Actions app 15368. Administrators are included.
 Force pushes and deletion are disabled. Dependabot alerts returned HTTP 204 and

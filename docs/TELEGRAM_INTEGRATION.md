@@ -1,5 +1,16 @@
 # Reliable Telegram lead notifications (design, not implemented)
 
+## Foundation compatibility review — 2026-12-12
+
+The Next modular monolith plus PostgreSQL remains compatible with Website -> Secure
+API -> one transaction containing CRM Lead + Outbox -> independent Notification Worker
+-> private Telegram channel. No request handler will depend on a successful Telegram
+call. The same repository can run a bounded worker without a new framework or broker.
+The migration probe is infrastructure evidence only; lead/outbox atomicity, leases,
+retries and delivery auditing are not implemented or tested yet. Authentication must
+pass its own gates before a CRM link can expose lead details. No bot was contacted.
+
+
 Mandatory production requirement R-05/R-06; initial event is `lead.created` only.
 Future event handlers may cover assignments, scheduling, completion/payments/warranty
 and reports without changing the outbox contract. No bot/channel was modified or messaged.

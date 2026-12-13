@@ -66,7 +66,7 @@ types are free must still be confirmed as requested by the brief.
 | ID | Required decision/input | Blocks |
 |---|---|---|
 | B-01 | Brief received/reviewed; no material price/policy conflict found. Confirm final scope/profitability and which estimates are free | Final public scope and estimate CTA |
-| B-02 | Approve proposed stack, authentication approach and deployment budget | v0.4 framework migration |
+| B-02 | Next/TypeScript/PostgreSQL/Prisma approved; final auth choice and hosting budget still await evidence/owner decision | Production auth and infrastructure provisioning |
 | B-03 | Confirm service boundaries and cross-state limitations | Automatic eligibility/dispatch |
 | B-04 | Confirm taxes, invoice numbering, payment/refund/accounting policies | Financial workflows |
 | B-05 | Confirm technician compensation, reimbursement and approval rules | Payroll/expenses |

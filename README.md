@@ -5,9 +5,13 @@ The v0.4 foundation serves the original public pages through Next.js. Forms prev
 requests locally. Run Node 24, `npm ci` and `npm run dev`, then open
 http://127.0.0.1:3000/. The original HTML can also be opened directly.
 
-Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck` and
-`npm run test:site`. Database configuration, environment setup and acceptance
-criteria are in the [foundation plan](docs/FOUNDATION.md).
+Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck`,
+`npm run test:site`, `npm run format:check`, `npm run lint` and `npm run test:browser`.
+Install browser binaries with `npx --no-install playwright install chromium firefox webkit`.
+The isolated authentication experiment is described in [experiments](experiments/README.md)
+and [ADR-0002](docs/ADR/0002-authentication-evaluation.md). The website exposes no login.
+See the [database review](docs/DATABASE_FOUNDATION.md) and
+[foundation plan](docs/FOUNDATION.md) for setup and acceptance criteria.
 
 ## Project documents
 

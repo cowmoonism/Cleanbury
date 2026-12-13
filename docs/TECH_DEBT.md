@@ -1,26 +1,39 @@
 # Technical debt register
 
-Identified 2026-12-11 unless stated otherwise. P0 blocks release; P1 must be resolved
-before production unless explicitly reviewed/accepted where appropriate; P2 scheduled;
-P3 monitored. Records describe the baseline or planned engineering gaps, not silently
-accepted production behavior. No original site defect was fixed in v0.3.0.
+Updated 2026-12-12. P0 blocks the affected release; P1 must be resolved before
+production use. The v0.4 milestone does not include accepting real leads. A scope
+boundary is not a waiver to launch missing functionality. No severity was reduced
+for release approval. Engineering owns remediation unless an owner decision is named.
 
-| ID / title | Description and root cause | Components | Business / security impact | Severity | Remediation / target | Status |
+| ID / title | Root cause / component | Business impact | Security impact | Severity | Remediation and target | Status / decision |
 |---|---|---|---|---|---|---|
-| TD-001 Preview-only leads | Static submit handler prevents transmission, no backend/outbox | All forms, main.js | Cannot accept/persist inquiries; no server abuse controls | P0 for lead launch | R-04/05/06: transactional intake + outbox, failure/race tests, 0.8 | Open |
-| TD-002 Repeated pricing | Prices copied into many pages; no catalog authority | index/pricing/services/detail HTML | Inconsistent quotes; historical price risk in future CRM | P1 | Effective catalog and immutable accepted lines, 0.10/0.12; preserve approved values now | Open |
-| TD-003 Repeated/minified markup | Headers/footer/SVG/dialog/options duplicated; compressed source | 30 HTML files, CSS, JS | Costly edits and DOM contract failures; unsafe future fixes easier | P2 | Shared typed layouts/components after architecture approval, 0.4 | Open |
-| TD-004 Missing h1 | Four extracted content pages retain h2 hierarchy | about/faq/pricing/service-areas | Navigation/SEO/accessibility deficit; no direct data exposure | P2 | Add meaningful h1 during approved migration, fail new regressions, 0.4 | Open, reported by CI |
-| TD-005 Incomplete accessibility evidence | Dialog unnamed; no skip link; textarea focus rule absent; no full audit | Shared dialog/layout/CSS | Assistive/keyboard usability risk | P1 before public launch | Name dialog, skip navigation, verify focus/contrast/zoom/targets manually and automatically, 0.4/0.15 | Open |
-| TD-006 SEO foundation missing | No domain/canonical/OG/sitemap/structured data/location pages | Public pages | Reduced discovery, wrong future indexing; private routes need protection | P2 | Owner domain/content decisions and substantive pages, safe metadata/redirects, 0.15 | Open |
-| TD-007 Publication decisions | Free-estimate scope, final legal/product-label/credentials evidence missing | Business copy/legal/gallery | Misleading offer or unverified claims; privacy/contract risk | P1 | Resolve B-01/03/07/09 before affected copy/lead production launch, 0.15/0.16 | Open; brief received and price/policy comparison completed |
-| TD-008 Missing runtime quality/security gates | No supplied E2E/auth/backend/build tests; no deployment config | Future app/CI/infrastructure | Regressions/security failures cannot be excluded | P1 | Incremental tests and operational/security verification at each implementation milestone | Partially mitigated: static CI added |
-| TD-009 Shared script DOM assumptions | Unconditional node lookups/event binding | main.js and page templates | A missing shared element breaks all interactions on that page | P2 | Current DOM-contract CI; replace with scoped components at 0.4 | Partially mitigated |
-| TD-010 Backup/restore not designed in code | No database/deployment exists yet | Future data/infrastructure | Future loss of leads/financial history | P1 before data launch | Approve RPO/RTO; separate encrypted backups and measured restore rehearsal, 0.5/0.16 | Open planning prerequisite |
-| TD-011 Content/asset rights unrecorded | No project license or provenance manifest supplied | Source/design/media | Cannot assume redistribution or testimonial/photo rights | P2 | Owner confirms source/media rights before public production assets, 0.15 | Open |
+| TD-001 Preview-only leads | Static form has no backend/outbox | Cannot receive inquiries | No persistence or server abuse boundary | P0 for lead launch | Transactional intake/outbox, failures/races, v0.8 | Open; form explicitly says no data sent |
+| TD-002 Repeated pricing | Prices duplicated in HTML | Inconsistent future estimates | Historical financial integrity risk | P1 | Typed catalog and immutable accepted lines, v0.10/0.12 | Open; approved values preserved |
+| TD-003 Legacy HTML duplication | Temporary compatibility layer | Repeated changes increase maintenance cost | DOM drift can break controls | P2 | Start component migration with route/visual gates in the first public page slice after v0.4, complete by v0.10 | Open. Sequence and exit in FOUNDATION.md |
+| TD-004 Missing h1 | Four content pages used h2 as page heading | Poor document navigation/SEO | Accessibility deficit, no data exposure | P2 | Semantic promotion with matching typography, v0.4 | Resolved; all 30 pages require exactly one h1 |
+| TD-005 Accessibility evidence | Inherited incomplete keyboard/screen-reader audit | Assistive usability risk | Exclusion of keyboard/assistive users | P1 | Complete screen-reader, zoom, touch and manual WCAG review before public launch, v0.15 | Partially resolved: named modal, focus cycle/restoration, skip link, textarea focus; browser and axe gates added |
+| TD-006 SEO/public presentation | No final domain/metadata; some empty Related services headings | Discovery/content quality | Future private routes must not leak through indexing | P2 | Domain/canonical/sitemap and conditional related-content rendering, v0.15 | Open; inherited empty bundle section observed in screenshots |
+| TD-007 Publication decisions | Legal/product-label/scope evidence incomplete | Misleading offer/contract exposure | Privacy/consent policy incomplete | P1 | Owner B-01/03/07/09 decisions and qualified review, before affected launch | Open; no policy changes made |
+| TD-008 Runtime quality coverage | Foundation not complete CRM | Untested workflows may regress | Incomplete transport/auth/operational evidence | P1 | Incremental negative suites and independent review, v0.4-v0.16 | Partial: type/build/lint/browser/DB/auth gates added; see TESTING.md |
+| TD-009 Global script assumptions | Shared nodes remain mandatory | Missing markup can break interactions | Availability/usability, no auth reliance | P2 | React scoped components alongside TD-003 by v0.10 | Partial. Static DOM contracts and every-page browser coverage |
+| TD-010 Recovery operations | Hosting/backups not provisioned | Data loss/outage risk | Ransomware/migration recovery unproved | P1 | Owner RPO/RTO, encrypted off-host backups and timed restore, v0.5/v0.16 | Open; local Docker Engine unavailable; CI is not backup evidence |
+| TD-011 Content/asset rights | No provenance/license grant | Publication/redistribution risk | No direct runtime security impact | P2 | Owner confirms rights, v0.15 | Open |
+| TD-012 Effect override | Prisma config 7.10.1 pins affected Effect 3.20.0 | Unsafe CLI dependency without override | GHSA-7589-6fvf-x4pw ReDoS | P1 | Keep scoped patched 3.22.6; remove only after upstream safe resolution and regression checks, next Prisma update | Mitigated, open; do not remove blindly |
+| TD-013 MFA acceptance | Account-wide MFA flag and reusable native TOTP window | Unauthorized staff workflow access | AUTH-01 stale sessions and AUTH-02 code replay | P0 for v0.4 auth acceptance | Session-specific proof, transactional revocation and replay checks in v0.4 | Resolved in the isolated experiment at bb0a2c1, PR CI 49049534775. Original tests remain blocking. See ADR-0002 |
+| TD-016 Production identity operations | Isolated fixture uses process-generated keys, native pg and in-memory events | Production staff onboarding and recovery unavailable | Restart, concurrent resets, clock skew and audit retention require verification | P1 | Before v0.6 staff access, review provider with owner, prove adapter migrations, durable key rotation, cleanup, recovery and audit across replicas | Open. The raw provider configuration failed both P0 cases and remains rejected |
+| TD-014 Screenshot platform coverage | Windows baseline rasterization differs from Linux | CI cannot compare these exact visual images | UI regression risk; no auth boundary | P2 | Reviewed Linux baselines or required Windows visual job before React migration | Local Windows visual comparisons; CI functional/axe in all browser configurations |
+| TD-015 Test infrastructure privileges | Disposable CI postgres role is privileged; image uses major tag | Cannot reuse CI settings in deployment | Excessive privileges if copied to production | P1 | Pin deployment image digest; separate runtime/migration/worker roles and verify permissions, v0.5 | Open; test-only names/loopback guards; no production DB |
 
-Debt introduced by this milestone: no new runtime dependencies or application shortcuts.
-The small Python checker is intentionally limited (not full HTML validation, provider-
-complete secret scanning or WCAG tooling); retain native GitHub scanning and add proper
-language/tool security gates in 0.4. Known heading findings are explicit with an exact
-four-page allowlist so new heading defects fail instead of being silently grandfathered.
+The heading allowlist was removed. The original immutable v0.2 manifest was not
+rewritten; foundation-baseline.json documents intentional accessibility changes.
+No failing security check may be skipped, inverted or changed to continue-on-error.
+
+## Effect override removal procedure
+
+The official advisory identifies ReDoS in Schema.TemplateLiteral. Installed
+@prisma/config 7.10.1 still specifies Effect 3.20.0. The scoped override resolves
+3.22.6. At a Prisma update, inspect its dependency and lockfile, verify the selected
+release is outside the affected range, then remove the override in a reviewed PR.
+Require clean strict-peer installation, npm audit, Prisma validation, migration
+application/rollback probe, build and full CI. Keep it if any condition fails.
+[Advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw).

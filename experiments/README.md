@@ -22,4 +22,8 @@ peer headers at a trusted reverse proxy. No organization/tenant plugin is enable
 Security assertions are release gates, including rejection of already-used TOTP
 codes. A failed assertion is a finding, not permission to weaken the expected
 result or approve the candidate. Full results and decisions belong in the auth ADR
-and milestone report after the first CI execution.
+and milestone report. See [ADR-0002](../docs/ADR/0002-authentication-evaluation.md)
+for the original failing run and subsequent regression evidence. The only
+handler returned by the fixture wraps Better Auth with the session policy.
+The isolated test generates one replay key for the handlers in that fixture.
+Production use needs separately reviewed key storage, recovery and audit controls.
