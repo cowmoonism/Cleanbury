@@ -8,7 +8,7 @@ import {
   local,
   clock,
 } from "../../crm/time.ts";
-import { plans, civil, employee } from "./schedule.ts";
+import { plans, civil, employee, present } from "./schedule.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import { check, id, fields } from "./mutations.ts";
@@ -32,6 +32,26 @@ export async function dispatchCounts(tx: Tx) {
       "Unassigned visits",
       await tx.visit.count({
         where: { ...live, assignments: { none: { released: null } } },
+      }),
+    ],
+    [
+      "Unscheduled jobs",
+      await tx.job.count({
+        where: {
+          stage: { in: ["OPEN", "IN_PROGRESS"] },
+          visits: { none: live },
+        },
+      }),
+    ],
+    [
+      "Inactive crew alerts",
+      await tx.visit.count({
+        where: {
+          ...live,
+          assignments: {
+            some: { released: null, technician: { NOT: present } },
+          },
+        },
       }),
     ],
     ["In progress", await tx.visit.count({ where: { stage: "IN_PROGRESS" } })],
@@ -163,6 +183,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
         },
       });
   const unassigned = b.status === "UNASSIGNED";
+  check(!(unassigned && b.tech), "Unassigned visits have no technician.");
   const region = b.region ? { state: b.region } : {};
   const jobFilter = {
     property: region,
@@ -310,7 +331,13 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
       actor: actors.find((a) => a.id === e.actor)?.name || "Demo import",
       action: e.action,
       at: local(e.createdAt),
-      body: e.note?.body,
+      body:
+        e.action === "crew_changed"
+          ? e.note?.body.replace(
+              /[0-9a-f-]{36}/g,
+              (key) => team.find((t) => t.id === key)?.name ?? key,
+            )
+          : e.note?.body,
     })),
     jobs: jobs.slice(0, 20).map((j) => workInfo(j, false)),
     team: team.map((t) => ({

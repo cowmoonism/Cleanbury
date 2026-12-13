@@ -428,7 +428,10 @@ export async function writeSchedule(
     );
     if (["CANCELLED", "NO_SHOW"].includes(b.status))
       check(reason, "Provide a reason.");
-    if (!["CANCELLED", "NO_SHOW"].includes(b.status))
+    if (
+      !["CANCELLED", "NO_SHOW"].includes(b.status) &&
+      !(old.stage === "IN_PROGRESS" && b.status === "COMPLETED" && !field)
+    )
       requireFree(
         (await tx.technician.count({
           where: { ...present, id: { in: previous } },

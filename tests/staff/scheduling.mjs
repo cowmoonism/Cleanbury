@@ -230,6 +230,21 @@ export async function scheduling({
   await modal.locator('a[href*="/jobs/"]').click();
   await page.getByText("Schedule visit", { exact: true }).waitFor();
   await shot("job");
+  await page.getByText("Schedule visit", { exact: true }).click();
+  await page.locator(".jobrow").first().waitFor();
+  assert.equal(await page.locator(".jobrow").count(), 1);
+  await page.getByRole("combobox", { name: "Region" }).selectOption("RI");
+  await page.locator(".lanes").waitFor();
+  assert.ok(
+    (await page.locator(".slot").allTextContents()).every((s) =>
+      s.includes("RI"),
+    ),
+  );
+  await page
+    .getByRole("combobox", { name: "Status" })
+    .selectOption("UNASSIGNED");
+  await page.locator(".lanes").waitFor();
+  assert.equal(await page.locator(".slot").count(), 0);
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
     timezoneId: "Asia/Tokyo",
@@ -425,6 +440,28 @@ async function races({
       status: state,
     });
   const record = (await read({ id: own.id })).visits[0];
+  const multi = await op(dispatch, "book", {
+    ...form,
+    time: "11:30",
+    duration: "10",
+    team: a.id + "," + b.id,
+  });
+  assert.equal((await read(multi)).visits[0].crew.length, 2);
+  await op(manager, "move", {
+    ...move,
+    id: multi.id,
+    version: "1",
+    time: "11:30",
+    duration: "10",
+    team: "",
+  });
+  assert.equal((await read(multi)).visits[0].crew.length, 0);
+  await op(manager, "transition", {
+    ...multi,
+    version: "2",
+    status: "CANCELLED",
+    reason: "End test",
+  });
   assert.ok(record.arrived && record.finished);
   await op(manager, "hours", {
     id: extra.id,

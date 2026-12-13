@@ -200,6 +200,23 @@ export function Dispatch({
     data?.team.filter((x) => !query.tech || query.tech === x.id) || [];
   const h = (visit: Visit) =>
     visit.crew.map((x) => x.name).join(", ") || "Unassigned";
+  const travel = new Set<string>(),
+    previous = new Map<string, Visit>();
+  for (const visit of data?.visits || []) {
+    if (["CANCELLED", "NO_SHOW"].includes(visit.stage)) continue;
+    for (const x of visit.crew) {
+      const last = previous.get(x.id);
+      if (
+        last &&
+        last.day === visit.day &&
+        (last.city !== visit.city ||
+          last.state !== visit.state ||
+          (!last.after && !visit.before))
+      )
+        travel.add(visit.id);
+      previous.set(x.id, visit);
+    }
+  }
   function entry(a: Visit, compact = false) {
     const warning =
       a.crew.some((x) => !x.enabled) && nextStages[a.stage].length > 0;
@@ -223,6 +240,7 @@ export function Dispatch({
           </span>
         )}
         {warning && <b>Conflict · inactive technician</b>}
+        {travel.has(a.id) && <b>Check travel between visits</b>}
         {field && <span>{a.address}</span>}
       </button>
     );
@@ -238,6 +256,14 @@ export function Dispatch({
           {x?.name || "Unassigned"} <span>{list.length}</span>
         </h3>
         <small>{x ? interval(x, d) : "Waiting for a technician"}</small>
+        {x && (
+          <small>
+            {list
+              .filter((a) => nextStages[a.stage].length)
+              .reduce((s, a) => s + a.before + a.duration + a.after, 0)}{" "}
+            min reserved incl. buffers
+          </small>
+        )}
         {list.map((a) => entry(a))}
         {!list.length && <p className="gap">No visits</p>}
       </section>
@@ -434,7 +460,17 @@ export function Dispatch({
                     {String(label)}
                     <select
                       value={query[String(k)] || ""}
-                      onChange={(e) => change({ [String(k)]: e.target.value })}
+                      onChange={(e) =>
+                        change({
+                          [String(k)]: e.target.value,
+                          ...(k === "tech" && query.status === "UNASSIGNED"
+                            ? { status: "" }
+                            : {}),
+                          ...(k === "status" && e.target.value === "UNASSIGNED"
+                            ? { tech: "" }
+                            : {}),
+                        })
+                      }
                     >
                       <option value="">All</option>
                       {(options as string[][]).map(([key, title]) => (

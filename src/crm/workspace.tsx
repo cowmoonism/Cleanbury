@@ -52,7 +52,7 @@ const filters: Partial<Record<Area, string[]>> = {
   properties: ["CT", "MA", "RI"],
   jobs: ["ACTIVE", "OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
 };
-export const paths = {
+const paths = {
   dashboard: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   leads: "M3 4h18v16H3zM3 6l9 7 9-7",
   customers:
@@ -62,7 +62,7 @@ export const paths = {
   notifications: "M3 5h18v14H3zM3 5l9 8 9-8",
   catalog: "M3 3h8l10 10-8 8L3 11zM7 7h1v1H7z",
 };
-export const link = (area: Area, id = "", filter = "") =>
+const link = (area: Area, id = "", filter = "") =>
   "/admin/crm/" +
   area +
   (id ? "/" + id : "") +
