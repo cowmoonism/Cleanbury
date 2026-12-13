@@ -7,6 +7,7 @@ test("every page: heading, resources, console, mobile overflow and WCAG rules", 
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("requestfailed", (request) => errors.push(request.url()));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
@@ -26,7 +27,7 @@ test("every page: heading, resources, console, mobile overflow and WCAG rules", 
       file,
     ).toBe(true);
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
     expect(
       results.violations.map(({ id, nodes }) => ({
@@ -39,10 +40,7 @@ test("every page: heading, resources, console, mobile overflow and WCAG rules", 
   expect(errors).toEqual([]);
 });
 
-test("navigation, service pricing and FAQ", async ({
-  page,
-  isMobile,
-}, info) => {
+test("navigation, service pricing and FAQ", async ({ page, isMobile }) => {
   await page.goto("/");
   await page.keyboard.press("Tab");
   await expect(
@@ -55,11 +53,19 @@ test("navigation, service pricing and FAQ", async ({
     .evaluateAll((nodes) =>
       nodes.map((n) => (n as HTMLAnchorElement).getAttribute("href")!),
     );
+  expect(links).toEqual([
+    "services.html",
+    "pricing.html",
+    "service-areas.html",
+    "about.html",
+    "faq.html",
+  ]);
   for (const href of links) {
     await page.goto("/");
     if (isMobile)
       await page.getByRole("button", { name: "Toggle menu" }).click();
     await page.locator(`#nav a[href="${href}"]`).click();
+    await expect(page).toHaveURL("/" + href);
     await expect(page.locator("main")).toBeVisible();
     if (isMobile) await expect(page.locator("#nav")).not.toHaveClass(/open/);
   }
@@ -94,6 +100,10 @@ test("dialog keyboard, labels, validity and honest preview", async ({
   const dialog = page.getByRole("dialog", { name: "Request an estimate" });
   await expect(dialog).toBeVisible();
   await expect(page.locator('[name="name"]')).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.locator(".close")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.locator('[type="submit"]')).toBeFocused();
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("Tab");
     expect(
@@ -112,6 +122,8 @@ test("dialog keyboard, labels, validity and honest preview", async ({
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
   await trigger.click();
+  const submissions: string[] = [];
+  page.on("request", (request) => submissions.push(request.method()));
   await dialog.locator('[type="submit"]').click();
   await expect(page.locator("#form-status")).toBeEmpty();
   await page.locator('[name="name"]').fill("Synthetic Test");
@@ -126,6 +138,7 @@ test("dialog keyboard, labels, validity and honest preview", async ({
   await page.locator('[name="zip"]').fill("06033");
   await dialog.locator('[type="submit"]').click();
   await expect(page.locator("#form-status")).toContainText("No data was sent.");
+  expect(submissions).toEqual([]);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(trigger).toBeFocused();
   if (isMobile) {
