@@ -1,5 +1,16 @@
 # Security requirements and verification plan
 
+## CRM controls in development
+
+Use [role and relationship checks](RBAC.md) on each request. Staff access stays on loopback.
+Keep CRM_DATABASE_URL private and separate from identity, intake and migration settings.
+Restrict .local to the local operator, including mail, operating keys and screenshots.
+Never collect passwords, tokens, addresses, messages or customer names in the event log.
+Notes and access instructions contain sensitive data. Never store access codes or credentials.
+Activity is append-only for application users. Database administrators remain trusted.
+Approve retention, lawful redaction and deletion, backup expiry, staff access review and
+tamper-evident external storage before use with real people. No legal interval is assumed.
+
 ## Database security in v0.5
 
 Runtime receives only cb_runtime and no backup, admin or migration configuration.

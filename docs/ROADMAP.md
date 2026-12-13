@@ -2,15 +2,11 @@
 
 v0.4.0 was released at 46ef06a. v0.5.0 was released at fff257d.
 Database constraints, migration and recovery acceptance are in [testing](TESTING.md).
-No merge or v0.6 tag until the owner approves. Production deployment is separate.
+v0.6.0 shipped at ed817f0. CRM remains in development until separate approval. Production deployment is separate.
 
 ## Next milestones
 
-- v0.6 integrates the conditionally approved Better Auth candidate into the
-  application with Prisma. Require invitation-only provisioning, MFA proof per
-  session, TOTP replay prevention across replicas, revocation, role and object
-  denials, privileged recovery, persistent audit and key rotation evidence.
-- v0.7 adds CRM transitions, duplicate review and authorized jobs.
+- v0.7 delivers the [local CRM](CRM_DEMO.md) for review. Verify company-wide permissions, manual workflows and catalog snapshots. Production staff access remains blocked on B-06 and TD-016.
 - Follow-up CRM work covers recurring customers, maintenance reminder preferences,
   referral management and returning customer offers after B-12 approval.
 - v0.8 adds the actual lead API, abuse protection, delivery records, worker,

@@ -1,5 +1,16 @@
 # Cleanbury Platform architecture proposal
 
+## CRM Core development boundary
+
+The staff shell under /admin/crm renders authorized navigation. The same Next.js process
+serves a private [CRM contract](API.md) and delegates reads and changes to src/server/crm.
+The React client receives projections only. The staff service resolves identity using cb_auth.
+A separate cb_crm pool checks session assurance and current permission again under the
+same transaction lock used for staff changes. A successful mutation commits business state,
+notes if present and correlated activity together. Denials use the separate staff audit log.
+The lock also serializes unrelated operators. Measure contention before enabling live traffic.
+No additional service, frontend dependency, notification destination or public form was added.
+
 ## v0.6 staff boundary
 
 Next server-rendered staff pages and a narrow action route call the staff service.

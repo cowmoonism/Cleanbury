@@ -1,5 +1,16 @@
 # Initial threat model
 
+## CRM Core review
+
+| Risk | Current controls | Residual work |
+|---|---|---|
+| Revoked role, forged fields or cross-record reference | Exact origin, body limit, allowlists, live session recheck, server projections and composite foreign keys | Verify field policy with owner and test at production load |
+| Duplicate conversion or stale workflow | Transaction lock, qualified-state update, unique job origin, rollback and parallel tests | Independent field edits still need stale edit detection |
+| Snapshots mistaken for bills or silently changed | Server fetches active revision, database checks values and prevents line edits, quote amounts remain unknown | Accepted estimates and invoices need a separate design |
+| Sensitive activity or contact exposure | Opaque IDs, correlated events, notes outside event metadata, no CRM export or Telegram | Audit privileged reads, review access and safe retention with owner |
+| Excessive lookup traffic or operational contention | Restricted staff endpoint, input caps, paged lists, query timeouts | Rate limits for CRM traffic and narrower locks before rollout |
+| Misuse of local bootstrap | Loopback, synthetic mailbox, one-hour invitation, first-account guard and MFA | Secure OS account, production provider and independent recovery review |
+
 ## v0.5 persistence threats
 
 | Boundary and threat | Control and evidence | Remaining exposure |

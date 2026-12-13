@@ -1,6 +1,6 @@
 # Requirements and traceability
 
-Status: database foundation, 2026-12-12. Next serves the legacy public pages; forms remain previews.
+CRM Core development review, 2026-12-12. Next serves the legacy public pages; forms remain previews.
 The master instructions and reviewed two-page website brief define scope. Business
 prices/policies match at the reviewed level; launch confirmations remain in BUSINESS.md.
 No CRM/backend requirement is marked implemented by documentation.
@@ -14,7 +14,7 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-05 | Lead and outbox created in one transaction; Telegram failure cannot lose lead | 0.8 | Internal v0.5 transaction and failed event tested. No public intake or real delivery |
 | R-06 | Telegram retries/backoff/retry-after, minimal personal data, authenticated lead link and delivery administration | 0.8 | Not implemented |
 | R-07 | Invitation-only accounts, privileged MFA, revocation/recovery, deny-by-default RBAC and object tests | 0.6 | Staff integration tested in CI. Production identity operations pending TD-016 |
-| R-08 | Leads/customers/multiple properties/jobs with independent states, notes, activity and duplicate detection | 0.7 | v0.5 lead, property and customer keys implemented. CRM workflows deferred |
+| R-08 | Leads/customers/multiple properties/jobs with independent states, notes, activity and duplicate detection | 0.7 | Implemented for synthetic staff use. See CRM_SPECIFICATION.md and TESTING.md |
 | R-09 | Calendar, assignments, availability, concurrent conflict prevention, reschedule/cancel, DST | 0.9 | Not implemented |
 | R-10 | CMS typed fields, safe rendering, drafts, publication grants, revision rollback | 0.10 | Not implemented |
 | R-11 | Central catalog/effective prices and immutable accepted financial snapshots | 0.10, 0.12 | Versioned database catalog added, hardcoded HTML and financial snapshots pending |

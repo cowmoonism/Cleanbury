@@ -1,5 +1,21 @@
 # Reliable Telegram lead notifications (design, not implemented)
 
+## CRM handoff for v0.8
+
+Manual leads write Activity only. No CRM action enqueues public intake notifications.
+For the next migration keep the original acceptance event and audit constraints intact.
+Add an operation identifier per business action, backfill legacy acceptance keys and
+deduplicate by event type, operation and destination. Reuse that key for every retry.
+Allow repeat events of the same type for distinct actions on one lead. Require the
+specific acceptance event in the deferred check before widening the allowed types.
+
+Store each delivery attempt separately with event ID, attempt number, destination alias,
+lease identity, timestamps, sanitized result, provider message reference if known and
+next retry. Enforce uniqueness for event, destination and attempt. Use a bounded backoff,
+expired-lease recovery, terminal failure review and an audited retry operation. Test a
+crash after sending and before acknowledgement. External delivery may be duplicated.
+Only send an opaque reference and authenticated CRM link. Keep preview and real sends off.
+
 ## v0.5 persisted event boundary
 
 The internal transaction now commits Lead + OutboxEvent + AuditEvent before a
