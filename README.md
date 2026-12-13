@@ -2,7 +2,7 @@
 
 Commercial field service platform for Cleanbury Professional Cleaning Services.
 The v0.4 foundation serves the original public pages through Next.js. Forms preview
-requests locally. Run Node 24, `npm ci` and `npm run dev`, then open
+requests locally. Run Node 24, `npm ci`, `npm run db:generate` and `npm run dev`, then open
 http://127.0.0.1:3000/. The original HTML can also be opened directly.
 
 Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck`,
@@ -14,6 +14,9 @@ See the [database review](docs/DATABASE_FOUNDATION.md) and
 [foundation plan](docs/FOUNDATION.md) for setup and acceptance criteria.
 
 ## Project documents
+
+- [v0.5 data model](docs/DATABASE.md), [server contracts](docs/API.md) and [recovery drill](docs/DISASTER_RECOVERY.md)
+- [Database decision](docs/ADR/0003-database-foundation.md). The site still needs no running DB. Run `npm run test:domain` after generation. Real database tests use a fresh CI service.
 
 - [Audit and evidence](docs/AUDIT.md), [testing](docs/TESTING.md)
 - [Business facts and unresolved inputs](docs/BUSINESS.md), [requirements](docs/REQUIREMENTS.md)

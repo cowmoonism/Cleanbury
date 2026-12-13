@@ -1,5 +1,40 @@
 # Verification record and strategy
 
+## v0.5 database evidence, 2026-12-12
+
+[Run 49052225895](https://github.com/cowmoonism/Cleanbury/actions/runs/49052225895/job/150883743751)
+at 7de9cd0 used a pinned isolated PostgreSQL 17 service. The required
+static-integrity job fails on any database assertion. Final PR checks and SHA
+are linked in the review report. No production systems participated.
+
+| Test | Status and scope |
+|---|---|
+| Empty migration, populated forward deployment, no-op repeat | PASS. Finished SHA-256 checksums matched SQL, operational indexes present |
+| Runtime separation | PASS on source and restored DB. Schema, temp tables, role switching, database administration, state injection, direct contact reads, mutation of prices, delivery and audit denied |
+| Integrity | PASS. Required fields, FK, delete restriction, mismatched customer, duplicate creation, incomplete transaction, immutable submission and lease checks |
+| Atomic intake | PASS. Lead, event and audit insert permissions revoked individually, all three failures rolled back. Five concurrent requests returned one reference. Reuse accepted and different content rejected. No PII in event. FAILED event preserved NEW lead |
+| Pricing | PASS. 12 approved offers, USD cents, null quote prices, revision checks, no negative amounts, no overwrite, 27900 bundle vs 31900 components |
+| Recovery | PASS. Matching pg_dump and pg_restore, AES-GCM rejected corruption. Archive round trip took 228 ms in this small synthetic run, not a production RTO |
+| Restored state | PASS. Two customers, properties, leads, events and audit rows each. 13 service rows and 14 revisions include a synthetic service with two versions. Linked property, pending and failed events, FK rejection and Prisma bundle query verified |
+| Browser and auth | PASS. Linux 12 browser passes, four Windows snapshot skips, 11 auth scenarios plus parent. Windows 14 passes, two platform skips, six matching images |
+| Local validation | PASS. Prisma generation and validation, strict typing, build, HTTP, formatting, lint, input and East Coast DST tests. Four local domain/config groups after adding separate migration URL checks |
+| Local DB | NOT VERIFIED. Docker Desktop Linux Engine pipe unavailable. The database results above are CI evidence |
+| Hosted recovery, WAL, key escrow and full staffing integration | NOT VERIFIED. No production or hosted staging, no real customers or external delivery |
+
+[First drill](https://github.com/cowmoonism/Cleanbury/actions/runs/49051856414)
+failed before deployment because the fixture rewrote the Prisma config import.
+Preserving the directory layout corrected that. The
+[second drill](https://github.com/cowmoonism/Cleanbury/actions/runs/49052029661)
+correctly rejected Prisma's explicit default lifecycle columns under restricted
+grants. Database-owned defaults fixed the write. Denial tests were expanded,
+no grants were widened and no negative assertions were skipped. The prior
+Windows checkout used CRLF for TS/MJS. Explicit LF attributes restore deterministic
+formatting without changing public assets.
+
+Reproduce with npm ci --strict-peer-deps, npm run db:generate, npm run db:validate,
+npm run test:domain and the usual build, typecheck, lint and browser commands.
+Use the Actions workflow for the isolated [database drill](DISASTER_RECOVERY.md).
+
 ## Foundation review — 2026-12-12
 
 Evidence is scoped: PASS means the named test passed, not security certification or

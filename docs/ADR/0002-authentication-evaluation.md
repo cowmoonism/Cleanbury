@@ -1,5 +1,12 @@
 # ADR-0002: Authentication candidate and security acceptance
 
+## v0.5 owner decision
+
+Better Auth is conditionally approved as the primary candidate. Final approval
+requires integration with the actual application and Prisma Client and passing
+all existing security regressions. The isolated native pg experiment remains
+unchanged. See [ADR-0003](0003-database-foundation.md).
+
 Status as of 2026-12-12. The revised experiment passed its MFA regression gates.
 Better Auth with a Cleanbury policy layer is the proposed candidate for further
 integration. The owner has yet to approve a production provider.

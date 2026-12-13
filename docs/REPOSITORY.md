@@ -1,5 +1,21 @@
 # Repository bootstrap and operational evidence
 
+## v0.4.0 release evidence
+
+Owner approval covered release only. Version commit fe851ad passed
+[PR CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49050899156) and
+[push CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49050895425).
+No open comments, conflicts, Dependabot alerts or secret alerts were reported
+during final verification. Protected [PR #2](https://github.com/cowmoonism/Cleanbury/pull/2)
+merged at 46ef06aae28bec7894033f810831f8bd15a2aa67. The annotated tag object
+cdec7449e5d0c9e6ae53d48fe45cca43f8ac4744 resolves to that merge. Verified
+[release notes](https://github.com/cowmoonism/Cleanbury/releases/tag/v0.4.0),
+[main CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49051191382)
+and [tag CI](https://github.com/cowmoonism/Cleanbury/actions/runs/49051219757).
+No production deployment.
+
+## Historical bootstrap
+
 Target: https://github.com/cowmoonism/Cleanbury (the supplied /settings URL identifies
 this repository). Inspection date 2026-12-11. Git 2.54.0.windows.1; no existing local
 repository. Public GitHub remote was empty before bootstrap. Visibility was already

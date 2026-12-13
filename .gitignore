@@ -11,6 +11,10 @@ credentials*.json
 
 # Dependencies and generated output
 node_modules/
+generated/
+*.dump
+*.backup
+*.sql.gz
 public/
 next-env.d.ts
 *.tsbuildinfo

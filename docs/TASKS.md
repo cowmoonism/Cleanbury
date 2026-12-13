@@ -1,19 +1,18 @@
 # Actionable tasks
 
-G-01 through G-03 and A-01 are complete. Active v0.4 work and acceptance criteria are in FOUNDATION.md.
+v0.4.0 is released. v0.5 changes require owner review before merge.
 
-## Active completion work (2026-12-12)
-
-| Task | Acceptance | Current state |
+| Work | Acceptance | State |
 |---|---|---|
-| F-04 accessibility | All pages have one h1, named modal, keyboard cycle/restoration, valid skip target | Implemented; browser/axe gates |
-| F-05 browser regression | Primary links/prices/mobile/FAQ/forms/resources and screenshots | Implemented; Windows run 14 pass, 2 platform skips; CI results in TESTING.md |
-| F-02 infrastructure | Isolated migration and rollback, no production connection | CI PostgreSQL/Prisma probe passed; local Docker NOT VERIFIED |
-| F-06 auth spike | Invitation/MFA/recovery/session/object negative gates and alternatives | All 11 scenario groups passed at bb0a2c1 with Cleanbury session policy. Owner decision and production hardening remain open under TD-016 |
-| F-07 owner review | Final ADR, security findings and verified PR CI | No PR #2 merge or v0.4 tag before owner review; production separately authorized |
-| F-03 React migration | Shared layout/dialog plus first route family with preserved content and visual comparison | Next foundation slice; no accidental permanent HTML architecture |
+| D-01 R-08/11/18 | Real empty and populated migration, FK, positive USD cents, ownership and restore drill | CI evidence in TESTING.md |
+| D-02 R-04/05 | Same-key concurrency, changed-body conflict, three rollback cases and independent failure | Internal only. Public L-01 and N-01 remain open |
+| D-03 R-17/18 | Denied DDL, direct PII, role escalation and state injection. Restored runtime queries succeed | Verified on disposable PostgreSQL |
+| I-01 R-07 | Prisma-backed application sessions and deny-by-default role/object tests | v0.6, confirm B-06 and review ADR-0002 |
+| O-01 R-18 | Protected off-host copies and timed point-in-time recovery | Pending B-10 and provisioning |
+| F-03 R-02/03 | Migrate page families with unchanged public behavior | Open under TD-003 |
 
 ## Historical v0.3 planning record
+
 
 
 Snapshot: 2026-12-11. Each task is complete only with evidence and the applicable

@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_DB: cleanbury_test
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -49,13 +49,18 @@ jobs:
       - run: npm run lint
       - run: npm run db:validate
       - name: Verify database connection with Prisma
-        run: echo 'SELECT 1' | npx --no-install prisma db execute --stdin
+        run: echo 'SELECT 1' | npx --no-install prisma db execute --config prisma.test.config.ts --stdin
       - name: Apply isolated infrastructure migration
         run: npx --no-install prisma migrate deploy --config prisma.test.config.ts
       - name: Verify migration, rollback and initialize auth test database
         run: node experiments/database/verify.mjs
       - run: npm run build
       - run: npm run typecheck
+      - run: npm run test:domain
+      - name: Verify domain migrations, grants, intake and encrypted recovery
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: npm run test:database
       - run: npm run test:site
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser

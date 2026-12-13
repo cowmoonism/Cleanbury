@@ -133,6 +133,32 @@
       },
       "deprecated": false,
       "source": "https://registry.npmjs.org/typescript/5.9.3"
+    },
+    {
+      "name": "@prisma/client",
+      "version": "7.10.1",
+      "license": "Apache-2.0",
+      "engines": {
+        "node": "^20.19 || ^22.12 || >=24.0"
+      },
+      "deprecated": false,
+      "source": "https://registry.npmjs.org/@prisma/client/7.10.1"
+    },
+    {
+      "name": "@prisma/adapter-pg",
+      "version": "7.10.1",
+      "license": "Apache-2.0",
+      "engines": {},
+      "deprecated": false,
+      "source": "https://registry.npmjs.org/@prisma/adapter-pg/7.10.1"
+    },
+    {
+      "name": "server-only",
+      "version": "0.0.1",
+      "license": "MIT",
+      "engines": {},
+      "deprecated": false,
+      "source": "https://registry.npmjs.org/server-only/0.0.1"
     }
   ]
 }

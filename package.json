@@ -1,28 +1,38 @@
 {
   "name": "cleanbury-platform",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
+  "type": "module",
   "engines": {
     "node": ">=24.11.0 <25"
   },
   "scripts": {
     "predev": "node scripts/prepare-site.mjs",
     "dev": "next dev --webpack --hostname 127.0.0.1",
-    "prebuild": "node scripts/prepare-site.mjs",
+    "prebuild": "prisma generate && node scripts/prepare-site.mjs",
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "db:validate": "prisma validate",
+    "db:generate": "prisma generate",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "node --conditions=react-server scripts/seed.ts",
+    "test:domain": "node --conditions=react-server --test tests/database/domain.test.ts",
+    "test:database": "node --conditions=react-server tests/database/drill.ts",
     "test:site": "node --test tests/site.test.mjs",
     "lint": "eslint .",
-    "format:check": "prettier --check \"src/**/*.ts\" \"*.ts\" \"*.mjs\" \"scripts/*.mjs\" \"tests/**/*.{ts,mjs}\" \"experiments/**/*.mjs\" assets/main.js package.json",
+    "format:check": "prettier --check \"src/**/*.ts\" \"prisma/*.ts\" \"*.ts\" \"*.mjs\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,mjs}\" \"experiments/**/*.mjs\" assets/main.js package.json",
     "test:browser": "playwright test",
     "test:auth": "node --test experiments/auth/auth.test.mjs"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "next": "16.5.1",
+    "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -32,7 +42,6 @@
     "@types/react": "19.3.3",
     "better-auth": "1.7.30",
     "eslint": "10.17.0",
-    "pg": "8.23.1",
     "prettier": "3.10.2",
     "prisma": "7.10.1",
     "typescript": "5.9.3"

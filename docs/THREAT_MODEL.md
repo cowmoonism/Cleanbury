@@ -1,5 +1,16 @@
 # Initial threat model
 
+## v0.5 persistence threats
+
+| Boundary and threat | Control and evidence | Remaining exposure |
+|---|---|---|
+| Intake to SQL, injection and mass assignment | Fixed fields, bounded validation, bound advisory-lock parameter, Prisma selections and column grants | No public transport until abuse, consent and origin gates |
+| Contact disclosure or unauthorized links | Runtime denied profile reads, owner composite FK, minimal receipt and redacted logs | CRM object authorization, legal retention and privileged DBA controls pending |
+| Stolen runtime identity or malicious migration | Role denial tests, no DDL, reviewed transactions, checksums and pinned isolated service | Restrict secret injection, isolated release executor and grant review per environment |
+| Lost or duplicated lead and outbox | Deferred completeness check, key digest, unique event, rollback and concurrency tests | External delivery can duplicate after ambiguous timeout. Require worker fencing and audited retry |
+| Backup disclosure, corrupt archive or injected restore code | Dedicated reader, authenticated encryption drill, trusted source and fresh target | Production key custody, immutable storage, WAL monitoring and restore operators pending |
+| Leaked SQL errors or altered audit trail | Terse test database logs, fixed outcomes and limited insert rights | Monitor exports, restrict privileged changes and reconcile audit history |
+
 ## Foundation review — 2026-12-12
 
 T-03 now has real handler/database tests for account creation, invitations, cookie

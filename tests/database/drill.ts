@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  createHash,
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+} from "node:crypto";
+import {
+  readFileSync,
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+} from "node:fs";
+import pg from "pg";
+import { connect } from "../../src/server/database.ts";
+import { initializeCatalog } from "../../src/server/catalog.ts";
+import { privileges, pricing, intake, verifyBusiness } from "./checks.ts";
+
+const container = process.env.POSTGRES_CONTAINER;
+assert.ok(
+  process.env.GITHUB_ACTIONS === "true" &&
+    container &&
+    /^[a-f0-9]{12,64}$/.test(container),
+);
+const source = "cleanbury_domain_test",
+  target = "cleanbury_restore_test";
+const url = (user: string, name: string) =>
+  "postgresql://" + user + "@127.0.0.1:55432/" + name;
+const admin = new pg.Client({
+  connectionString: url("postgres", "cleanbury_test"),
+});
+const access = readFileSync("prisma/access.sql", "utf8");
+const migrations = readdirSync("prisma/migrations", { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .map((e) => e.name)
+  .sort();
+assert.ok(migrations.length >= 2);
+const root = mkdtempSync("./drill-");
+const ownerUrl = url("cb_migrate", source);
+function deploy(config = "prisma.config.ts") {
+  execFileSync(
+    process.execPath,
+    [
+      "node_modules/prisma/build/index.js",
+      "migrate",
+      "deploy",
+      "--config",
+      config,
+    ],
+    {
+      env: {
+        ...process.env,
+        APP_ENV: "test",
+        MIGRATION_DATABASE_URL: ownerUrl,
+      },
+      stdio: "inherit",
+    },
+  );
+}
+async function verifySchema(sql: pg.Client) {
+  const rows = (
+    await sql.query(
+      'SELECT migration_name,checksum FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name',
+    )
+  ).rows;
+  assert.deepEqual(
+    rows,
+    migrations.map((migration_name) => ({
+      migration_name,
+      checksum: createHash("sha256")
+        .update(
+          readFileSync(
+            "prisma/migrations/" + migration_name + "/migration.sql",
+          ),
+        )
+        .digest("hex"),
+    })),
+  );
+  const indexes = (
+    await sql.query(
+      "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname LIKE 'outbox_%'",
+    )
+  ).rows;
+  assert.equal(indexes.length, 2);
+  await assert.rejects(sql.query('UPDATE "ServicePrice" SET cents=0'), {
+    code: "23514",
+  });
+  await assert.rejects(
+    sql.query(
+      'INSERT INTO "OutboxEvent" ("leadId") VALUES (gen_random_uuid())',
+    ),
+    { code: "23503" },
+  );
+}
+async function inspect(name: string, restored: boolean) {
+  const env = {
+    APP_ENV: "test",
+    DATABASE_URL: url("cb_runtime", name),
+    MIGRATION_DATABASE_URL: url("cb_migrate", name),
+  };
+  const sql = new pg.Client({ connectionString: env.MIGRATION_DATABASE_URL });
+  const owner = connect(env, "cb_migrate"),
+    app = connect(env);
+  await sql.connect();
+  try {
+    await sql.query(access);
+    await privileges(env.DATABASE_URL);
+    if (!restored) {
+      await initializeCatalog(owner);
+      await pricing(owner, app, sql);
+      await intake(owner, app, sql);
+      deploy();
+      deploy();
+      console.log(
+        "PASS empty initialization, populated forward migration and repeat deployment",
+      );
+    }
+    await verifySchema(sql);
+    await verifyBusiness(owner, app);
+    console.log(
+      "PASS " +
+        name +
+        " schema checksums, indexes, constraints, 2 customers, 2 properties, 2 leads, 2 events, 2 audits, 14 price revisions, bundle 27900",
+    );
+  } finally {
+    await Promise.all([owner.$disconnect(), app.$disconnect(), sql.end()]);
+  }
+}
+function recovery(id: string) {
+  const start = Date.now();
+  const dump = execFileSync("docker", [
+    "exec",
+    id,
+    "pg_dump",
+    "-Fc",
+    "--no-acl",
+    "-U",
+    "cb_backup",
+    "-d",
+    source,
+  ]);
+  assert.equal(dump.subarray(0, 5).toString(), "PGDMP");
+  const key = randomBytes(32),
+    iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(dump), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  dump.fill(0);
+  function decrypt(bytes: Buffer) {
+    const d = createDecipheriv("aes-256-gcm", key, iv);
+    d.setAuthTag(tag);
+    return Buffer.concat([d.update(bytes), d.final()]);
+  }
+  const corrupt = Buffer.from(encrypted);
+  corrupt[0] ^= 1;
+  assert.throws(() => decrypt(corrupt));
+  const input = decrypt(encrypted);
+  key.fill(0);
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      id,
+      "pg_restore",
+      "--single-transaction",
+      "--exit-on-error",
+      "--no-owner",
+      "--no-acl",
+      "-U",
+      "cb_migrate",
+      "-d",
+      target,
+    ],
+    { input },
+  );
+  input.fill(0);
+  console.log(
+    "PASS pg_dump, AES-GCM rejection of corruption and pg_restore in " +
+      (Date.now() - start) +
+      " ms, no retained files",
+  );
+}
+
+await admin.connect();
+try {
+  // Fresh CI cluster only. Never repurpose an existing role or database.
+  for (const role of ["cb_migrate", "cb_runtime", "cb_backup"]) {
+    await admin.query(
+      "CREATE ROLE " +
+        role +
+        " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS",
+    );
+  }
+  for (const name of [source, target]) {
+    await admin.query("CREATE DATABASE " + name + " OWNER cb_migrate");
+    await admin.query(
+      "ALTER DATABASE " + name + " SET log_error_verbosity = 'terse'",
+    );
+    await admin.query(
+      "ALTER DATABASE " + name + " SET log_min_error_statement = 'panic'",
+    );
+    await admin.query("REVOKE ALL ON DATABASE " + name + " FROM PUBLIC");
+    await admin.query(
+      "GRANT CONNECT ON DATABASE " + name + " TO cb_runtime,cb_backup",
+    );
+  }
+} finally {
+  await admin.end();
+}
+
+// Deploy the real first revision alone, then test the rest on populated tables.
+mkdirSync(root + "/prisma/migrations", { recursive: true });
+for (const part of [migrations[0], "migration_lock.toml"])
+  cpSync("prisma/migrations/" + part, root + "/prisma/migrations/" + part, {
+    recursive: true,
+  });
+cpSync("prisma/schema.prisma", root + "/prisma/schema.prisma");
+cpSync("prisma/settings.ts", root + "/prisma/settings.ts");
+cpSync("prisma.config.ts", root + "/prisma.config.ts");
+deploy(root + "/prisma.config.ts");
+await inspect(source, false);
+recovery(container);
+await inspect(target, true);
+console.log("PASS recovery drill complete");
