@@ -1,9 +1,12 @@
 # Actionable tasks
 
-v0.4.0 is released. v0.5 changes require owner review before merge.
+v0.5.0 is released. Client copy and staff access are separate reviews.
 
 | Work | Acceptance | State |
 |---|---|---|
+| W-02 R-21 | Review all 30 pages, prices, label boundaries and disclaimers. Verify approved preview separately | CONTENT_COVERAGE.md. B-11 open |
+| C-02 R-22 | Link recurring customer history to authorized properties. Record opt-in and withdrawal. Deduplicate and suppress cancelled reminders in synthetic tests | Backlog, B-07/12 |
+| C-03 R-22 | Record consented referral attribution, prevent duplicate credit, restrict access and audit offers. No automated payout or discount without approved rules | Backlog, B-12 |
 | D-01 R-08/11/18 | Real empty and populated migration, FK, positive USD cents, ownership and restore drill | CI evidence in TESTING.md |
 | D-02 R-04/05 | Same-key concurrency, changed-body conflict, three rollback cases and independent failure | Internal only. Public L-01 and N-01 remain open |
 | D-03 R-17/18 | Denied DDL, direct PII, role escalation and state injection. Restored runtime queries succeed | Verified on disposable PostgreSQL |
