@@ -57,6 +57,10 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm run test:domain
+      - name: Verify domain migrations, grants, intake and encrypted recovery
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: npm run test:database
       - run: npm run test:site
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser

@@ -9,3 +9,5 @@ README.txt -text
 *.json text eol=lf
 *.sql text eol=lf
 *.prisma text eol=lf
+*.ts text eol=lf
+*.mjs text eol=lf
