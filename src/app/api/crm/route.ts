@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { connect, type Database } from "../../../server/database.ts";
 import { current, staff, lock, audit } from "../../../server/staff/runtime.ts";
+import { retry } from "../../../server/crm/deliveries.ts";
 import { read } from "../../../server/crm/query.ts";
 import { mutate, Invalid, check } from "../../../server/crm/mutations.ts";
 import { isArea, allowed, type Data } from "../../../crm/shared.ts";
@@ -81,6 +82,10 @@ export async function POST(req: Request) {
       const role = live.user.role;
       if (!allowed(role, area)) throw Error();
       if (action === "read") return read(tx, role, area, data);
+      if (area === "notifications") {
+        if (action !== "retry" || role !== "OWNER") throw Error();
+        return { id: await retry(tx, session.user.id, data, correlation) };
+      }
       if (area === "dashboard" || area === "catalog") throw Error();
       return {
         id: await mutate(

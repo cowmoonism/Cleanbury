@@ -258,7 +258,7 @@ export async function crmSuite({
   });
   assert.ok(page2.rows.length >= 1);
   const { metrics } = await op("dashboard", "read");
-  assert.equal(metrics.length, 5);
+  assert.equal(metrics.length, 8);
   assert.equal(metrics[0].count, await count("Customer"));
   assert.equal(await count("OutboxEvent"), events);
   assert.equal(

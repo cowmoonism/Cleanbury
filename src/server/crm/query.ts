@@ -10,6 +10,7 @@ import {
   type Data,
   type Entity,
 } from "../../crm/shared.ts";
+import { notifications, indicators } from "./deliveries.ts";
 import { check, fields, id } from "./mutations.ts";
 import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
 
@@ -169,6 +170,7 @@ export async function read(
   fields(b, "q filter page id options");
   const title = labels[area];
   const jobs = allowed(role, "jobs");
+  if (area === "notifications") return notifications(tx, role, b);
   if (area === "dashboard") {
     const metrics: NonNullable<View["metrics"]> = [
       {
@@ -208,6 +210,7 @@ export async function read(
           filter: "COMPLETED",
         },
       );
+    if (allowed(role, "notifications")) metrics.push(...(await indicators(tx)));
     return {
       title,
       metrics,
@@ -316,6 +319,7 @@ export async function read(
         "CONVERTED",
         "LOST",
         "FOLLOW_UP",
+        "WEBSITE_NEW",
       ].includes(filter),
     );
     const where = {
@@ -326,15 +330,17 @@ export async function read(
         { requested: { name: search } },
         { work: { assignee: { name: search } } },
       ],
-      ...(filter
-        ? {
-            status: {
-              in: (filter === "FOLLOW_UP"
-                ? ["CONTACTED", "QUALIFIED"]
-                : [filter]) as LeadStatus[],
-            },
-          }
-        : {}),
+      ...(filter === "WEBSITE_NEW"
+        ? { status: "NEW" as const, source: "website" }
+        : filter
+          ? {
+              status: {
+                in: (filter === "FOLLOW_UP"
+                  ? ["CONTACTED", "QUALIFIED"]
+                  : [filter]) as LeadStatus[],
+              },
+            }
+          : {}),
     };
     return {
       title,
@@ -525,6 +531,36 @@ async function detail(
       ],
       ["Original message", l.comments || ""],
     ];
+    if (l.source === "website") {
+      const meta = await tx.websiteSubmission.findUnique({
+        where: { leadId: key },
+        select: { page: true, property: true },
+      });
+      if (meta)
+        v.facts.push(
+          ["Source page", meta.page],
+          ["Property information", meta.property || ""],
+        );
+      if (allowed(role, "notifications")) {
+        const event = await tx.outboxEvent.findFirst({
+          where: { leadId: key, type: "lead.created" },
+          select: { id: true, state: true, failureCode: true },
+        });
+        if (event) {
+          v.facts.push([
+            "Notification",
+            event.failureCode === "AMBIGUOUS" || event.failureCode === "TIMEOUT"
+              ? "AMBIGUOUS"
+              : event.state,
+          ]);
+          related.push({
+            area: "notifications",
+            id: event.id,
+            label: "Delivery history",
+          });
+        }
+      }
+    }
     if (l.customerId)
       related.push({
         area: "customers",

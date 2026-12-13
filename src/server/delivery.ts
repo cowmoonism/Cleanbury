@@ -1,0 +1,174 @@
+import "server-only";
+import type pg from "pg";
+import type { Settings } from "../../prisma/settings.ts";
+export type Claim = {
+  event: string;
+  token: string;
+  attempt: number;
+  lead: string;
+  ref: string;
+  service: string;
+};
+type Result = {
+  code:
+    | "DELIVERED"
+    | "DENIED"
+    | "RATE_LIMIT"
+    | "UNAVAILABLE"
+    | "AMBIGUOUS"
+    | "TIMEOUT";
+  seconds?: number;
+  receipt?: string;
+};
+type Transport = (job: Claim) => Promise<Result>;
+
+export function telegram(
+  env: Settings,
+  send: typeof fetch = fetch,
+  timeout = 8000,
+): Transport {
+  const {
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_LEADS_CHAT_ID: chat,
+    CRM_BASE_URL: base,
+  } = env;
+  if (
+    env.APP_ENV !== "development" ||
+    env.TELEGRAM_NOTIFICATIONS_ENABLED !== "true" ||
+    !token ||
+    !/^\d{6,16}:[a-zA-Z0-9_-]{30,80}$/.test(token) ||
+    !chat ||
+    !/^-[1-9]\d{5,15}$/.test(chat) ||
+    !base ||
+    base !== env.AUTH_BASE_URL ||
+    base !== "http://127.0.0.1:17849"
+  )
+    throw Error("Invalid local test destination");
+  return async (job) => {
+    if (
+      !/^CB-[0-9A-F]{16}$/.test(job.ref) ||
+      !/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(
+        job.lead,
+      )
+    )
+      return { code: "DENIED" };
+    // Plain text. Never forward customer fields or untrusted markup.
+    const service = /^[A-Za-z0-9 &()-]{1,120}$/.test(job.service)
+      ? job.service
+      : "See CRM";
+    const body = {
+      chat_id: chat,
+      protect_content: true,
+      link_preview_options: { is_disabled: true },
+      text: ["NEW WEBSITE LEAD", job.ref, service, "Source: Website"].join(
+        "\n",
+      ),
+      reply_markup: {
+        inline_keyboard: [
+          [
+            {
+              text: "Open Lead in CRM",
+              url: base + "/admin/crm/leads/" + job.lead,
+            },
+          ],
+        ],
+      },
+    };
+    const signal = AbortSignal.timeout(timeout);
+    try {
+      const r = await send(
+        "https://api.telegram.org/bot" + token + "/sendMessage",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal,
+          redirect: "error",
+        },
+      );
+      const data = await r.json().catch(() => null);
+      if (
+        r.ok &&
+        data?.ok === true &&
+        Number.isSafeInteger(data.result?.message_id) &&
+        data.result.message_id > 0
+      )
+        return { code: "DELIVERED", receipt: String(data.result.message_id) };
+      if (r.status === 429 || data?.error_code === 429) {
+        const seconds = data?.parameters?.retry_after;
+        return {
+          code: "RATE_LIMIT",
+          seconds:
+            Number.isSafeInteger(seconds) && seconds > 0
+              ? Math.min(seconds, 86401)
+              : 60,
+        };
+      }
+      if (r.status === 408) return { code: "TIMEOUT" };
+      if (r.status >= 400 && r.status < 500) return { code: "DENIED" };
+      if (r.status >= 500 && data?.ok === false) return { code: "UNAVAILABLE" };
+      return { code: "AMBIGUOUS" };
+    } catch (error) {
+      if (signal.aborted) return { code: "TIMEOUT" };
+      const cause = (error as { cause?: { code?: string } })?.cause?.code;
+      if (
+        cause &&
+        [
+          "ENOTFOUND",
+          "EAI_AGAIN",
+          "ECONNREFUSED",
+          "UND_ERR_CONNECT_TIMEOUT",
+        ].includes(cause)
+      )
+        return { code: "UNAVAILABLE" };
+      return { code: "AMBIGUOUS" };
+    }
+  };
+}
+export function mock(mode: string): Transport {
+  if (!["success", "fail", "temporary", "ambiguous"].includes(mode))
+    throw Error("Unknown synthetic outcome");
+  return async (job) =>
+    mode === "fail"
+      ? { code: "DENIED" }
+      : mode === "ambiguous"
+        ? { code: "AMBIGUOUS" }
+        : mode === "temporary" && job.attempt === 1
+          ? { code: "UNAVAILABLE" }
+          : { code: "DELIVERED", receipt: "1" };
+}
+export async function processOne(
+  db: pg.Pool,
+  destination: "MOCK" | "TEST",
+  deliver: Transport,
+) {
+  const { rows } = await db.query<Claim>(
+    "SELECT * FROM public.claim_delivery($1)",
+    [destination],
+  );
+  const job = rows[0];
+  if (!job) return false;
+  const began = Date.now();
+  const outcome = await deliver(job);
+  const wait = Math.max(
+    outcome.seconds ?? 0,
+    Math.min(3600, 5 * 2 ** Math.min(10, job.attempt - 1)) +
+      Math.floor(Math.random() * 5),
+  );
+  const result = await db.query(
+    "SELECT public.finish_delivery($1,$2,$3,$4,$5) AS state",
+    [job.event, job.token, outcome.code, wait, outcome.receipt ?? null],
+  );
+  console.info(
+    JSON.stringify({
+      event: "delivery.attempt",
+      destination,
+      id: job.event,
+      attempt: job.attempt,
+      state: result.rows[0].state,
+      category: outcome.code,
+      durationMs: Date.now() - began,
+    }),
+  );
+  return true;
+}

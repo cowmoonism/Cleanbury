@@ -26,7 +26,9 @@ const env = {
   CRM_DATABASE_URL: url("cb_crm"),
   OWNER_TEST_MAILBOX: email,
 };
-delete env.DATABASE_URL;
+env.DATABASE_URL = url("cb_runtime");
+env.INTAKE_KEY = fresh();
+env.INTAKE_DESTINATION = "MOCK";
 delete env.AUTH_TEST_DATABASE_URL;
 const sql = new pg.Client({ connectionString: url("cb_migrate") });
 await sql.connect();
