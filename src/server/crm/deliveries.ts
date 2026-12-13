@@ -174,13 +174,28 @@ export async function notifications(
     orderBy: { createdAt: "asc" },
     select: { createdAt: true },
   });
+  const health = await tx.workerHealth.findUnique({
+    where: {
+      destination: process.env.INTAKE_DESTINATION === "TEST" ? "TEST" : "MOCK",
+    },
+  });
+  const pulse =
+    health && Date.now() - health.seen.getTime() < 60000
+      ? "Worker online"
+      : "No recent worker heartbeat";
+  const pause =
+    health?.resume && health.resume.getTime() > Date.now()
+      ? " · Paused until " + stamp(health.resume)
+      : "";
   const retries = await tx.outboxEvent.count({
     where: { ...source, state: "RETRY_DUE" },
   });
   return {
     title: "Notifications",
     subtitle:
-      "Search by lead reference. Retries due or scheduled · " +
+      pulse +
+      pause +
+      " · Search by lead reference. Retries due or scheduled · " +
       retries +
       " · Oldest pending · " +
       stamp(oldest?.createdAt ?? null),

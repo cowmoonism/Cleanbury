@@ -248,10 +248,12 @@ export async function read(
     check((b.q || "").length <= 100);
     const v: View = { title };
     if (area === "jobs" || area === "leads")
-      v.services = (await catalog(tx)).map((s) => ({
-        id: s.id,
-        label: s.label + " · " + s.price,
-      }));
+      v.services = (await catalog(tx))
+        .filter((s) => area !== "jobs" || s.date)
+        .map((s) => ({
+          id: s.id,
+          label: s.label + " · " + s.price,
+        }));
     if (
       area === "properties" ||
       area === "jobs" ||
@@ -495,7 +497,16 @@ async function detail(
     v.subtitle = name(l);
     v.fields = {
       status: l.status,
-      canCreateJob: canJobs ? "yes" : "no",
+      canCreateJob:
+        canJobs &&
+        (await tx.servicePrice.count({
+          where: {
+            serviceCode: l.requestedCode,
+            effectiveFrom: { lte: new Date() },
+          },
+        }))
+          ? "yes"
+          : "no",
       firstName: l.firstName,
       lastName: l.lastName || "",
       email: l.email || "",

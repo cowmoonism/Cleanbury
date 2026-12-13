@@ -435,3 +435,9 @@ model IntakeWindow {
   hits    Int
   expires DateTime @db.Timestamptz
 }
+
+model WorkerHealth {
+  destination String    @id @db.VarChar(12)
+  seen        DateTime  @default(now()) @db.Timestamptz(3)
+  resume      DateTime? @db.Timestamptz(3)
+}

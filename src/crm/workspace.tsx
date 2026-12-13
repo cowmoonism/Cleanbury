@@ -510,7 +510,7 @@ export function Workspace({
   }, [area, id, query, version]);
   const f = view?.fields || {};
   const page = Number(query.page);
-  const canJob = allowed(role, "jobs");
+  const canJob = allowed(role, "jobs") && f.canCreateJob === "yes";
   function change(next: typeof query) {
     setView(undefined);
     setError("");

@@ -2,43 +2,56 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readdir } from "node:fs/promises";
 
-test("every page: heading, resources, console, mobile overflow and WCAG rules", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("requestfailed", (request) => errors.push(request.url()));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  page.on("response", (response) => {
-    if (response.status() >= 400)
-      errors.push(`${response.status()} ${response.url()}`);
-  });
-  for (const file of (await readdir(".")).filter((name) =>
-    name.endsWith(".html"),
-  )) {
-    await page.goto(`/${file}`);
-    await expect(page.locator("h1")).toHaveCount(1);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      file,
-    ).toBe(true);
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    expect(
-      results.violations.map(({ id, nodes }) => ({
-        id,
-        targets: nodes.map((n) => n.target),
-      })),
-      file,
-    ).toEqual([]);
-  }
-  expect(errors).toEqual([]);
-});
+// Each page runs exactly once. Keep the same timeout and assertions for every batch.
+for (let part = 0; part < 6; part++)
+  test(
+    "every page: heading, resources, console, mobile overflow and WCAG rules " +
+      (part + 1),
+    async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("requestfailed", (request) => errors.push(request.url()));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      page.on("response", (response) => {
+        if (response.status() >= 400)
+          errors.push(`${response.status()} ${response.url()}`);
+      });
+      const files = (await readdir("."))
+        .filter((name) => name.endsWith(".html"))
+        .sort();
+      expect(files.length).toBeGreaterThanOrEqual(30);
+      let navigation = 0,
+        accessibility = 0;
+      for (const file of files.filter((_, i) => i % 6 === part)) {
+        const begin = Date.now();
+        await page.goto(`/${file}`);
+        navigation += Date.now() - begin;
+        await expect(page.locator("h1")).toHaveCount(1);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          file,
+        ).toBe(true);
+        const auditStart = Date.now();
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        accessibility += Date.now() - auditStart;
+        expect(
+          results.violations.map(({ id, nodes }) => ({
+            id,
+            targets: nodes.map((n) => n.target),
+          })),
+          file,
+        ).toEqual([]);
+      }
+      console.log("Page timing (ms)", { navigation, accessibility });
+      expect(errors).toEqual([]);
+    },
+  );
 
 test("navigation, service pricing and FAQ", async ({ page, isMobile }) => {
   await page.goto("/");

@@ -260,7 +260,15 @@ export async function verifyBusiness(owner: Database, app: Database) {
   assert.deepEqual(await counts(owner), [2, 2, 2]);
   assert.equal(await owner.customer.count(), 2);
   assert.equal(await owner.property.count(), 2);
-  assert.equal(await app.service.count(), 13);
+  assert.equal(
+    await app.service.count({ where: { prices: { some: {} } } }),
+    13,
+  );
+  assert.equal(
+    await app.service.count({ where: { prices: { none: {} } } }),
+    13,
+  );
+  assert.equal(await app.service.count(), 26);
   assert.equal(await app.servicePrice.count(), 14);
   const demo = await owner.lead.findFirstOrThrow({
     where: { source: "demo" },

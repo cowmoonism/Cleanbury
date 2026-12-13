@@ -1,5 +1,7 @@
 BEGIN;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM cb_worker;
+REVOKE ALL ON FUNCTION public.claim_ready(text) FROM cb_worker;
+GRANT SELECT ON "WorkerHealth" TO cb_crm;
 GRANT USAGE ON SCHEMA public TO cb_worker;
 GRANT EXECUTE ON FUNCTION public.claim_delivery(text),public.finish_delivery(uuid,uuid,text,int,text) TO cb_worker;
 GRANT EXECUTE ON FUNCTION public.retry_delivery(uuid,text,uuid,int) TO cb_crm;

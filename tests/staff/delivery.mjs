@@ -292,6 +292,19 @@ export async function deliverySuite({
       assert.equal(row.attempts, i);
       if (i === 1) assert.ok(row.delayed);
       assert.equal(await processOne(db, "MOCK", mock("success")), false);
+      if (i === 1) {
+        // Simulate the end of the shared cooldown in the isolated database.
+        assert.ok(
+          (
+            await query(
+              `SELECT resume>now() AS paused FROM "WorkerHealth" WHERE destination='MOCK'`,
+            )
+          ).rows[0].paused,
+        );
+        await query(
+          `UPDATE "WorkerHealth" SET resume=now() WHERE destination='MOCK'`,
+        );
+      }
       if (i < 5)
         await query(
           'UPDATE "OutboxEvent" SET "availableAt"=now() WHERE id=$1',
@@ -306,14 +319,22 @@ export async function deliverySuite({
     console.log(
       "PASS restart, ambiguous expiry, stale lease, delayed retries, exhaustion, contact limits",
     );
-    const customer = await browser.newPage({
+    const publicContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
     });
     try {
+      const customer = await publicContext.newPage();
       await customer.goto(origin + "/?utm_source=sample");
       await customer.locator('[name="consent"]').waitFor({ state: "attached" });
       await customer.locator(".mobilebar .quote").click();
       const button = customer.getByRole("button", { name: "Send request" });
+      const scan = await new AxeBuilder({ page: customer })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      assert.deepEqual(
+        scan.violations.map((v) => v.id),
+        [],
+      );
       await button.click();
       assert.ok(
         await customer
@@ -337,6 +358,13 @@ export async function deliverySuite({
         await customer.locator('[name="name"]').inputValue(),
         "Mobile",
       );
+      const errorScan = await new AxeBuilder({ page: customer })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      assert.deepEqual(
+        errorScan.violations.map((v) => v.id),
+        [],
+      );
       await button.click();
       assert.ok(await button.isDisabled());
       await customer.locator("#quoteform").evaluate((f) => f.requestSubmit());
@@ -348,7 +376,7 @@ export async function deliverySuite({
       );
       await customer.screenshot({ path: "test-results/delivery-form.png" });
     } finally {
-      await customer.close();
+      await publicContext.close();
     }
     await open("");
     await page.screenshot({

@@ -6,6 +6,13 @@ const nav = document.getElementById("nav");
 let quoteTrigger;
 document.querySelectorAll(".quote").forEach((button) => {
   button.addEventListener("click", () => {
+    if (form.getAttribute("aria-busy") === "true") {
+      dialog.showModal();
+      status.focus();
+      return;
+    }
+    form.hidden = false;
+    status.classList.remove("received");
     quoteTrigger = button;
     status.textContent = "";
     document.getElementById("service-select").value =
@@ -22,7 +29,9 @@ dialog.addEventListener("keydown", (event) => {
   if (event.key !== "Tab") return;
   const controls = [
     ...dialog.querySelectorAll("button, input, select, textarea, a[href]"),
-  ].filter((element) => !element.disabled);
+  ].filter(
+    (element) => !element.disabled && element.getClientRects().length > 0,
+  );
   const first = controls[0];
   const last = controls.at(-1);
   if (event.shiftKey && document.activeElement === first) {
@@ -77,10 +86,12 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
       const services = document.getElementById("service-select");
       const lookup = new Map(config.services.map((s) => [s.name, s.code]));
       lookup.set("Air Duct Sanitizing", "sanitize");
+      const chosen = services.value;
       services.replaceChildren(
         new Option("Select a service", ""),
         ...config.services.map((s) => new Option(s.name, s.code)),
       );
+      services.value = lookup.get(chosen) || "";
       const first = form.elements.namedItem("name");
       first.parentElement.firstChild.textContent = "First name *";
       first.placeholder = "First name";
@@ -151,7 +162,7 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
             key = "";
             last = "";
           }
-          services.value = lookup.get(button.dataset.service) || "";
+          if (!busy) services.value = lookup.get(button.dataset.service) || "";
         }),
       );
       form.addEventListener(
@@ -237,6 +248,8 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
             const { reference } = await r.json();
             if (!/^CB-[0-9A-F]{16}$/.test(reference)) throw Error();
             sent = true;
+            form.hidden = true;
+            status.classList.add("received");
             form.reset();
             last = "";
             key = "";

@@ -55,6 +55,35 @@ export async function initializeCatalog(db: Database) {
       ],
       skipDuplicates: true,
     });
+    // The rest of the approved website selector accepts inquiries only.
+    // Leave prices absent until a catalog revision is approved.
+    const inquiries = [
+      ["hvac", "HVAC Cleaning", "air"],
+      ["other", "Other service", "general"],
+      ["residential-duct", "Residential Air Duct Cleaning", "air"],
+      ["commercial-duct", "Commercial Air Duct Cleaning", "air"],
+      ["duct-repair", "Air Duct Repair", "air"],
+      ["dryer-repair", "Dryer Vent Repair", "dryer"],
+      ["dryer-install", "Dryer Vent Installation", "dryer"],
+      ["inspection", "Chimney Inspection", "chimney"],
+      ["chimney-repair", "Chimney Repair", "chimney"],
+      ["fireplace", "Fireplace Cleaning", "chimney"],
+      ["uv", "UV Light Installation", "air"],
+      ["blower", "Blower Motor Cleaning", "air"],
+      ["coil", "Evaporator Coil Cleaning", "air"],
+    ];
+    await tx.category.createMany({
+      data: [{ code: "general", name: "General inquiries" }],
+      skipDuplicates: true,
+    });
+    await tx.service.createMany({
+      data: inquiries.map(([code, name, categoryCode]) => ({
+        code,
+        name,
+        categoryCode,
+      })),
+      skipDuplicates: true,
+    });
     for (const [code, name, categoryCode, kind, cents] of offers) {
       const bundle = code === "fresh-home";
       const { count } = await tx.service.createMany({
