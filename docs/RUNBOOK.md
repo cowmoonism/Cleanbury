@@ -1,5 +1,14 @@
 # Website and worker operations
 
+## Release verification
+
+Set package.json and both root lockfile versions to the same stable version. Make the
+first CHANGELOG section the dated release notes. Run `node scripts/release.mjs v0.8.0`
+with the proposed tag before merge and on the verified merge checkout. Use the exact
+output as the GitHub Release body. Verify the remote tag resolves to that commit,
+read back the body and check both main and tag CI. The tag workflow checks its own
+ref. Never amend historical tags, including v0.7.0 with its development metadata.
+
 ## Scope and startup
 
 Only the isolated local demo and disposable CI databases are supported. Follow

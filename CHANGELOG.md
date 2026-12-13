@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased] Website intake and notification review
+## [0.8.0] - 2026-12-13
+
+Internal development release. Telegram MOCK verified. Actual Telegram delivery NOT VERIFIED. Production readiness BLOCKED.
 
 - Apply the approved green brand across public and staff screens in PR #9. Publish a separate static-only demo through PR #10.
 - Accept synthetic inquiries locally with versioned consent, abuse limits, conflict detection and a committed receipt. Retain all inquiry options without inventing prices.
