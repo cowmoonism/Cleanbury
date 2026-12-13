@@ -115,42 +115,43 @@ enum LeadStatus {
 
 // Database-owned defaults keep status, event fields and creation times outside runtime grants.
 model Lead {
+  website        WebsiteSubmission?
   work           LeadWork?
   job            Job?
-  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reference      String        @unique @db.VarChar(24)
-  requestKey     String        @unique @db.Uuid
-  digest         String        @db.Char(64)
-  firstName      String        @db.VarChar(80)
-  lastName       String?       @db.VarChar(80)
-  phone          String?       @db.VarChar(16)
-  email          String?       @db.VarChar(254)
-  street         String?       @db.VarChar(160)
-  unit           String?       @db.VarChar(50)
-  city           String?       @db.VarChar(80)
-  state          String?       @db.VarChar(2)
-  zip            String?       @db.VarChar(10)
-  requestedCode  String        @db.VarChar(64)
-  requested      Service       @relation(fields: [requestedCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
-  preferredDate  DateTime?     @db.Date
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference      String             @unique @db.VarChar(24)
+  requestKey     String             @unique @db.Uuid
+  digest         String             @db.Char(64)
+  firstName      String             @db.VarChar(80)
+  lastName       String?            @db.VarChar(80)
+  phone          String?            @db.VarChar(16)
+  email          String?            @db.VarChar(254)
+  street         String?            @db.VarChar(160)
+  unit           String?            @db.VarChar(50)
+  city           String?            @db.VarChar(80)
+  state          String?            @db.VarChar(2)
+  zip            String?            @db.VarChar(10)
+  requestedCode  String             @db.VarChar(64)
+  requested      Service            @relation(fields: [requestedCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  preferredDate  DateTime?          @db.Date
   preferredStart Int?
   preferredEnd   Int?
-  comments       String?       @db.VarChar(2000)
-  source         String        @db.VarChar(32)
-  utmSource      String?       @db.VarChar(100)
-  utmMedium      String?       @db.VarChar(100)
-  utmCampaign    String?       @db.VarChar(100)
-  utmTerm        String?       @db.VarChar(100)
-  utmContent     String?       @db.VarChar(100)
-  consentVersion String?       @db.VarChar(64)
-  consentAt      DateTime?     @db.Timestamptz(3)
-  createdAt      DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
-  updatedAt      DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
-  status         LeadStatus    @default(dbgenerated("'NEW'::\"LeadStatus\""))
-  customerId     String?       @db.Uuid
-  propertyId     String?       @db.Uuid
-  customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  property       Property?     @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  comments       String?            @db.VarChar(2000)
+  source         String             @db.VarChar(32)
+  utmSource      String?            @db.VarChar(100)
+  utmMedium      String?            @db.VarChar(100)
+  utmCampaign    String?            @db.VarChar(100)
+  utmTerm        String?            @db.VarChar(100)
+  utmContent     String?            @db.VarChar(100)
+  consentVersion String?            @db.VarChar(64)
+  consentAt      DateTime?          @db.Timestamptz(3)
+  createdAt      DateTime           @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  updatedAt      DateTime           @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
+  status         LeadStatus         @default(dbgenerated("'NEW'::\"LeadStatus\""))
+  customerId     String?            @db.Uuid
+  propertyId     String?            @db.Uuid
+  customer       Customer?          @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  property       Property?          @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
   events         OutboxEvent[]
   audit          AuditEvent[]
 
@@ -182,7 +183,12 @@ model OutboxEvent {
   completedAt DateTime?     @db.Timestamptz(3)
   failureCode String?       @db.VarChar(40)
 
-  @@unique([leadId, type])
+  operation        String            @default(dbgenerated("'accept'::character varying")) @db.VarChar(64)
+  cycle            Int               @default(dbgenerated("0"))
+  deliveryAttempts DeliveryAttempt[]
+  retries          DeliveryRetry[]
+
+  @@unique([leadId, type, operation])
 }
 
 model AuditEvent {
@@ -389,4 +395,43 @@ model RecordNote {
   activityId String   @id @db.Uuid
   activity   Activity @relation(fields: [activityId], references: [id], onDelete: Restrict)
   body       String   @db.VarChar(2000)
+}
+
+model WebsiteSubmission {
+  leadId      String  @id @db.Uuid
+  lead        Lead    @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  page        String  @db.VarChar(96)
+  destination String  @db.VarChar(12)
+  property    String? @db.VarChar(500)
+}
+
+model DeliveryAttempt {
+  eventId   String      @db.Uuid
+  event     OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  number    Int
+  started   DateTime    @default(now()) @db.Timestamptz(3)
+  finished  DateTime?   @db.Timestamptz(3)
+  outcome   String      @default("LEASED") @db.VarChar(16)
+  reason    String?     @db.VarChar(40)
+  messageId String?     @db.VarChar(24)
+  nextAt    DateTime?   @db.Timestamptz(3)
+
+  @@id([eventId, number])
+}
+
+model DeliveryRetry {
+  eventId      String      @db.Uuid
+  event        OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  afterAttempt Int
+  actor        String
+  correlation  String      @unique @db.Uuid
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@id([eventId, afterAttempt])
+}
+
+model IntakeWindow {
+  bucket  String   @id
+  hits    Int
+  expires DateTime @db.Timestamptz
 }

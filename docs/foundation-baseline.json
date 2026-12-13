@@ -9,7 +9,8 @@
     "Use h2 below page headings for About and Pricing cards without changing card styles",
     "Align the home link accessible name with the visible brand and service label",
     "Reviewed client content, treatment boundaries, discount examples, service commitments and annual maintenance styles",
-    "Approved public logo, application icons and responsive sizes"
+    "Approved public logo, application icons and responsive sizes",
+    "Local opt-in website intake and accessible request fields"
   ],
   "files": {
     "about.html": "112246eba82b17ca6c0cbceea733bd5abf0f7da81d790815eb131fd94f9ba871",
@@ -21,8 +22,8 @@
     "assets/cleanbury-48.png": "4d2a6fbf58a3d1038d9268b5420066cbc5a73f5a6e44efebba42e73999f9c343",
     "assets/cleanbury-512.png": "40b38c9a41f8a91ec50e95335442e9c5b9a163d50174cf06919b221ea525038e",
     "assets/cleanbury.webp": "860dc83238aa84a534d49b3d2cecccc3fadc9fd6cb4169101ab28d13a29a6927",
-    "assets/main.js": "f10bb4ddfe3be237ca14cf6280c328ecab0cca28a7420b9a727279a5f2f5e06d",
-    "assets/styles.css": "85804f766b1c61e79ee2862ee3a9a4d97dc81b7f1da398dee5e43cc3c513cfa1",
+    "assets/main.js": "0887a9b220c1d824b8fe5d896a8916d4ad3051c849ea49d2f5991b3e0135d979",
+    "assets/styles.css": "ce73bc80cb8189fb672606270390b1e227cc862e9939b09131afc6a8e0c9f453",
     "blower-motor-cleaning.html": "c1ca28323cdb291763684be1b4cc16492f11aab6fe2922b5013827a1904d23d3",
     "chimney-camera-inspection.html": "49a3a1c1df1c06d79ef3b585ff34d0ebadead63c12295144c3269748686d22aa",
     "chimney-cap-replacement.html": "c8f2c84c4a93a7184bac87b2299119aff4192a6ce5a42e66e2fe895e83c235a3",

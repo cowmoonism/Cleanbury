@@ -1,0 +1,12 @@
+BEGIN;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM cb_worker;
+GRANT USAGE ON SCHEMA public TO cb_worker;
+GRANT EXECUTE ON FUNCTION public.claim_delivery(text),public.finish_delivery(uuid,uuid,text,int,text) TO cb_worker;
+GRANT EXECUTE ON FUNCTION public.retry_delivery(uuid,text,uuid,int) TO cb_crm;
+GRANT EXECUTE ON FUNCTION public.intake_hit(text,int) TO cb_runtime;
+GRANT SELECT (type) ON "OutboxEvent" TO cb_runtime;
+GRANT SELECT (action) ON "AuditEvent" TO cb_runtime;
+GRANT INSERT ("leadId",page,destination,property),SELECT ("leadId") ON "WebsiteSubmission" TO cb_runtime;
+GRANT SELECT ON "WebsiteSubmission","DeliveryAttempt","DeliveryRetry" TO cb_crm;
+GRANT SELECT (id,"leadId",type,version,"createdAt",state,attempts,"availableAt","leaseUntil","completedAt","failureCode") ON "OutboxEvent" TO cb_crm;
+COMMIT;

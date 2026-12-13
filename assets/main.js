@@ -67,3 +67,197 @@ form.addEventListener("submit", (event) => {
   const values = new FormData(form);
   status.textContent = `Preview ready for ${values.get("name")}: ${values.get("service")} in ZIP ${values.get("zip")}. No data was sent.`;
 });
+
+// The standalone prototype and the Render export never enable the staff demo.
+if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
+  fetch("/api/leads", { credentials: "omit", cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((config) => {
+      if (!config?.services?.length) return;
+      const services = document.getElementById("service-select");
+      const lookup = new Map(config.services.map((s) => [s.name, s.code]));
+      lookup.set("Air Duct Sanitizing", "sanitize");
+      services.replaceChildren(
+        new Option("Select a service", ""),
+        ...config.services.map((s) => new Option(s.name, s.code)),
+      );
+      const first = form.elements.namedItem("name");
+      first.parentElement.firstChild.textContent = "First name *";
+      first.placeholder = "First name";
+      first.autocomplete = "given-name";
+      first.maxLength = 80;
+      const phone = form.elements.namedItem("phone");
+      phone.required = false;
+      phone.parentElement.firstChild.textContent = "Phone";
+      phone.maxLength = 32;
+      const zip = form.elements.namedItem("zip");
+      zip.required = false;
+      const submit = form.querySelector('[type="submit"]');
+      submit.textContent = "Send request";
+      const notice = dialog.querySelector(".demo");
+      notice.textContent =
+        "Local demonstration. Use synthetic information only. This is a request, not a confirmed appointment or final estimate.";
+      first.parentElement.insertAdjacentHTML(
+        "afterend",
+        '<label>Last name<input name="lastName" autocomplete="family-name" maxlength="80"></label>',
+      );
+      services.parentElement.firstChild.textContent = "Service *";
+      services.parentElement.insertAdjacentHTML(
+        "beforebegin",
+        `
+    <label>City<input name="city" autocomplete="address-level2" maxlength="80"></label>
+    <label>State<input name="state" autocomplete="address-level1" maxlength="2" placeholder="CT"></label>
+    <label class="wide">Service address<input name="street" autocomplete="street-address" maxlength="160"></label>`,
+      );
+      services.parentElement.insertAdjacentHTML(
+        "afterend",
+        `
+    <label>Preferred date<input type="date" name="preferredDate"></label>
+    <label>Eastern time<select name="window"><option value="">No preference</option><option value="540,720">9 am - noon</option><option value="720,900">Noon - 3 pm</option><option value="900,1080">3 - 6 pm</option></select></label>
+    <label class="wide">Property information<input name="property" maxlength="500"></label>
+    <label hidden>Leave empty<input name="company" tabindex="-1" autocomplete="off"></label>`,
+      );
+      submit.insertAdjacentHTML(
+        "beforebegin",
+        '<label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label>',
+      );
+      form.insertAdjacentHTML(
+        "afterbegin",
+        '<p class="wide">* Required. Provide at least one phone number or email. Use synthetic details only.</p>',
+      );
+      status.tabIndex = -1;
+      status.setAttribute("aria-live", "polite");
+      let busy = false,
+        last = "",
+        key = "",
+        sent = false;
+      const announce = (text) => {
+        status.textContent = text;
+        status.focus();
+      };
+      form.addEventListener("input", () => {
+        if (sent) {
+          sent = false;
+          submit.disabled = false;
+          status.textContent = "";
+        }
+      });
+      document.querySelectorAll(".quote").forEach((button) =>
+        button.addEventListener("click", () => {
+          if (sent) {
+            form.reset();
+            sent = false;
+            submit.disabled = false;
+            key = "";
+            last = "";
+          }
+          services.value = lookup.get(button.dataset.service) || "";
+        }),
+      );
+      form.addEventListener(
+        "submit",
+        async (e) => {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (busy || sent) return;
+          const v = Object.fromEntries(new FormData(form));
+          if (!v.email.trim() && !v.phone.trim())
+            return announce("Enter an email address or phone number.");
+          if (v.window && !v.preferredDate)
+            return announce("Select a date for your preferred time.");
+          const data = {
+            firstName: v.name,
+            lastName: v.lastName,
+            email: v.email,
+            phone: v.phone,
+            zip: v.zip,
+            requestedCode: v.service,
+            city: v.city,
+            state: v.state,
+            street: v.street,
+            property: v.property,
+            comments: v.message,
+            company: v.company,
+            consent: v.consent === "on",
+            preferredDate: v.preferredDate,
+            page: location.pathname.slice(1) || "index.html",
+          };
+          if (v.window)
+            [data.preferredStart, data.preferredEnd] = v.window
+              .split(",")
+              .map(Number);
+          const query = new URLSearchParams(location.search);
+          for (const part of [
+            "Source",
+            "Medium",
+            "Term",
+            "Campaign",
+            "Content",
+          ]) {
+            const value = query.get("utm_" + part.toLowerCase());
+            if (value && /^[a-zA-Z0-9 _.-]{1,100}$/.test(value))
+              data["utm" + part] = value;
+          }
+          const body = JSON.stringify(data);
+          if (body !== last) {
+            key = crypto.randomUUID();
+            last = body;
+          }
+          busy = true;
+          submit.disabled = true;
+          form.setAttribute("aria-busy", "true");
+          for (const field of form.elements) field.disabled = true;
+          status.textContent = "Sending request...";
+          try {
+            const r = await fetch("/api/leads", {
+              method: "POST",
+              credentials: "omit",
+              headers: {
+                "Content-Type": "application/json",
+                "Idempotency-Key": key,
+              },
+              body,
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!r.ok) {
+              if (r.status === 429)
+                return announce(
+                  "Too many requests. Wait one minute and retry.",
+                );
+              if (r.status === 400)
+                return announce(
+                  "Check your contact information, state, ZIP and preferred date. Use a US phone number.",
+                );
+              if (r.status === 409)
+                return announce(
+                  "Request conflict. Check the previous confirmation before sending again.",
+                );
+              throw Error();
+            }
+            const { reference } = await r.json();
+            if (!/^CB-[0-9A-F]{16}$/.test(reference)) throw Error();
+            sent = true;
+            form.reset();
+            last = "";
+            key = "";
+            announce(
+              "Request received. Reference " +
+                reference +
+                ". No appointment has been booked.",
+            );
+          } catch {
+            announce(
+              "We could not confirm receipt. Retry with the same details.",
+            );
+          } finally {
+            busy = false;
+            form.removeAttribute("aria-busy");
+            for (const field of form.elements) field.disabled = false;
+            submit.disabled = sent;
+          }
+        },
+        true,
+      );
+    })
+    .catch(() => {});
+}
