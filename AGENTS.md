@@ -6,8 +6,9 @@ commits and customer interfaces in English. This is a commercial project.
 ## Current scope and sources
 
 - The original static website is preserved at `v0.2.0`; see `docs/baseline-manifest.json`.
-- v0.4 foundation is approved. Follow docs/FOUNDATION.md. Authentication selection
-  awaits owner review of ADR-0002. Require PR, CI and resolved conversations on main.
+- v0.4.0 is released. Follow docs/DATABASE.md for the v0.5 database boundary.
+  Better Auth is conditional on application and Prisma integration with all security
+  gates in ADR-0002. Require PR, CI and resolved conversations on main.
   Independent approval is optional during solo development.
 - Read `docs/BUSINESS.md`, `docs/REQUIREMENTS.md`, `docs/TECH_DEBT.md` and
   `docs/TASKS.md` before changes. The two-page website brief was reviewed on 2026-12-11;
@@ -57,8 +58,8 @@ For the static prototype run `python scripts/check_static.py`,
 files, so stage intended changes before the final secret check. It is not a full
 HTML validator, security scanner, accessibility certification or browser test suite.
 The four heading defects are fixed; the checker now rejects every missing h1.
-Auth experiments stay outside src; failing security gates block v0.4 release.
-Do not merge PR #2 or create v0.4.0 without the owner's final milestone approval.
+Auth experiments stay outside src. Failing security gates block release.
+Do not merge v0.5 or create v0.5.0 without the owner's final milestone approval.
 For platform milestones add type/lint/build, integration, authorization and E2E gates.
 
 Update CHANGELOG, ROADMAP, TASKS and TECH_DEBT when relevant. Report milestones in

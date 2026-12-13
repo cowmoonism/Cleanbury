@@ -60,6 +60,10 @@ test(
         "docs/BUSINESS.md",
         "experiments/auth/fixture.mjs",
         "api/auth/sign-in/email",
+        "api/v1/leads",
+        "api/crm",
+        "prisma/schema.prisma",
+        "src/server/database.ts",
         "missing.html",
       ]) {
         assert.equal((await fetch(url + "/" + name)).status, 404, name);

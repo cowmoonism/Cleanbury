@@ -1,4 +1,187 @@
-// Business entities and migrations enter in v0.5 after domain review.
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
 datasource db {
   provider = "postgresql"
+}
+
+enum OfferKind {
+  SERVICE
+  PACKAGE
+}
+
+enum PriceKind {
+  FIXED
+  STARTING
+  PLUS_PARTS
+  PARTS_LABOR
+  QUOTE
+  CONDITION_QUOTE
+}
+
+model Category {
+  code     String    @id @db.VarChar(40)
+  name     String    @db.VarChar(80)
+  services Service[]
+}
+
+model Service {
+  code         String             @id @db.VarChar(64)
+  name         String             @db.VarChar(120)
+  categoryCode String             @db.VarChar(40)
+  category     Category           @relation(fields: [categoryCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  kind         OfferKind          @default(SERVICE)
+  active       Boolean            @default(true)
+  prices       ServicePrice[]
+  contents     PackageComponent[] @relation("package")
+  packages     PackageComponent[] @relation("part")
+  leads        Lead[]
+
+  @@unique([code, kind])
+  @@index([categoryCode])
+}
+
+model PackageComponent {
+  packageCode   String    @db.VarChar(64)
+  packageKind   OfferKind @default(PACKAGE)
+  componentCode String    @db.VarChar(64)
+  componentKind OfferKind @default(SERVICE)
+  bundle        Service   @relation("package", fields: [packageCode, packageKind], references: [code, kind], onDelete: Restrict, onUpdate: Restrict)
+  component     Service   @relation("part", fields: [componentCode, componentKind], references: [code, kind], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([packageCode, componentCode])
+  @@index([componentCode])
+}
+
+model ServicePrice {
+  serviceCode   String    @db.VarChar(64)
+  service       Service   @relation(fields: [serviceCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  effectiveFrom DateTime  @db.Timestamptz(3)
+  kind          PriceKind
+  cents         Int?
+  currency      String    @default("USD") @db.VarChar(3)
+
+  @@id([serviceCode, effectiveFrom])
+}
+
+model Customer {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firstName  String     @db.VarChar(80)
+  lastName   String?    @db.VarChar(80)
+  email      String?    @db.VarChar(254)
+  phone      String?    @db.VarChar(16)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @default(now()) @updatedAt @db.Timestamptz(3)
+  archivedAt DateTime?  @db.Timestamptz(3)
+  properties Property[]
+  leads      Lead[]
+}
+
+model Property {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId String    @db.Uuid
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  street     String    @db.VarChar(160)
+  unit       String?   @db.VarChar(50)
+  city       String    @db.VarChar(80)
+  state      String    @db.VarChar(2)
+  zip        String    @db.VarChar(10)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  archivedAt DateTime? @db.Timestamptz(3)
+  leads      Lead[]
+
+  @@unique([customerId, id])
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+model Lead {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference      String        @unique @db.VarChar(24)
+  requestKey     String        @unique @db.Uuid
+  digest         String        @db.Char(64)
+  firstName      String        @db.VarChar(80)
+  lastName       String?       @db.VarChar(80)
+  phone          String?       @db.VarChar(16)
+  email          String?       @db.VarChar(254)
+  street         String?       @db.VarChar(160)
+  unit           String?       @db.VarChar(50)
+  city           String?       @db.VarChar(80)
+  state          String?       @db.VarChar(2)
+  zip            String?       @db.VarChar(10)
+  requestedCode  String        @db.VarChar(64)
+  requested      Service       @relation(fields: [requestedCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  preferredDate  DateTime?     @db.Date
+  preferredStart Int?
+  preferredEnd   Int?
+  comments       String?       @db.VarChar(2000)
+  source         String        @db.VarChar(32)
+  utmSource      String?       @db.VarChar(100)
+  utmMedium      String?       @db.VarChar(100)
+  utmCampaign    String?       @db.VarChar(100)
+  utmTerm        String?       @db.VarChar(100)
+  utmContent     String?       @db.VarChar(100)
+  consentVersion String?       @db.VarChar(64)
+  consentAt      DateTime?     @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+  status         LeadStatus    @default(NEW)
+  customerId     String?       @db.Uuid
+  propertyId     String?       @db.Uuid
+  customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  property       Property?     @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  events         OutboxEvent[]
+  audit          AuditEvent[]
+
+  @@index([customerId, propertyId])
+  @@index([requestedCode])
+  @@index([status, createdAt, id])
+}
+
+enum DeliveryState {
+  PENDING
+  LEASED
+  RETRY_DUE
+  DELIVERED
+  FAILED
+}
+
+model OutboxEvent {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  leadId      String        @db.Uuid
+  lead        Lead          @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  type        String        @default("lead.created") @db.VarChar(48)
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  state       DeliveryState @default(PENDING)
+  attempts    Int           @default(0)
+  availableAt DateTime      @default(now()) @db.Timestamptz(3)
+  leaseToken  String?       @db.Uuid
+  leaseUntil  DateTime?     @db.Timestamptz(3)
+  completedAt DateTime?     @db.Timestamptz(3)
+  failureCode String?       @db.VarChar(40)
+
+  @@unique([leadId, type])
+}
+
+model AuditEvent {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  leadId        String   @db.Uuid
+  lead          Lead     @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  action        String   @default("lead.accepted") @db.VarChar(48)
+  correlationId String   @db.Uuid
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([leadId, action])
 }
