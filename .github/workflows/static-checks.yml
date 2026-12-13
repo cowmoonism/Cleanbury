@@ -73,6 +73,7 @@ jobs:
             test-results/staff-login.png
             test-results/staff-dashboard.png
             test-results/staff-mobile.png
+            test-results/crm-*.png
           if-no-files-found: error
           retention-days: 5
       - run: npm run test:browser
