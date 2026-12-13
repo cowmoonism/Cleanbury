@@ -21,6 +21,8 @@ export async function privileges(url: string) {
       "CREATE DATABASE rogue",
       'ALTER TABLE "Lead" ADD COLUMN leaked text',
       'DELETE FROM "Lead"',
+      "INSERT INTO \"Lead\" (status) VALUES ('QUALIFIED')",
+      "INSERT INTO \"OutboxEvent\" (state) VALUES ('DELIVERED')",
       'UPDATE "Service" SET active=false',
       'SELECT email FROM "Lead"',
       'SELECT * FROM "Customer"',

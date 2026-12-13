@@ -106,6 +106,7 @@ enum LeadStatus {
   LOST
 }
 
+// Database-owned defaults keep status, event fields and creation times outside runtime grants.
 model Lead {
   id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   reference      String        @unique @db.VarChar(24)
@@ -134,9 +135,9 @@ model Lead {
   utmContent     String?       @db.VarChar(100)
   consentVersion String?       @db.VarChar(64)
   consentAt      DateTime?     @db.Timestamptz(3)
-  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
-  status         LeadStatus    @default(NEW)
+  createdAt      DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  updatedAt      DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
+  status         LeadStatus    @default(dbgenerated("'NEW'::\"LeadStatus\""))
   customerId     String?       @db.Uuid
   propertyId     String?       @db.Uuid
   customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -161,12 +162,12 @@ model OutboxEvent {
   id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   leadId      String        @db.Uuid
   lead        Lead          @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  type        String        @default("lead.created") @db.VarChar(48)
-  version     Int           @default(1)
-  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
-  state       DeliveryState @default(PENDING)
-  attempts    Int           @default(0)
-  availableAt DateTime      @default(now()) @db.Timestamptz(3)
+  type        String        @default(dbgenerated("'lead.created'::character varying")) @db.VarChar(48)
+  version     Int           @default(dbgenerated("1"))
+  createdAt   DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  state       DeliveryState @default(dbgenerated("'PENDING'::\"DeliveryState\""))
+  attempts    Int           @default(dbgenerated("0"))
+  availableAt DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
   leaseToken  String?       @db.Uuid
   leaseUntil  DateTime?     @db.Timestamptz(3)
   completedAt DateTime?     @db.Timestamptz(3)
@@ -179,9 +180,9 @@ model AuditEvent {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   leadId        String   @db.Uuid
   lead          Lead     @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  action        String   @default("lead.accepted") @db.VarChar(48)
+  action        String   @default(dbgenerated("'lead.accepted'::character varying")) @db.VarChar(48)
   correlationId String   @db.Uuid
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  createdAt     DateTime @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
 
   @@unique([leadId, action])
 }

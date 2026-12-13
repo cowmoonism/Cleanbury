@@ -192,6 +192,12 @@ try {
   }
   for (const name of [source, target]) {
     await admin.query("CREATE DATABASE " + name + " OWNER cb_migrate");
+    await admin.query(
+      "ALTER DATABASE " + name + " SET log_error_verbosity = 'terse'",
+    );
+    await admin.query(
+      "ALTER DATABASE " + name + " SET log_min_error_statement = 'panic'",
+    );
     await admin.query("REVOKE ALL ON DATABASE " + name + " FROM PUBLIC");
     await admin.query(
       "GRANT CONNECT ON DATABASE " + name + " TO cb_runtime,cb_backup",
