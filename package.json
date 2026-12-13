@@ -21,7 +21,7 @@
     "test:database": "node --conditions=react-server tests/database/drill.ts",
     "test:site": "node --test tests/site.test.mjs",
     "lint": "eslint .",
-    "format:check": "prettier --check \"src/**/*.ts\" \"*.ts\" \"*.mjs\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,mjs}\" \"experiments/**/*.mjs\" assets/main.js package.json",
+    "format:check": "prettier --check \"src/**/*.ts\" \"prisma/*.ts\" \"*.ts\" \"*.mjs\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,mjs}\" \"experiments/**/*.mjs\" assets/main.js package.json",
     "test:browser": "playwright test",
     "test:auth": "node --test experiments/auth/auth.test.mjs"
   },

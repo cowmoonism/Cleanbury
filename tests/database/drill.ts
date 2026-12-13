@@ -50,7 +50,11 @@ function deploy(config = "prisma.config.ts") {
       config,
     ],
     {
-      env: { ...process.env, MIGRATION_DATABASE_URL: ownerUrl },
+      env: {
+        ...process.env,
+        APP_ENV: "test",
+        MIGRATION_DATABASE_URL: ownerUrl,
+      },
       stdio: "inherit",
     },
   );
@@ -214,6 +218,7 @@ for (const part of [migrations[0], "migration_lock.toml"])
     recursive: true,
   });
 cpSync("prisma/schema.prisma", root + "/prisma/schema.prisma");
+cpSync("prisma/settings.ts", root + "/prisma/settings.ts");
 cpSync("prisma.config.ts", root + "/prisma.config.ts");
 deploy(root + "/prisma.config.ts");
 await inspect(source, false);

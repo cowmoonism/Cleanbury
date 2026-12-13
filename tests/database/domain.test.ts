@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { databaseUrl } from "../../src/server/database.ts";
+import { databaseUrl } from "../../prisma/settings.ts";
 import { normalize, businessDate } from "../../src/server/lead.ts";
 
 const ctx = { requestKey: randomUUID(), source: "test" as const };
@@ -90,4 +90,29 @@ test("fail closed on missing settings, wrong identity, remote tests and client s
       message: "Invalid server database configuration",
     });
   }
+});
+test("deployment stages require matching database names, verified TLS and distinct roles", () => {
+  const url =
+    "postgresql://cb_runtime:" +
+    randomUUID() +
+    "@db.example.invalid/cleanbury_staging?sslmode=verify-full";
+  const stage = { APP_ENV: "staging", DATABASE_URL: url };
+  assert.equal(databaseUrl(stage), url);
+  assert.throws(() => databaseUrl({ ...stage, APP_ENV: "production" }));
+  assert.throws(() =>
+    databaseUrl({ ...stage, DATABASE_URL: url.split("?")[0] }),
+  );
+  assert.throws(() =>
+    databaseUrl({ ...stage, MIGRATION_DATABASE_URL: url }, "cb_migrate"),
+  );
+  assert.equal(
+    databaseUrl(
+      {
+        ...stage,
+        MIGRATION_DATABASE_URL: url.replace("cb_runtime", "cb_migrate"),
+      },
+      "cb_migrate",
+    ),
+    url.replace("cb_runtime", "cb_migrate"),
+  );
 });

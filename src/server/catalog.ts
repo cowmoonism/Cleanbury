@@ -7,15 +7,19 @@ export async function currentPrice(
   serviceCode: string,
   at: Date,
 ) {
-  return db.servicePrice.findFirst({
-    where: {
-      serviceCode,
-      effectiveFrom: { lte: at },
-      service: { active: true },
-    },
-    orderBy: { effectiveFrom: "desc" },
-    select: { kind: true, cents: true, currency: true, effectiveFrom: true },
-  });
+  try {
+    return await db.servicePrice.findFirst({
+      where: {
+        serviceCode,
+        effectiveFrom: { lte: at },
+        service: { active: true },
+      },
+      orderBy: { effectiveFrom: "desc" },
+      select: { kind: true, cents: true, currency: true, effectiveFrom: true },
+    });
+  } catch {
+    throw new Error("Catalog unavailable");
+  }
 }
 
 const offers: [string, string, string, PriceKind, number | null][] = [
