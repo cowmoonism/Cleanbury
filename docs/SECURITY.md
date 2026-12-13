@@ -1,5 +1,26 @@
 # Security requirements and verification plan
 
+## Current review — 2026-12-12
+
+The built website has no authentication endpoint or persisted inquiry endpoint. Security
+experiments live under experiments and are excluded from public-file staging. The
+HTTP suite checks that these files and /api/auth/sign-in/email return 404. Synthetic
+mail/password/MFA/session material exists only in the test process and disposable DB.
+
+Main protection, administrator enforcement and both Dependabot settings were read
+back. CI has a read-only token, SHA-pinned official actions, no deployment credentials,
+no pull_request_target execution and no privileged production environment. CI's
+loopback trust database is disposable and must never become production configuration.
+The local scanner is signature-based and does not prove absence of every secret.
+
+Auth release acceptance remains fail-closed. Review ADR-0002 and TESTING.md before any
+staff route is introduced. Do not reduce replay, session revocation or object-ownership
+requirements to make a candidate pass. Production policy needs independently reviewed
+recovery, proxy trust, audit retention and immediate deactivation semantics.
+
+
+## Historical v0.3 assessment and continuing controls
+
 Status: initial source audit and future control plan, 2026-12-11. No claim of compliance,
 production readiness, penetration testing or full ASVS coverage is made. Current static
 form sends no data. See AUDIT.md for actual observations and THREAT_MODEL.md for threats.

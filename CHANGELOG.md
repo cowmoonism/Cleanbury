@@ -1,6 +1,17 @@
 # Changelog
 
-## [0.3.0] - 2026-12-11 (candidate, architecture review and protection approval pending)
+## [0.4.0] - 2026-12-12
+
+- Serve the existing site through Next.js and verify HTTP parity in CI.
+- Add isolated development/CI PostgreSQL setup, Prisma validation and a staged implementation plan.
+- Enable main protection with zero independent approvals and both Dependabot features.
+- Fix four page-level headings, name estimate dialogs and add keyboard focus/skip navigation controls.
+- Add Playwright Chromium/Firefox/WebKit/mobile and axe checks, reviewed Windows visual baselines, format/lint gates.
+- Add isolated PostgreSQL migration/rollback and Better Auth security experiments.
+- Bind staff MFA to verified sessions and reject TOTP reuse across concurrent challenges in the experiment.
+- Record authentication alternatives, environment boundaries and remaining release gates.
+
+## [0.3.0] - 2026-12-11
 
 - Added persistent engineering rules, business/requirements documentation and a factual static-site audit.
 - Proposed a TypeScript modular monolith, relational domain, RBAC, reliable Telegram outbox,

@@ -1,5 +1,22 @@
 # Initial threat model
 
+## Foundation review — 2026-12-12
+
+T-03 now has real handler/database tests for account creation, invitations, cookie
+policy, brute force, MFA, password reset and revocation. Native MFA account flags
+must not be treated as proof that every extant session completed MFA; a dedicated
+negative gate covers pre-enrollment sessions. Another gate checks cross-challenge
+TOTP replay. Both failures were reproduced on 38fc341 and corrected in the
+isolated session policy at bb0a2c1. See ADR-0002 for the remaining deployment
+risks around key rotation, multiple servers and recovery. A failure blocks selection, even though experiments are unreachable
+from the public app. T-02 has synthetic assigned/unassigned job authorization tests;
+this does not prove future CRM transports are protected. T-12 adds pinned browser,
+format/lint and auth dependencies plus advisory checks. Full coverage remains in
+TESTING.md; future worker/uploads/finance threats are still design requirements.
+
+
+## Historical v0.3 assessment and continuing threats
+
 Status: proposed platform model, 2026-12-11. Current delivered application is static.
 Scope includes customer browser, staff/technician sessions, app/API, PostgreSQL, worker,
 private object storage, Telegram and CI/deployment. Refresh at each new trust boundary.

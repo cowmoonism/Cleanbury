@@ -1,5 +1,21 @@
 # Actionable tasks
 
+G-01 through G-03 and A-01 are complete. Active v0.4 work and acceptance criteria are in FOUNDATION.md.
+
+## Active completion work (2026-12-12)
+
+| Task | Acceptance | Current state |
+|---|---|---|
+| F-04 accessibility | All pages have one h1, named modal, keyboard cycle/restoration, valid skip target | Implemented; browser/axe gates |
+| F-05 browser regression | Primary links/prices/mobile/FAQ/forms/resources and screenshots | Implemented; Windows run 14 pass, 2 platform skips; CI results in TESTING.md |
+| F-02 infrastructure | Isolated migration and rollback, no production connection | CI PostgreSQL/Prisma probe passed; local Docker NOT VERIFIED |
+| F-06 auth spike | Invitation/MFA/recovery/session/object negative gates and alternatives | All 11 scenario groups passed at bb0a2c1 with Cleanbury session policy. Owner decision and production hardening remain open under TD-016 |
+| F-07 owner review | Final ADR, security findings and verified PR CI | No PR #2 merge or v0.4 tag before owner review; production separately authorized |
+| F-03 React migration | Shared layout/dialog plus first route family with preserved content and visual comparison | Next foundation slice; no accidental permanent HTML architecture |
+
+## Historical v0.3 planning record
+
+
 Snapshot: 2026-12-11. Each task is complete only with evidence and the applicable
 milestone checks. Architecture migration is blocked until A-01 approval.
 

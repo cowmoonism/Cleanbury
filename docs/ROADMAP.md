@@ -1,5 +1,20 @@
 # Development roadmap
 
+Current phase: v0.4.0 foundation. v0.3.0 was merged and tagged. See FOUNDATION.md for active stages.
+
+## Exit from current review
+
+Present ADR-0002, security evidence and the current PR checks for owner review.
+After the v0.4 review, v0.5 should
+then cover approved minimal domain constraints, runtime/migration role separation,
+connection pooling limits, forward migration and rollback compatibility, synthetic
+fixtures and an actual encrypted-backup restore rehearsal. No CRM/Telegram delivery
+or production deployment is included in this review. React migration is explicitly
+tracked as a remaining foundation slice, with public-page continuity preserved.
+
+## Historical v0.3 planning record
+
+
 Current phase: **v0.3.0 repository initialization, audit and architecture planning**.
 Original website preserved locally and remotely at v0.2.0. Static source/browser smoke
 review and engineering proposal/documents completed; remote CI passed and PR #1 is open.

@@ -1,0 +1,7 @@
+node_modules
+.next
+public
+.local
+test-results
+playwright-report
+package-lock.json

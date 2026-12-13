@@ -1,5 +1,79 @@
 # Verification record and strategy
 
+## Foundation review — 2026-12-12
+
+Evidence is scoped: PASS means the named test passed, not security certification or
+production readiness. Historical v0.3 observations below do not describe the current
+runtime. The final auth findings and exact remote commit are in the milestone report.
+
+| Check | Status / evidence |
+|---|---|
+| Public content integrity | PASS: 30 pages, 731 local links/fragments, exactly one h1 each; tracked-file signature scan and git whitespace check |
+| JavaScript syntax, formatting, lint, strict TypeScript, production build | PASS locally and in CI 48973986051; JS lint covers mjs/shared script; TS has strict compiler checks |
+| HTTP parity and private-path denial | PASS: root, all pages and assets equal current source bytes; docs/env/experimental source/auth endpoint unavailable |
+| Browser interactions and axe | PASS: final Windows run 14 pass / 2 platform skips; Linux CI 12 pass / 4 platform skips |
+| Visual baseline inspection | PASS: six full-page PNGs viewed at desktop/mobile for homepage, duct service and bundle; subsequent comparisons run without updating snapshots |
+| Screenshot comparison on Linux | NOT VERIFIED: Windows raster baselines intentionally not applied to Linux. TD-014 tracks a native Linux baseline or Windows CI job |
+| PostgreSQL/Prisma in CI | PASS: fresh PostgreSQL 17.12, SELECT 1, committed probe migration, migration record check, transactional insert/rollback. Job 150631032966, run 48973986051 |
+| Local PostgreSQL runtime | NOT VERIFIED: Docker Engine unavailable. Compose configuration alone is not a DB connection test |
+| Initial MFA evaluation | FAIL at 38fc341. Eight scenario groups passed, two P0 groups failed in [48974801584](https://github.com/cowmoonism/Cleanbury/actions/runs/48974801584). See ADR-0002 |
+| Auth security regression | PASS at bb0a2c1. All 11 groups passed, including both original denials and concurrent use, in [49049534775](https://github.com/cowmoonism/Cleanbury/actions/runs/49049534775) |
+| Better Auth/Prisma Client adapter | NOT VERIFIED: auth experiment uses native pg adapter; Prisma probe is separate |
+| Dependencies | PASS: clean CI strict-peer npm ci, npm ls locally, npm audit reports 0 advisories; direct license/engine/deprecation metadata in dependency-review.json |
+| Secret protection | PASS within scope: tracked-file signatures and GitHub settings. Full history/entropy/DLP scan NOT VERIFIED |
+| Production/TLS/backup restore/customer data | NOT APPLICABLE to this isolated run; not provisioned, deployed or used |
+
+Browser configurations: Chromium desktop 1440x1000, Firefox and WebKit desktop
+1280x720, Chromium iPhone 13 emulation 390x664. Each visits all 30 pages and checks
+h1, horizontal overflow, console/resource status and axe WCAG 2/2.1/2.2 A/AA tags.
+Other scenarios exercise five primary destinations, four approved prices ($220/$99/$119/$279),
+FAQ keyboard toggling, mobile menu, named dialog, Tab focus cycle, Escape, focus
+restoration, required/invalid inputs and an explicitly undelivered local preview.
+
+Screenshots are versioned in tests/browser/site.spec.ts-snapshots. They preserve
+legacy layout/content, including an inherited empty Related services section on the
+bundle page (TD-006); that observation is not silently edited out. These images
+are reviewed regression references, not new owner approval of business claims.
+The v0.2 manifest remains immutable. Static CI compares the public sources against
+32 hashes in foundation-baseline.json. Changes to that manifest require a review
+of content, styles and behavior. Preserve the existing snapshot on a failed test
+until the reason for the difference is understood.
+
+On Windows, a local Chromium comparison loaded the HTML, CSS and script from
+the v0.2.0 Git blobs and then from the working tree. Full-page PNGs for About,
+Pricing, Service Areas and FAQ were byte-identical at 1440x1000 and 390x664
+(eight comparisons, reduced motion, closed dialogs). Text from all 30 HTML pages
+matched the tag after excluding the new skip link. The WCAG 2.1 A check detected
+a mismatch between the logo link's accessible name and its visible label. The
+accessible name now includes the brand and service text. Forward and backward
+Tab checks cover the dialog, and the preview test watches for network requests.
+
+Manual screen-reader, complete 200%/400% zoom, all touch-target conditions and real
+iOS/Android device coverage remain NOT VERIFIED. Axe success is not WCAG certification.
+No Core Web Vitals or production load result is claimed.
+
+### Reproduction
+
+Use Node from .nvmrc; on Windows ensure Node is on PATH for npm subprocesses.
+Run npm ci --strict-peer-deps, npm run build, npm run typecheck, npm run format:check,
+npm run lint, npm run test:site and npm run test:browser after installing pinned
+Playwright browsers. Run python scripts/check_static.py after staging intended files
+and git diff --check. Auth/DB instructions are in DATABASE_FOUNDATION.md and
+experiments/README.md. The required CI job is still static-integrity; every critical
+step can fail it. Auth runs even after another test failure, without continue-on-error.
+
+### Test harness corrections
+
+Early runs exposed an incorrect migration export path and invalid mock IP headers;
+these were test setup errors, not authentication findings. The public migration
+export is better-auth/db/migration. Mock clients now use distinct RFC 5737 addresses,
+so the brute-force test does not rate-limit every other client. WebKit's link tab
+policy exposed a missing explicit skip-link tab stop; tabindex=0 fixed it, and the
+ordinary Tab assertion was retained. No expected security denial was weakened.
+
+## Historical v0.3 evidence
+
+
 Review date: 2026-12-11. Local Git 2.54.0.windows.1, Python 3.14.5, Node 24.19.0 on Windows.
 
 ## Executed checks
