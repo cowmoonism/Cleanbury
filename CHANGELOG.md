@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - v0.5 database and backend foundation
+## [0.5.0] - 2026-12-12
 
 - Add versioned PostgreSQL migrations, offer and price history, customer properties and independent lead lifecycle.
 - Add restricted Prisma server access, validated intake with atomic outbox and acceptance audit, and a development-only catalog initializer.
