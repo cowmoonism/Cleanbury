@@ -16,10 +16,12 @@ const config: NextConfig = {
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       },
     ];
-    return ["/admin/:path*", "/api/staff/:path*"].map((source) => ({
-      source,
-      headers,
-    }));
+    return ["/admin/:path*", "/api/staff/:path*", "/api/crm/:path*"].map(
+      (source) => ({
+        source,
+        headers,
+      }),
+    );
   },
   async rewrites() {
     return [{ source: "/", destination: "/index.html" }];

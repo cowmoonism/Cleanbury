@@ -1,0 +1,446 @@
+import "server-only";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { normalize } from "../lead.ts";
+import { transitions, type Entity, type Data } from "../../crm/shared.ts";
+import type { Tx } from "../staff/runtime.ts";
+import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
+
+export class Invalid extends Error {}
+export function check(
+  ok: unknown,
+  message = "Check the submitted fields.",
+): asserts ok {
+  if (!ok) throw new Invalid(message);
+}
+export function id(s: string) {
+  check(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(s));
+  return s;
+}
+export function fields(b: Data, names: string) {
+  const valid = names.split(" ");
+  check(Object.keys(b).every((k) => valid.includes(k)));
+}
+function date(s: string) {
+  if (!s) return null;
+  const d = new Date(s + "T00:00:00Z");
+  check(
+    /^\d{4}-\d\d-\d\d$/.test(s) &&
+      Number.isFinite(d.getTime()) &&
+      d.toISOString().slice(0, 10) === s &&
+      d.getUTCFullYear() >= 1,
+  );
+  return d;
+}
+function minutes(s: string) {
+  if (!s) return undefined;
+  check(/^([01]\d|2[0-3]):[0-5]\d$/.test(s));
+  return Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+}
+const contactKeys = "firstName lastName phone email",
+  locationKeys = "street unit city state zip";
+function contact(b: Data) {
+  const v = normalize(
+    {
+      firstName: b.firstName,
+      lastName: b.lastName,
+      phone: b.phone,
+      email: b.email,
+      requestedCode: "duct",
+    },
+    { source: "demo", requestKey: randomUUID() },
+  );
+  check(v, "Enter a name and valid email or US phone number.");
+  return {
+    firstName: v.firstName,
+    lastName: v.lastName || null,
+    phone: v.phone || null,
+    email: v.email || null,
+  };
+}
+function address(b: Data) {
+  const {
+    street,
+    city,
+    state,
+    zip,
+    unit,
+    sizeSqFt,
+    hvac,
+    dryer,
+    chimney,
+    access,
+  } = b;
+  const region = state?.toUpperCase();
+  check(
+    street &&
+      street.length <= 160 &&
+      city &&
+      city.length <= 80 &&
+      /^[A-Z]{2}$/.test(region) &&
+      /^\d{5}(-\d{4})?$/.test(zip) &&
+      (!unit || unit.length <= 50),
+    "A street, city, state and ZIP code are required.",
+  );
+  check(!sizeSqFt || /^[1-9]\d{0,7}$/.test(sizeSqFt));
+  check(
+    [hvac, dryer, chimney].every((v) => !v || v.length <= 300) &&
+      (!access || access.length <= 500),
+  );
+  return {
+    street,
+    city,
+    state: region,
+    zip,
+    unit: unit || null,
+    sizeSqFt: sizeSqFt ? Number(sizeSqFt) : null,
+    hvac: hvac || null,
+    dryer: dryer || null,
+    chimney: chimney || null,
+    access: access || null,
+  };
+}
+function ref(prefix: string) {
+  return prefix + "-" + randomBytes(8).toString("hex").toUpperCase();
+}
+export async function mutate(
+  tx: Tx,
+  actor: string,
+  role: string,
+  entity: Entity,
+  action: string,
+  b: Data,
+  correlationId: string,
+) {
+  const audit = async (kind: Entity, target: string, event: string) =>
+    tx.activity.create({
+      data: {
+        actor,
+        entity: kind,
+        target,
+        action: event,
+        success: true,
+        correlationId,
+      },
+      select: { id: true },
+    });
+  const active = async (key: string) =>
+    tx.customer.findFirstOrThrow({
+      where: { id: id(key), archivedAt: null },
+      select: { id: true },
+    });
+  async function person(existing?: string) {
+    if (existing) {
+      await active(existing);
+      return existing;
+    }
+    const data = contact(b);
+    const matches = await tx.customer.findMany({
+      where: {
+        OR: [
+          ...(data.email
+            ? [{ email: { equals: data.email, mode: "insensitive" as const } }]
+            : []),
+          ...(data.phone ? [{ phone: data.phone }] : []),
+        ],
+        ...(action === "edit" ? { id: { not: id(b.id) } } : {}),
+      },
+      select: { id: true },
+      take: 1,
+    });
+    check(
+      !matches.length || b.reviewed === "yes",
+      "Possible duplicate contact. Review existing customers before confirming a distinct record.",
+    );
+    const c =
+      action === "edit"
+        ? await tx.customer.update({
+            where: { id: id(b.id), archivedAt: null },
+            data,
+            select: { id: true },
+          })
+        : await tx.customer.create({ data, select: { id: true } });
+    await audit("customers", c.id, action === "edit" ? "edited" : "created");
+    return c.id;
+  }
+  async function place(customerId: string, existing?: string) {
+    if (existing) {
+      await tx.property.findFirstOrThrow({
+        where: { customerId, id: id(existing), archivedAt: null },
+        select: { id: true },
+      });
+      return existing;
+    }
+    const data = address(b);
+    const prop =
+      action === "edit"
+        ? await tx.property.update({
+            where: { id: id(b.id), customerId, archivedAt: null },
+            data,
+            select: { id: true },
+          })
+        : await tx.property.create({
+            data: { customerId, ...data },
+            select: { id: true },
+          });
+    await audit(
+      "properties",
+      prop.id,
+      action === "edit" ? "edited" : "created",
+    );
+    return prop.id;
+  }
+  async function job(
+    customerId: string,
+    propertyId: string,
+    codes: string[],
+    leadId?: string,
+  ) {
+    check(
+      role !== "DISPATCHER" &&
+        codes.length > 0 &&
+        codes.length <= 12 &&
+        new Set(codes).size === codes.length,
+    );
+    const at = new Date();
+    const lines = await Promise.all(
+      codes.map(async (code) => {
+        const entry = await tx.service.findFirstOrThrow({
+          where: { code, active: true },
+          select: {
+            name: true,
+            prices: {
+              where: { effectiveFrom: { lte: at } },
+              orderBy: { effectiveFrom: "desc" },
+              take: 1,
+              select: {
+                effectiveFrom: true,
+                kind: true,
+                cents: true,
+                currency: true,
+              },
+            },
+          },
+        });
+        check(
+          entry.prices[0],
+          "A selected service has no active price revision.",
+        );
+        return { name: entry.name, serviceCode: code, ...entry.prices[0] };
+      }),
+    );
+    const saved = await tx.job.create({
+      data: { reference: ref("JB"), customerId, propertyId, leadId },
+      select: { id: true },
+    });
+    await tx.jobLine.createMany({
+      data: lines.map((line) => ({ ...line, jobId: saved.id })),
+    });
+    await audit("jobs", saved.id, "created");
+    await audit("jobs", saved.id, "snapshot");
+    return saved.id;
+  }
+  const where = { id: b.id ? id(b.id) : undefined };
+  if (action === "note") {
+    fields(b, "id body");
+    const key = id(b.id);
+    check(b.body && b.body.length <= 2000);
+    const found =
+      entity === "customers"
+        ? await tx.customer.count({ where: { ...where, archivedAt: null } })
+        : entity === "properties"
+          ? await tx.property.count({
+              where: {
+                ...where,
+                customer: { archivedAt: null },
+                archivedAt: null,
+              },
+            })
+          : entity === "leads"
+            ? await tx.lead.count({ where })
+            : await tx.job.count({ where });
+    check(found === 1);
+    const event = await audit(entity, key, "note");
+    await tx.recordNote.create({
+      data: { activityId: event.id, body: b.body },
+    });
+    return key;
+  }
+  if (entity === "leads" && action === "create") {
+    fields(
+      b,
+      contactKeys +
+        " " +
+        locationKeys +
+        " requestedCode preferredDate preferredStart preferredEnd comments requestKey",
+    );
+    const { requestKey, preferredStart, preferredEnd, ...other } = b;
+    const data = normalize(
+      {
+        ...other,
+        preferredStart: minutes(preferredStart),
+        preferredEnd: minutes(preferredEnd),
+      },
+      { source: "demo", requestKey },
+    );
+    check(
+      data,
+      "Check the contact, service and date. A time window needs a date and both times in order.",
+    );
+    const { consentAt, consentVersion, ...input } = data;
+    check(!consentAt && !consentVersion);
+    const digest = createHash("sha256")
+      .update(JSON.stringify([actor, input]))
+      .digest("hex");
+    await tx.service.findFirstOrThrow({
+      where: { code: data.requestedCode, active: true },
+      select: { code: true },
+    });
+    const entry = await tx.lead.create({
+      data: { ...input, source: "manual", digest, reference: ref("CB") },
+      select: { id: true },
+    });
+    await audit(entity, entry.id, "created");
+    return entry.id;
+  }
+  if (entity === "customers") {
+    if (action === "archive") {
+      fields(b, "id");
+      check(role === "OWNER" || role === "ADMINISTRATOR");
+      const key = id(b.id);
+      check(
+        !(await tx.job.count({
+          where: { customerId: key, stage: { in: ["OPEN", "IN_PROGRESS"] } },
+        })),
+        "Resolve open jobs before archiving.",
+      );
+      await tx.customer.update({
+        where: { id: key, archivedAt: null },
+        data: { archivedAt: new Date() },
+        select: { id: true },
+      });
+      await audit(entity, key, "archived");
+      return key;
+    }
+    check(action === "edit" || action === "create");
+    fields(b, contactKeys + " reviewed" + (action === "edit" ? " id" : ""));
+    return person();
+  }
+  const propertyKeys = locationKeys + " sizeSqFt hvac dryer chimney access";
+  if (entity === "properties") {
+    check(action === "edit" || action === "create");
+    fields(b, propertyKeys + " customerId" + (action === "edit" ? " id" : ""));
+    await active(b.customerId);
+    return place(b.customerId);
+  }
+  if (entity === "jobs" && action === "create") {
+    fields(b, "customerId propertyId codes leadId");
+    await active(b.customerId);
+    check(b.propertyId);
+    await place(b.customerId, b.propertyId);
+    if (b.leadId)
+      await tx.lead.findFirstOrThrow({
+        where: {
+          id: id(b.leadId),
+          status: "CONVERTED",
+          customerId: b.customerId,
+          propertyId: b.propertyId,
+        },
+        select: { id: true },
+      });
+    check(b.codes);
+    return job(
+      b.customerId,
+      b.propertyId,
+      b.codes.split(","),
+      b.leadId || undefined,
+    );
+  }
+  const key = id(b.id);
+  if (action === "status") {
+    fields(b, "id status");
+    const lead = entity === "leads";
+    const old = lead
+      ? (
+          await tx.lead.findUniqueOrThrow({
+            where: { id: key },
+            select: { status: true },
+          })
+        ).status
+      : (
+          await tx.job.findUniqueOrThrow({
+            where: { id: key },
+            select: { stage: true },
+          })
+        ).stage;
+    check(
+      transitions[old]?.includes(b.status),
+      "This status change is unavailable. Refresh the record.",
+    );
+    if (lead)
+      await tx.lead.update({
+        where: { id: key, status: old as LeadStatus },
+        data: { status: b.status as LeadStatus },
+        select: { id: true },
+      });
+    else
+      await tx.job.update({
+        where: { id: key, stage: old as JobStage },
+        data: { stage: b.status as JobStage },
+        select: { id: true },
+      });
+    await audit(entity, key, b.status);
+    return key;
+  }
+  check(entity === "leads");
+  if (action === "assign") {
+    fields(b, "id assigneeId followUp");
+    await tx.lead.findFirstOrThrow({
+      where: { id: key, status: { in: ["NEW", "CONTACTED", "QUALIFIED"] } },
+      select: { id: true },
+    });
+    if (b.assigneeId)
+      await tx.user.findFirstOrThrow({
+        where: {
+          id: b.assigneeId,
+          enabled: true,
+          role: { in: ["OWNER", "ADMINISTRATOR", "MANAGER", "DISPATCHER"] },
+        },
+        select: { id: true },
+      });
+    const values = {
+      assigneeId: b.assigneeId || null,
+      followUp: date(b.followUp),
+    };
+    await tx.leadWork.upsert({
+      where: { leadId: key },
+      create: { leadId: key, ...values },
+      update: values,
+    });
+    await audit(entity, key, "assignment");
+    return key;
+  }
+  check(action === "convert");
+  fields(
+    b,
+    "id customerId propertyId reviewed confirmed makeJob " +
+      contactKeys +
+      " " +
+      propertyKeys,
+  );
+  check(b.confirmed === "yes" && (!b.propertyId || b.customerId));
+  const original = await tx.lead.findFirstOrThrow({
+    where: { id: key, status: "QUALIFIED", customerId: null },
+    select: { requestedCode: true },
+  });
+  const customerId = await person(b.customerId);
+  const propertyId = await place(customerId, b.propertyId);
+  await tx.lead.update({
+    where: { id: key, status: "QUALIFIED", customerId: null },
+    data: { customerId, propertyId, status: "CONVERTED" },
+    select: { id: true },
+  });
+  await audit(entity, key, "converted");
+  if (b.makeJob === "yes")
+    await job(customerId, propertyId, [original.requestedCode], key);
+  return key;
+}

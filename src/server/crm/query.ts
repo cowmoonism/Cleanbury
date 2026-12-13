@@ -1,0 +1,667 @@
+import "server-only";
+import type { Tx } from "../staff/runtime.ts";
+import {
+  allowed,
+  labels,
+  pageSize,
+  priceText,
+  type Area,
+  type View,
+  type Data,
+  type Entity,
+} from "../../crm/shared.ts";
+import { check, fields, id } from "./mutations.ts";
+import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
+
+const person = { id: true, firstName: true, lastName: true } as const;
+const address = {
+  id: true,
+  street: true,
+  unit: true,
+  city: true,
+  state: true,
+  zip: true,
+} as const;
+const lead = {
+  id: true,
+  reference: true,
+  firstName: true,
+  lastName: true,
+  status: true,
+  requested: { select: { name: true } },
+  source: true,
+  createdAt: true,
+  work: {
+    select: {
+      assigneeId: true,
+      followUp: true,
+      assignee: { select: { name: true } },
+    },
+  },
+} as const;
+const time = (d: Date | null | undefined) =>
+  d?.toISOString().slice(0, 10) || "";
+const clock = (n: number | null) =>
+  n === null
+    ? ""
+    : String(Math.floor(n / 60)).padStart(2, "0") +
+      ":" +
+      String(n % 60).padStart(2, "0");
+const name = (r: { firstName: string; lastName: string | null }) =>
+  [r.firstName, r.lastName].filter(Boolean).join(" ");
+const place = (r: {
+  street: string;
+  unit: string | null;
+  city: string;
+  state: string;
+  zip: string;
+}) => [r.street, r.unit, r.city, r.state, r.zip].filter(Boolean).join(", ");
+const leadRows = (
+  r: {
+    id: string;
+    reference: string;
+    firstName: string;
+    lastName: string | null;
+    requested: { name: string };
+    status: string;
+    work: { assignee: { name: string } | null; followUp: Date | null } | null;
+  }[],
+) =>
+  r.map((l) => ({
+    id: l.id,
+    cells: [
+      l.reference,
+      name(l),
+      l.requested.name,
+      l.work?.assignee?.name || "Unassigned",
+      time(l.work?.followUp) || "—",
+    ],
+    status: l.status,
+  }));
+const headers = [
+  "Reference",
+  "Contact",
+  "Requested service",
+  "Assigned to",
+  "Follow-up",
+];
+async function catalog(tx: Tx) {
+  const rows = await tx.service.findMany({
+    where: { active: true },
+    orderBy: [{ categoryCode: "asc" }, { name: "asc" }],
+    select: {
+      code: true,
+      name: true,
+      kind: true,
+      category: { select: { name: true } },
+      prices: {
+        where: { effectiveFrom: { lte: new Date() } },
+        orderBy: { effectiveFrom: "desc" },
+        take: 1,
+        select: { effectiveFrom: true, kind: true, cents: true },
+      },
+      contents: { select: { component: { select: { name: true } } } },
+    },
+  });
+  return rows.map((s) => ({
+    id: s.code,
+    label: s.name,
+    category: s.category.name,
+    scope:
+      s.contents.map((c) => c.component.name).join(" + ") ||
+      "Individual service",
+    price: s.prices[0]
+      ? priceText(s.prices[0].kind, s.prices[0].cents)
+      : "Price unavailable",
+    date: time(s.prices[0]?.effectiveFrom),
+  }));
+}
+async function history(tx: Tx, role: string, area?: Entity, key?: string) {
+  const events = await tx.activity.findMany({
+    where: {
+      success: true,
+      ...(area
+        ? { entity: area, target: key }
+        : {
+            entity: {
+              in: [
+                "customers",
+                "properties",
+                "leads",
+                ...(allowed(role, "jobs") ? ["jobs"] : []),
+              ],
+            },
+          }),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: key ? 100 : 7,
+    select: {
+      actor: true,
+      createdAt: true,
+      action: true,
+      target: true,
+      entity: true,
+      ...(key ? { note: { select: { body: true } } } : {}),
+    },
+  });
+  const people = await tx.user.findMany({
+    where: { id: { in: events.map((e) => e.actor) } },
+    select: { id: true, name: true },
+  });
+  return events.map((e) => ({
+    actor: people.find((u) => u.id === e.actor)?.name || "Former staff",
+    action: e.action,
+    time: e.createdAt.toISOString(),
+    area: e.entity as Area,
+    id: e.target,
+    note: e.note?.body,
+  }));
+}
+export async function read(
+  tx: Tx,
+  role: string,
+  area: Area,
+  b: Data,
+): Promise<View> {
+  fields(b, "q filter page id options");
+  const title = labels[area];
+  const jobs = allowed(role, "jobs");
+  if (area === "dashboard") {
+    const metrics: NonNullable<View["metrics"]> = [
+      {
+        label: "Active customers",
+        area: "customers",
+        count: await tx.customer.count({ where: { archivedAt: null } }),
+        filter: "ACTIVE",
+      },
+      {
+        label: "New leads",
+        area: "leads",
+        count: await tx.lead.count({ where: { status: "NEW" } }),
+        filter: "NEW",
+      },
+      {
+        label: "Awaiting follow-up",
+        area: "leads",
+        count: await tx.lead.count({
+          where: { status: { in: ["CONTACTED", "QUALIFIED"] } },
+        }),
+        filter: "FOLLOW_UP",
+      },
+    ];
+    if (jobs)
+      metrics.push(
+        {
+          label: "Open jobs",
+          area: "jobs",
+          count: await tx.job.count({
+            where: { stage: { in: ["OPEN", "IN_PROGRESS"] } },
+          }),
+          filter: "ACTIVE",
+        },
+        {
+          label: "Completed jobs",
+          area: "jobs",
+          count: await tx.job.count({ where: { stage: "COMPLETED" } }),
+          filter: "COMPLETED",
+        },
+      );
+    return {
+      title,
+      metrics,
+      columns: headers,
+      rows: leadRows(
+        await tx.lead.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 6,
+          select: lead,
+        }),
+      ),
+      history: await history(tx, role),
+    };
+  }
+  if (area === "catalog") {
+    const data = await catalog(tx);
+    return {
+      title,
+      subtitle:
+        "Current catalog references in USD. No accepted charges or payments.",
+      columns: [
+        "Service",
+        "Category",
+        "Includes",
+        "Catalog price",
+        "Effective",
+      ],
+      rows: data.map((s) => ({
+        id: s.id,
+        cells: [s.label, s.category, s.scope, s.price, s.date],
+      })),
+    };
+  }
+  if (b.options) {
+    const v: View = { title };
+    if (area === "jobs" || area === "leads")
+      v.services = (await catalog(tx)).map((s) => ({
+        id: s.id,
+        label: s.label + " · " + s.price,
+      }));
+    if (
+      area === "properties" ||
+      area === "jobs" ||
+      (area === "leads" && b.id)
+    ) {
+      const people = await tx.customer.findMany({
+        where: {
+          archivedAt: null,
+          ...(b.q
+            ? {
+                OR: [
+                  { firstName: { contains: b.q, mode: "insensitive" } },
+                  { lastName: { contains: b.q, mode: "insensitive" } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ firstName: "asc" }, { id: "asc" }],
+        take: 100,
+        select: {
+          ...person,
+          properties: { where: { archivedAt: null }, select: address },
+        },
+      });
+      v.people = people.map((c) => ({
+        id: c.id,
+        label: name(c) + " · " + c.id.slice(0, 6),
+      }));
+      v.places = people.flatMap((c) =>
+        c.properties.map((p) => ({ owner: c.id, id: p.id, label: place(p) })),
+      );
+    }
+    return v;
+  }
+  if (b.id) return detail(tx, role, area, id(b.id));
+  const page = Number(b.page || 1);
+  check(
+    Number.isSafeInteger(page) &&
+      page >= 1 &&
+      page <= 100000 &&
+      (b.q || "").length <= 100,
+  );
+  const search = { contains: b.q || "", mode: "insensitive" as const };
+  const filter = b.filter || "";
+  const by = {
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
+  };
+  const contact = [
+    { firstName: search },
+    { lastName: search },
+    { phone: search },
+    { email: search },
+  ];
+  if (area === "leads") {
+    check(
+      [
+        "",
+        "NEW",
+        "CONTACTED",
+        "QUALIFIED",
+        "CONVERTED",
+        "LOST",
+        "FOLLOW_UP",
+      ].includes(filter),
+    );
+    const where = {
+      OR: [
+        ...contact,
+        { reference: search },
+        { source: search },
+        { requested: { name: search } },
+        { work: { assignee: { name: search } } },
+      ],
+      ...(filter
+        ? {
+            status: {
+              in: (filter === "FOLLOW_UP"
+                ? ["CONTACTED", "QUALIFIED"]
+                : [filter]) as LeadStatus[],
+            },
+          }
+        : {}),
+    };
+    return {
+      title,
+      columns: headers,
+      total: await tx.lead.count({ where }),
+      rows: leadRows(await tx.lead.findMany({ ...by, where, select: lead })),
+    };
+  }
+  if (area === "customers") {
+    check(["", "ACTIVE", "ARCHIVED"].includes(filter));
+    const where = {
+      OR: contact,
+      ...(filter
+        ? { archivedAt: filter === "ACTIVE" ? null : { not: null } }
+        : {}),
+    };
+    const data = await tx.customer.findMany({
+      ...by,
+      where,
+      select: {
+        ...person,
+        email: true,
+        phone: true,
+        archivedAt: true,
+        _count: { select: { properties: true } },
+      },
+    });
+    return {
+      title,
+      columns: ["Customer", "Phone", "Email", "Properties"],
+      total: await tx.customer.count({ where }),
+      rows: data.map((c) => ({
+        id: c.id,
+        cells: [
+          name(c),
+          c.phone || "—",
+          c.email || "—",
+          String(c._count.properties),
+        ],
+        status: c.archivedAt ? "ARCHIVED" : "ACTIVE",
+      })),
+    };
+  }
+  if (area === "properties") {
+    check(!filter || /^[A-Z]{2}$/.test(filter));
+    const where = {
+      OR: [
+        { street: search },
+        { city: search },
+        { zip: search },
+        { customer: { OR: contact } },
+      ],
+      ...(filter ? { state: filter } : {}),
+    };
+    const data = await tx.property.findMany({
+      ...by,
+      where,
+      select: { ...address, customer: { select: person } },
+    });
+    return {
+      title,
+      columns: ["Service address", "Customer", "State"],
+      total: await tx.property.count({ where }),
+      rows: data.map((p) => ({
+        id: p.id,
+        cells: [place(p), name(p.customer), p.state],
+      })),
+    };
+  }
+  check(
+    ["", "OPEN", "ACTIVE", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(
+      filter,
+    ),
+  );
+  const where = {
+    OR: [
+      { reference: search },
+      { property: { customer: { OR: contact } } },
+      { property: { street: search } },
+      { items: { some: { name: search } } },
+    ],
+    ...(filter
+      ? {
+          stage: {
+            in: (filter === "ACTIVE"
+              ? ["OPEN", "IN_PROGRESS"]
+              : [filter]) as JobStage[],
+          },
+        }
+      : {}),
+  };
+  const data = await tx.job.findMany({
+    ...by,
+    where,
+    select: {
+      id: true,
+      reference: true,
+      stage: true,
+      property: { select: { ...address, customer: { select: person } } },
+      items: { select: { name: true } },
+    },
+  });
+  return {
+    title,
+    columns: ["Job", "Customer", "Address", "Requested services"],
+    total: await tx.job.count({ where }),
+    rows: data.map((j) => ({
+      id: j.id,
+      cells: [
+        j.reference,
+        name(j.property.customer),
+        place(j.property),
+        j.items.map((i) => i.name).join(", "),
+      ],
+      status: j.stage,
+    })),
+  };
+}
+async function detail(
+  tx: Tx,
+  role: string,
+  area: Entity,
+  key: string,
+): Promise<View> {
+  const related: NonNullable<View["related"]> = [];
+  const v: View = { title: "", related };
+  const where = { id: key };
+  const contact = { ...person, email: true, phone: true };
+  const canJobs = allowed(role, "jobs");
+  if (area === "leads") {
+    const l = await tx.lead.findUniqueOrThrow({
+      where,
+      select: {
+        ...lead,
+        ...contact,
+        street: true,
+        unit: true,
+        city: true,
+        state: true,
+        zip: true,
+        comments: true,
+        preferredDate: true,
+        preferredStart: true,
+        preferredEnd: true,
+        customerId: true,
+        propertyId: true,
+        requestedCode: true,
+        ...(canJobs ? { job: { select: { id: true, reference: true } } } : {}),
+      },
+    });
+    v.title = l.reference;
+    v.subtitle = name(l);
+    v.fields = {
+      status: l.status,
+      firstName: l.firstName,
+      lastName: l.lastName || "",
+      email: l.email || "",
+      phone: l.phone || "",
+      street: l.street || "",
+      unit: l.unit || "",
+      city: l.city || "",
+      state: l.state || "",
+      zip: l.zip || "",
+      assigneeId: l.work?.assigneeId || "",
+      followUp: time(l.work?.followUp),
+      customerId: l.customerId || "",
+      propertyId: l.propertyId || "",
+      requestedCode: l.requestedCode,
+    };
+    v.facts = [
+      ["Service", l.requested.name],
+      ["Source", l.source],
+      [
+        "Received (UTC)",
+        l.createdAt.toISOString().slice(0, 16).replace("T", " "),
+      ],
+      ["Contact", [l.phone, l.email].filter(Boolean).join(" · ")],
+      [
+        "Address",
+        [l.street, l.unit, l.city, l.state, l.zip].filter(Boolean).join(", "),
+      ],
+      [
+        "Preference (Eastern)",
+        [time(l.preferredDate), clock(l.preferredStart), clock(l.preferredEnd)]
+          .filter(Boolean)
+          .join(" · "),
+      ],
+      ["Original message", l.comments || ""],
+    ];
+    if (l.customerId)
+      related.push({
+        area: "customers",
+        id: l.customerId,
+        label: "Linked customer",
+      });
+    if (l.propertyId)
+      related.push({
+        area: "properties",
+        id: l.propertyId,
+        label: "Service property",
+      });
+    if (canJobs && l.job)
+      related.push({ area: "jobs", id: l.job.id, label: l.job.reference });
+    v.team = (
+      await tx.user.findMany({
+        where: {
+          enabled: true,
+          role: { in: ["OWNER", "ADMINISTRATOR", "MANAGER", "DISPATCHER"] },
+        },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      })
+    ).map((u) => ({ id: u.id, label: u.name }));
+  } else if (area === "jobs") {
+    const j = await tx.job.findUniqueOrThrow({
+      where,
+      select: {
+        reference: true,
+        stage: true,
+        createdAt: true,
+        updatedAt: true,
+        property: { select: { ...address, customer: { select: person } } },
+        lead: { select: { reference: true, id: true } },
+        items: {
+          select: { name: true, kind: true, cents: true, effectiveFrom: true },
+        },
+      },
+    });
+    v.title = j.reference;
+    v.fields = { status: j.stage };
+    v.subtitle = name(j.property.customer);
+    v.facts = [
+      ["Service address", place(j.property)],
+      ["Created", time(j.createdAt)],
+      ["Last status update", time(j.updatedAt)],
+    ];
+    v.prices = j.items.map((i) => ({
+      name: i.name,
+      price: priceText(i.kind, i.cents),
+      version: time(i.effectiveFrom),
+    }));
+    related.push(
+      {
+        area: "customers",
+        id: j.property.customer.id,
+        label: name(j.property.customer),
+      },
+      { area: "properties", id: j.property.id, label: place(j.property) },
+    );
+    if (j.lead)
+      related.push({ area: "leads", id: j.lead.id, label: j.lead.reference });
+  } else {
+    if (area === "customers") {
+      const c = await tx.customer.findUniqueOrThrow({
+        where,
+        select: {
+          ...contact,
+          archivedAt: true,
+          properties: { select: address },
+        },
+      });
+      v.title = name(c);
+      v.fields = {
+        status: c.archivedAt ? "ARCHIVED" : "ACTIVE",
+        firstName: c.firstName,
+        lastName: c.lastName || "",
+        email: c.email || "",
+        phone: c.phone || "",
+      };
+      v.facts = [
+        ["Phone", c.phone || ""],
+        ["Email", c.email || ""],
+      ];
+      for (const p of c.properties)
+        related.push({ area: "properties", id: p.id, label: place(p) });
+    } else {
+      const p = await tx.property.findUniqueOrThrow({
+        where,
+        select: {
+          ...address,
+          customer: { select: { ...person, archivedAt: true } },
+          sizeSqFt: true,
+          hvac: true,
+          dryer: true,
+          chimney: true,
+          access: true,
+        },
+      });
+      v.title = p.street;
+      v.subtitle = name(p.customer);
+      v.fields = {
+        status: p.customer.archivedAt ? "ARCHIVED" : "ACTIVE",
+        customerId: p.customer.id,
+        street: p.street,
+        unit: p.unit || "",
+        city: p.city,
+        state: p.state,
+        zip: p.zip,
+        sizeSqFt: String(p.sizeSqFt || ""),
+        hvac: p.hvac || "",
+        dryer: p.dryer || "",
+        chimney: p.chimney || "",
+        access: p.access || "",
+      };
+      v.facts = [
+        ["Address", place(p)],
+        ["Size (sq ft)", v.fields.sizeSqFt],
+        ["HVAC", p.hvac || ""],
+        ["Dryer vent", p.dryer || ""],
+        ["Fireplace & chimney", p.chimney || ""],
+        ["Access notes", p.access || ""],
+      ];
+      related.push({
+        area: "customers",
+        id: p.customer.id,
+        label: name(p.customer),
+      });
+    }
+    const linked =
+      area === "customers" ? { customerId: key } : { propertyId: key };
+    for (const l of await tx.lead.findMany({
+      where: linked,
+      select: { id: true, reference: true },
+    }))
+      related.push({ area: "leads", id: l.id, label: l.reference });
+    if (canJobs)
+      for (const j of await tx.job.findMany({
+        where: linked,
+        select: { id: true, reference: true },
+      }))
+        related.push({ area: "jobs", id: j.id, label: j.reference });
+  }
+  v.history = await history(tx, role, area, key);
+  return v;
+}
