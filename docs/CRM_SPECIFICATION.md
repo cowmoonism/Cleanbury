@@ -5,7 +5,7 @@
 Use the [local demo](CRM_DEMO.md) and [operational permissions](RBAC.md).
 The shared staff shell offers keyboard-accessible links, native dialogs, explicit
 confirmation, search, filters, ten-row pages, status feedback and mobile navigation.
-The owner-supplied PNG is imported from src/crm/cleanbury.png for staff navigation.
+The owner-supplied PNG is imported from branding/cleanbury.png for staff navigation.
 
 - Dashboard counts all customers including archives, NEW leads and CONTACTED or
   QUALIFIED leads awaiting follow-up regardless of date. Only job readers see open

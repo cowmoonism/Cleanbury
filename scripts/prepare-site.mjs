@@ -1,13 +1,20 @@
 import { copyFile, lstat, mkdir, readFile, readdir } from "node:fs/promises";
 
-// public is generated only from the original public pages and their two assets.
+// public is generated only from the reviewed public pages and their assets.
 const manifest = JSON.parse(
-  await readFile("docs/baseline-manifest.json", "utf8"),
+  await readFile("docs/foundation-baseline.json", "utf8"),
 );
 const names = Object.keys(manifest.files).filter(
   (name) =>
     /^[a-z0-9-]+\.html$/.test(name) ||
-    ["assets/styles.css", "assets/main.js"].includes(name),
+    [
+      "assets/styles.css",
+      "assets/main.js",
+      "assets/cleanbury.webp",
+      "assets/cleanbury-48.png",
+      "assets/cleanbury-180.png",
+      "assets/cleanbury-512.png",
+    ].includes(name),
 );
 const allowed = new Set([...names, "assets"]);
 await mkdir("public/assets", { recursive: true });

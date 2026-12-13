@@ -1,3 +1,4 @@
+import { BrandImage } from "../../../brand/image.tsx";
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { current, staff, audit } from "../../../server/staff/runtime.ts";
@@ -14,20 +15,17 @@ import { allowed, isArea } from "../../../crm/shared.ts";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Staff workspace · Cleanbury",
+  icons: {
+    icon: "/assets/cleanbury-48.png",
+    apple: "/assets/cleanbury-180.png",
+  },
   robots: { index: false, follow: false },
 };
 const href = "/admin";
 function Brand() {
   return (
     <a className="brand" href={href}>
-      <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
-        <path fill="currentColor" d="M1 21 20 4l19 17-3 3-3-3v15H7V21l-3 3z" />
-        <path
-          fill="#f1f9df"
-          d="M20 13q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"
-        />
-      </svg>
-      cleanbury<span>.</span>
+      <BrandImage />
     </a>
   );
 }

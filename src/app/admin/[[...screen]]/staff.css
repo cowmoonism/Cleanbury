@@ -323,3 +323,6 @@ summary {
     inset: -250% -20% -250% 10%;
   }
 }
+
+.brand img {width:min(180px,52vw);height:auto;border-radius:8px}
+.panel .brand img {width:min(280px,65vw)}

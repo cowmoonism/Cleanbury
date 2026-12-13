@@ -178,6 +178,19 @@ test("narrow phones and tablets retain navigation and visible service links", as
       "air-duct-sanitizing",
     ]) {
       await page.goto("/" + route + ".html");
+      const marks = page.locator(".brand img");
+      await expect(marks).toHaveCount(2);
+      expect(
+        await marks.evaluateAll((imgs) =>
+          imgs.every((img) => {
+            const box = img.getBoundingClientRect();
+            return (
+              (img as HTMLImageElement).naturalWidth === 720 &&
+              Math.abs(box.width / box.height - 2.5) < 0.01
+            );
+          }),
+        ),
+      ).toBe(true);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

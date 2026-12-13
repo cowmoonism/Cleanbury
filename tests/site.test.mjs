@@ -45,6 +45,10 @@ test(
         ...pages,
         "assets/main.js",
         "assets/styles.css",
+        "assets/cleanbury.webp",
+        "assets/cleanbury-48.png",
+        "assets/cleanbury-180.png",
+        "assets/cleanbury-512.png",
       ]) {
         const response = await fetch(url + "/" + name, { redirect: "manual" });
         assert.equal(response.status, 200, name);
