@@ -1,5 +1,6 @@
 import "server-only";
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { twoFactor } from "better-auth/plugins";
 import { randomUUID, createHash, createHmac } from "node:crypto";
@@ -95,6 +96,26 @@ function setup() {
     secrets: keys,
     trustedOrigins: [origin],
     database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-out") return;
+        const challenge = ctx.context.createAuthCookie("two_factor");
+        const id = await ctx.getSignedCookie(
+          challenge.name,
+          ctx.context.secret,
+        );
+        if (id) {
+          await ctx.context.internalAdapter.deleteVerificationByIdentifier(id);
+          await ctx.context.internalAdapter.deleteVerificationByIdentifier(
+            "2fa-attempts-" + id,
+          );
+          ctx.setCookie(challenge.name, "", {
+            ...challenge.attributes,
+            maxAge: 0,
+          });
+        }
+      }),
+    },
     databaseHooks: {
       session: {
         create: {

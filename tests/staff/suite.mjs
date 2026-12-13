@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium, request } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
 import { randomBytes, createHash, createHmac } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -183,12 +184,24 @@ try {
   await post(stale, "login", { email, password });
   await pageStatus(stale, "/admin", 307);
   await post(stale, "invite", { email, password, role: "OWNER" }, 403);
-  const page = await browser.newPage({
+  const ui = await browser.newContext({
     viewport: { width: 1440, height: 960 },
   });
+  const page = await ui.newPage();
+  async function accessibility() {
+    const report = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    assert.deepEqual(
+      report.violations.map((v) => v.id),
+      [],
+    );
+    assert.equal(await page.locator('form:not([method="post"])').count(), 0);
+  }
   page.setDefaultTimeout(10000);
   mkdirSync("test-results", { recursive: true });
   await page.goto(origin + "/admin/login");
+  await accessibility();
   await page.screenshot({ path: "test-results/staff-login.png" });
   await page.fill('[name="email"]', email);
   await page.fill('[name="password"]', password);
@@ -205,6 +218,7 @@ try {
   await page.getByRole("button", { name: "Verify code" }).click();
   await page.waitForURL(origin + "/admin");
   await page.getByText("Your account", { exact: true }).waitFor();
+  await accessibility();
   await page.screenshot({ path: "test-results/staff-dashboard.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
@@ -239,6 +253,25 @@ try {
   const issue = async (address, role) =>
     post(owner, "invite", { email: address, password, role });
   const techEmail = "tech@example.invalid";
+  for (const action of ["expire", "cancel"]) {
+    const address = action + "@example.invalid";
+    await issue(address, "MANAGER");
+    const id = (
+      await query('SELECT id FROM "StaffInvite" WHERE email=$1', [address])
+    ).rows[0].id;
+    if (action === "cancel") await post(owner, "cancel", { id, password });
+    else
+      await query('UPDATE "StaffInvite" SET "expiresAt"=now() WHERE id=$1', [
+        id,
+      ]);
+    await post(
+      guest,
+      "accept",
+      { ...invite, email: address, token: token(address) },
+      403,
+    );
+  }
+  console.log("PASS invitation expiration and cancellation");
   await issue(techEmail, "TECHNICIAN");
   const tech = await client();
   await post(tech, "accept", {
@@ -254,6 +287,7 @@ try {
     await query('SELECT id FROM "User" WHERE email=$1', [techEmail])
   ).rows[0].id;
   await pageStatus(tech, "/admin", 200);
+  await pageStatus(tech, "/admin/settings/users", 404);
   await post(tech, "role", { password, id: techId, role: "OWNER" }, 403);
   await post(tech, "invite", { password, email, role: "OWNER" }, 403);
   const foreign = (
@@ -269,6 +303,127 @@ try {
   await post(tech, "login", { email: techEmail, password }, 403);
   await post(owner, "activate", { id: techId, password });
   console.log("PASS object, role, activation and deactivation checks");
+  const techLogin = async (code, credential = password) => {
+    const c = await client();
+    assert.ok(
+      (await post(c, "login", { email: techEmail, password: credential }))
+        .challenge,
+    );
+    await post(c, "backup", { code });
+    await pageStatus(c, "/admin", 200);
+    return c;
+  };
+  const second = await techLogin(setup.codes[0]);
+  const ownId = (
+    await query('SELECT id FROM "Session" WHERE "userId"=$1', [techId])
+  ).rows[0].id;
+  await post(second, "revoke", { id: ownId });
+  await pageStatus(second, "/admin", 307);
+  const third = await techLogin(setup.codes[1]);
+  await post(third, "revoke-all", { password });
+  await pageStatus(third, "/admin", 307);
+  const fourth = await techLogin(setup.codes[2]);
+  await post(owner, "role", { id: techId, password, role: "ADMINISTRATOR" });
+  await pageStatus(fourth, "/admin", 307);
+  const admin = await techLogin(setup.codes[3]);
+  await pageStatus(admin, "/admin/settings/users", 200);
+  const ownerId = (await query('SELECT id FROM "User" WHERE email=$1', [email]))
+    .rows[0].id;
+  await post(
+    admin,
+    "invite",
+    { email: "new@example.invalid", password, role: "OWNER" },
+    403,
+  );
+  await post(admin, "deactivate", { id: ownerId, password }, 403);
+  await post(admin, "role", { id: techId, password, role: "OWNER" }, 403);
+  await post(owner, "deactivate", { id: ownerId, password }, 403);
+  await post(owner, "reset-factor", { id: techId, password });
+  await pageStatus(admin, "/admin", 307);
+  const locked = (
+    await query('SELECT enabled,"twoFactorEnabled" FROM "User" WHERE id=$1', [
+      techId,
+    ])
+  ).rows[0];
+  assert.ok(!locked.enabled && !locked.twoFactorEnabled);
+  console.log(
+    "PASS individual/global revocation, administrator scope, role change and factor reset lock",
+  );
+  const member = "dispatcher@example.invalid";
+  await issue(member, "DISPATCHER");
+  const worker = await client();
+  await post(worker, "accept", {
+    email: member,
+    name: "Demo Dispatcher",
+    password,
+    token: token(member),
+  });
+  await post(worker, "login", { email: member, password });
+  const factor = await post(worker, "enroll", { password });
+  await post(worker, "totp", { code: totp(factor.secret) });
+  const changed = fresh();
+  await post(worker, "password", { password, next: changed });
+  await pageStatus(worker, "/admin", 307);
+  const signIn = async (pwd, index) => {
+    const c = await client();
+    assert.ok(
+      (await post(c, "login", { email: member, password: pwd })).challenge,
+    );
+    await post(c, "backup", { code: factor.codes[index] });
+    await pageStatus(c, "/admin", 200);
+    return c;
+  };
+  const memberId = (
+    await query('SELECT id FROM "User" WHERE email=$1', [member])
+  ).rows[0].id;
+  const idle = await signIn(changed, 0);
+  await query(
+    `UPDATE "Session" SET "seenAt"=now()-interval '31 minutes' WHERE "userId"=$1`,
+    [memberId],
+  );
+  await pageStatus(idle, "/admin", 307);
+  const old = await signIn(changed, 1);
+  await query(
+    `UPDATE "Session" SET "createdAt"=now()-interval '9 hours' WHERE "userId"=$1`,
+    [memberId],
+  );
+  await pageStatus(old, "/admin", 307);
+  const active = await signIn(changed, 2);
+  const recovery = { email: member };
+  await post(
+    guest,
+    "recover",
+    { ...recovery, redirectTo: "https://foreign.invalid" },
+    403,
+  );
+  const unknown = await post(guest, "recover", {
+    email: "absent@example.invalid",
+  });
+  assert.deepEqual(await post(guest, "recover", recovery), unknown);
+  const expired = token(member, "reset-password");
+  await query('UPDATE "Verification" SET "expiresAt"=now() WHERE value=$1', [
+    memberId,
+  ]);
+  await post(guest, "reset", { token: expired, password }, 403);
+  await post(guest, "recover", recovery);
+  const reset = token(member, "reset-password");
+  await post(guest, "reset", { token: reset, password });
+  await post(guest, "reset", { token: reset, password: changed }, 403);
+  await pageStatus(active, "/admin", 307);
+  await signIn(password, 3);
+  await post(guest, "recover", recovery);
+  await post(guest, "recover", recovery, 429);
+  const cancel = await client();
+  await post(cancel, "login", { email: member, password });
+  const pending = await request.newContext({
+    baseURL: origin,
+    storageState: await cancel.storageState(),
+  });
+  await post(cancel, "logout");
+  await post(pending, "backup", { code: factor.codes[4] }, 403);
+  console.log(
+    "PASS timeouts, password change, recovery, throttling, MFA retention and challenge cancellation",
+  );
   await post(owner, "logout");
   await pageStatus(owner, "/admin", 307);
   await stop();
@@ -278,6 +433,53 @@ try {
   assert.ok((await post(rotated, "login", { email, password })).challenge);
   await post(rotated, "backup", { code: backup });
   await pageStatus(rotated, "/admin", 200);
+  const retry = await client();
+  await post(retry, "login", { email, password });
+  await post(retry, "backup", { code: backup }, 403);
+  const events = (await query('SELECT * FROM "SecurityEvent"')).rows;
+  for (const action of [
+    "bootstrap",
+    "accept",
+    "invite",
+    "login",
+    "logout",
+    "enroll",
+    "totp",
+    "backup",
+    "password",
+    "recover",
+    "reset",
+    "role",
+    "activate",
+    "deactivate",
+    "reset-factor",
+    "revoke",
+    "revoke-all",
+    "cancel",
+    "expired",
+  ])
+    assert.ok(
+      events.some((e) => e.action === action && e.success && e.correlationId),
+      action,
+    );
+  assert.ok(events.some((e) => !e.success && e.action === "login"));
+  for (const sensitive of [
+    reset,
+    expired,
+    changed,
+    password,
+    invite.token,
+    secret,
+    backup,
+    email,
+  ]) {
+    assert.ok(
+      !JSON.stringify(events).includes(sensitive) && !log.includes(sensitive),
+    );
+  }
+  console.log(
+    "PASS persistent audit, log redaction and recovery-code single use",
+  );
   console.log("PASS recovery after key rotation and restart");
   assert.ok(
     !log.includes(password) &&

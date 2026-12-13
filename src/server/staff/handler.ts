@@ -241,8 +241,21 @@ export async function handle(req: Request, action: string) {
       await audit(db, "denied", false, undefined, undefined, correlation);
       return deny();
     }
-    const text = await req.text();
-    if (text.length > 4096) return deny();
+    const reader = req.body?.getReader();
+    if (!reader) throw Error();
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 4096) {
+        await reader.cancel();
+        throw Error();
+      }
+      chunks.push(value);
+    }
+    const text = Buffer.concat(chunks).toString("utf8");
     const b: Input = JSON.parse(text);
     const names = fields[action].split(" ").filter(Boolean);
     if (
@@ -255,7 +268,10 @@ export async function handle(req: Request, action: string) {
     if (b.email) b.email = mailbox(b.email);
     const me = await current(req.headers);
     actor = me?.user.id;
-    const bucket = action + ":" + (b.email || actor || "anonymous");
+    const bucket =
+      action +
+      ":" +
+      ((action === "invite" ? actor : b.email || actor) || "anonymous");
     if (
       !(await limit("total", 240)) ||
       !(await limit(

@@ -112,7 +112,7 @@ export function Action({
     }
   }
   return (
-    <form onSubmit={submit}>
+    <form method="post" onSubmit={submit}>
       {["login", "recover", "invite", "accept"].includes(action) && (
         <Field name="email" label="Email address" type="email" auto="email" />
       )}
