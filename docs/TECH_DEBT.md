@@ -1,5 +1,9 @@
 # Technical debt register
 
+TD-018 (P2, open). The preview derives metadata and form controls from legacy HTML.
+Markup changes could lose privacy controls. Block failed preview builds, verify
+hosted headers and replace transforms during the React migration by v0.10.
+
 Updated 2026-12-12. P0 blocks the affected release; P1 must be resolved before
 production use. The v0.5 milestone does not include accepting real leads. A scope
 boundary is not a waiver to launch missing functionality. No severity was reduced
@@ -13,7 +17,7 @@ for release approval. Engineering owns remediation unless an owner decision is n
 | TD-004 Missing h1 | Four content pages used h2 as page heading | Poor document navigation/SEO | Accessibility deficit, no data exposure | P2 | Semantic promotion with matching typography, v0.4 | Resolved; all 30 pages require exactly one h1 |
 | TD-005 Accessibility evidence | Inherited incomplete keyboard/screen-reader audit | Assistive usability risk | Exclusion of keyboard/assistive users | P1 | Complete screen-reader, zoom, touch and manual WCAG review before public launch, v0.15 | Partially resolved: named modal, focus cycle/restoration, skip link, textarea focus; browser and axe gates added |
 | TD-006 SEO/public presentation | No final domain/metadata; some empty Related services headings | Discovery/content quality | Future private routes must not leak through indexing | P2 | Domain/canonical/sitemap and conditional related-content rendering, v0.15 | Open; inherited empty bundle section observed in screenshots |
-| TD-007 Publication decisions | Legal/product-label/scope evidence incomplete | Misleading offer/contract exposure | Privacy/consent policy incomplete | P1 | Owner B-01/03/07/09 decisions and qualified review, before affected launch | Open; no policy changes made |
+| TD-007 Publication decisions | Legal/product-label/scope evidence incomplete | Misleading offer/contract exposure | Privacy/consent policy incomplete | P1 | Owner B-01/03/07/09/11 decisions and qualified review, before affected launch | Open. Federal product record and label reviewed in CONTENT_COVERAGE.md. State authorization and credentials remain open |
 | TD-008 Runtime quality coverage | Foundation not complete CRM | Untested workflows may regress | Incomplete transport/auth/operational evidence | P1 | Incremental negative suites and independent review, v0.4-v0.16 | Partial: type/build/lint/browser/DB/auth gates added; see TESTING.md |
 | TD-009 Global script assumptions | Shared nodes remain mandatory | Missing markup can break interactions | Availability/usability, no auth reliance | P2 | React scoped components alongside TD-003 by v0.10 | Partial. Static DOM contracts and every-page browser coverage |
 | TD-010 Recovery operations | Hosting/backups not provisioned | Data loss/outage risk | Ransomware/migration recovery unproved | P1 | Owner RPO/RTO, encrypted off-host backups and timed restore, v0.5/v0.16 | Partial. Separate synthetic encrypted CI restore demonstrated. Off-host production recovery and WAL drill remain open |

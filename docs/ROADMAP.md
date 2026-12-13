@@ -11,6 +11,8 @@ No merge or v0.5 tag until the owner approves. Production deployment is separate
   session, TOTP replay prevention across replicas, revocation, role and object
   denials, privileged recovery, persistent audit and key rotation evidence.
 - v0.7 adds CRM transitions, duplicate review and authorized jobs.
+- Follow-up CRM work covers recurring customers, maintenance reminder preferences,
+  referral management and returning customer offers after B-12 approval.
 - v0.8 adds the actual lead API, abuse protection, delivery records, worker,
   recovery of expired leases and private Telegram integration with approved tests.
 - React migration remains tracked through v0.10. Preserve public routes, approved

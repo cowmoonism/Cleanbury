@@ -74,3 +74,81 @@ test(
     }
   },
 );
+
+test("client offer scope, treatment limits and customer policies stay aligned", async () => {
+  const page = async (name) =>
+    (await readFile(name + ".html", "utf8"))
+      .split("<main")[1]
+      .split("</main>")[0];
+  const home = await page("index");
+  const pricing = await page("pricing");
+  const faq = await page("faq");
+  const care = await page("about");
+  for (const source of [home, pricing]) {
+    assert.deepEqual(source.match(/\$\d+/g).slice(0, 6), [
+      "$220",
+      "$99",
+      "$119",
+      "$40",
+      "$279",
+      "$319",
+    ]);
+    assert.ok(source.includes('href="faq.html#discounts"'));
+  }
+  for (const source of [home, pricing, faq]) {
+    for (const rule of [
+      "new customers, senior citizens, military members and veterans",
+      "One eligible discount per transaction.",
+      "Cannot be combined with other promotions.",
+      "Excludes bundles, promotional packages and separately charged parts and materials.",
+      "Air Duct Sanitizing and Chimney Camera Inspection",
+      "10%",
+    ])
+      assert.ok(source.includes(rule), rule);
+  }
+  assert.ok(
+    faq.includes(
+      "does not waive rights or remedies that cannot legally be waived",
+    ),
+  );
+  assert.ok(home.includes('href="about.html#maintenance"'));
+  assert.ok(home.includes('href="air-duct-sanitizing.html"'));
+  for (const note of [
+    "Annual Home Maintenance",
+    "annual maintenance reminders",
+    "We appreciate customers who recommend Cleanbury to friends and family. Ask us about our referral rewards and returning customer offers.",
+    "written estimates upon request",
+    "30-Day Workmanship Warranty",
+  ])
+    assert.ok(care.includes(note), note);
+  for (const service of ["air-duct", "dryer-vent", "chimney"])
+    assert.ok(care.includes('href="' + service + '-cleaning.html"'));
+  const treatment = await page("air-duct-sanitizing");
+  for (const note of [
+    "EnviroCON®",
+    "Kemin Bio Solutions",
+    "9804-3",
+    "no perfumes or masking agents",
+    "pre-cleaned evaporator coils",
+    "ductwork use is for deodorizing",
+    "local authorization",
+    "From $119",
+    "get your approval first",
+  ])
+    assert.ok(treatment.includes(note), note);
+  assert.doesNotMatch(
+    treatment,
+    /EPA[- ]endorsed|eliminates all mold|sterilizes|completely harmless|prevents disease/i,
+  );
+  assert.match(
+    await page("air-duct-deodorizing"),
+    /From \$99<\/h2><p>For the entire system, when appropriate after cleaning/,
+  );
+  assert.ok(
+    (await page("chimney-cleaning")).includes(
+      "A basic visual inspection is not a substitute for a formal Level 2 chimney inspection.",
+    ),
+  );
+  for (const service of ["chimney-inspection", "chimney-camera-inspection"])
+    assert.match(await page(service), /Level 2/);
+});

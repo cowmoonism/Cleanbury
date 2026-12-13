@@ -165,3 +165,32 @@ test("reviewed Windows visual baselines", async ({ page }, info) => {
     });
   }
 });
+
+test("narrow phones and tablets retain navigation and visible service links", async ({
+  page,
+}) => {
+  for (const width of [320, 768, 800]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const route of [
+      "index",
+      "about",
+      "service-areas",
+      "air-duct-sanitizing",
+    ]) {
+      await page.goto("/" + route + ".html");
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        route + " at " + width,
+      ).toBe(true);
+    }
+    await page.getByRole("button", { name: "Toggle menu" }).click();
+    await page.locator('#nav a[href="about.html"]').click();
+    await expect(page).toHaveURL("/about.html");
+    await page.locator(".care-grid a").last().click();
+    await expect(page).toHaveURL("/chimney-cleaning.html");
+    await page.locator('a[href="faq.html#warranty"]').click();
+    await expect(page).toHaveURL("/faq.html#warranty");
+  }
+});
