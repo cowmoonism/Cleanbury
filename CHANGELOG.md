@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased staff foundation
+## [0.6.0] - 2026-12-12
 
+### Staff foundation
+
+- Require a new mailbox challenge and fresh MFA after an Owner resets a factor.
 - Integrate restricted Prisma-backed Better Auth, invitation-only accounts and session-specific MFA.
 - Add an isolated staff UI, six role scopes, session and access management, synthetic recovery and security history.
 - Exercise real Next requests, PostgreSQL authorization, key overlap and browser MFA in CI. No production access.
 
-## Unreleased client content
+### Approved client content
 
 - Clarify post-cleaning treatment, deodorizing, inspection limits, customer care and existing discount eligibility.
 - Add annual maintenance planning and referral information. Preserve prices and warranty terms.
