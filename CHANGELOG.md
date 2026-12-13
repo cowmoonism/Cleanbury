@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased client content
+
+- Clarify post-cleaning treatment, deodorizing, inspection limits, customer care and existing discount eligibility.
+- Add annual maintenance planning and referral information. Preserve prices and warranty terms.
+- Document all 30 pages, label evidence, commercial restrictions and future CRM tasks. No operational messaging.
+
 ## [0.5.0] - 2026-12-12
 
 - Add versioned PostgreSQL migrations, offer and price history, customer properties and independent lead lifecycle.
