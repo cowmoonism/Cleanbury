@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
+import { deliverySuite } from "./delivery.mjs";
 import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
@@ -26,7 +27,9 @@ const env = {
   CRM_DATABASE_URL: url("cb_crm"),
   OWNER_TEST_MAILBOX: email,
 };
-delete env.DATABASE_URL;
+env.DATABASE_URL = url("cb_runtime");
+env.INTAKE_KEY = fresh();
+env.INTAKE_DESTINATION = "MOCK";
 delete env.AUTH_TEST_DATABASE_URL;
 const sql = new pg.Client({ connectionString: url("cb_migrate") });
 await sql.connect();
@@ -313,6 +316,17 @@ try {
   await post(tech, "revoke", { id: foreign }, 403);
   await pageStatus(owner, "/admin", 200);
   await crmSuite({ origin, url, owner, guest, tech, query, page, pageStatus });
+  await deliverySuite({
+    origin,
+    url,
+    owner,
+    guest,
+    tech,
+    query,
+    page,
+    pageStatus,
+    browser,
+  });
   await post(owner, "deactivate", { id: techId, password });
   await pageStatus(tech, "/admin", 307);
   await post(tech, "login", { email: techEmail, password }, 403);

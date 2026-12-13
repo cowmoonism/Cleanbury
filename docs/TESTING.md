@@ -1,5 +1,30 @@
 # Verification record and strategy
 
+## v0.8 evidence, 2026-12-13
+
+At 6823052 the Windows build and isolated PostgreSQL suite exercised browser intake,
+CRM visibility, rollback, key races and conflict, request guards, two competing claims,
+worker restart, explicit denial, lost acknowledgement, stale lease rejection, shared
+429 pause, five attempts and audited Owner recovery. Injected Telegram responses and
+network failures only. Regression coverage includes staff MFA, revocation, role changes,
+dispatcher scope, recovery and key rotation. See tests/staff/delivery.mjs and the
+[PR runs](https://github.com/cowmoonism/Cleanbury/pull/11/checks) for repeatable evidence.
+
+The earlier WebKit run exceeded a single 120 s test budget. In the instrumented
+30-page sweep navigation totaled 9.45 s and axe 143.02 s. Six groups retained every
+page, rule and the same per-test timeout. Local WebKit completed nine tests, with
+one platform-specific visual exclusion. Chromium and mobile on Windows passed all
+four visual and narrow-screen checks. This isolates the observed test bottleneck.
+It does not establish load capacity or certify WCAG compliance.
+
+The existing local demo used a verified encrypted snapshot before the upgrade.
+User, Account, TwoFactor, Lead, Customer, Property and Job digests matched before
+and after migration. One new synthetic mobile inquiry on port 17849 produced a receipt,
+RETRY_DUE then DELIVERED across separate MOCK worker processes. Anonymous access to
+notification history redirected to login. No existing Owner credentials were used.
+Live Telegram, real-device assistive technology, paid hosting and production operations
+remain unverified. See [preview evidence](PREVIEW_DEPLOYMENT.md) for the static branch.
+
 ## CRM Core acceptance
 
 After the populated migration and encrypted restore drill, CI runs tests/staff/suite.mjs

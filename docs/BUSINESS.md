@@ -1,5 +1,14 @@
 # Business facts and confirmation register
 
+## Website inquiries in the v0.8 local demo
+
+The receipt acknowledges a service inquiry. It promises neither an appointment nor a quote.
+The first name, one contact method, service and explicit service-contact permission are
+required. No marketing subscription is created. Save version service-request-v1 and server
+time. Legal approval of wording, deletion and retention under B-07 remains outstanding.
+Keep the 13 inquiry-only options without price revisions until approved. No change to
+package prices, commercial terms, warranties, licensing claims or referral policies.
+
 Source: owner-supplied master instructions, existing v0.2 website and two-page
 Cleanbury_Website_Brief (1).pdf, read and visually reviewed on 2026-12-11.
 Brief SHA-256: `5a8bcce518a5b9e391804d4bfa44154553e55870b0a51b1f82b828bc6a07b353`.

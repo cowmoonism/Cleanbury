@@ -32,3 +32,7 @@
 .header .brand{min-width:0;flex-shrink:0}
 @media(max-width:1100px){.header .brand img{width:158px}}
 @media(max-width:720px){.header .brand img{width:144px}}
+
+.fields [hidden]{display:none}.fields .inquiry-check{display:flex;align-items:center;gap:10px}.fields .inquiry-check input{width:20px;height:20px;flex-shrink:0}.fields button:disabled{opacity:.7;cursor:wait}.form-status:focus{outline:2px solid #237956;outline-offset:3px}
+
+form.fields[hidden]{display:none}.form-status.received{background:#f7f8f2;color:#123b30;padding:18px;border-radius:12px;line-height:1.7;font-weight:700;overflow-wrap:anywhere}.modal .form-status{scroll-margin:24px}

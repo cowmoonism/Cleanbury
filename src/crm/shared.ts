@@ -5,13 +5,16 @@ export const areas = [
   "properties",
   "jobs",
   "catalog",
+  "notifications",
 ] as const;
 export type Area = (typeof areas)[number];
-export type Entity = Exclude<Area, "dashboard" | "catalog">;
+export type Entity = Exclude<Area, "dashboard" | "catalog" | "notifications">;
 export function isArea(name: string): name is Area {
   return areas.some((a) => a === name);
 }
 export function allowed(role: string, area: Area) {
+  if (area === "notifications")
+    return ["OWNER", "ADMINISTRATOR"].includes(role);
   if (["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role)) return true;
   return role === "DISPATCHER" && area !== "jobs";
 }
@@ -56,6 +59,7 @@ export const labels = {
   properties: "Properties",
   jobs: "Jobs",
   catalog: "Service catalog",
+  notifications: "Notifications",
 };
 export const pageSize = 10;
 export type Data = Record<string, string>;

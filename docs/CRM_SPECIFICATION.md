@@ -1,5 +1,16 @@
 # CRM Core
 
+## Website operations in v0.8
+
+Authorized staff can follow website inquiries through the existing lead lifecycle.
+An inquiry-only service requires an approved priced selection for job lines.
+New website leads, pending deliveries and records requiring attention use database
+counts for permitted roles. Open Notifications, search by CB reference and select
+a status. Pages contain ten records. Detail displays up to 100 recent attempts and
+100 manual retries with UTC times, outcome, reason and next eligibility. Ambiguous
+outcomes are distinguished from definite failures. Check for a prior message before
+Owner recovery. A retry never creates a lead or changes the business status.
+
 ## Implemented in the v0.7 development branch
 
 Use the [local demo](CRM_DEMO.md) and [operational permissions](RBAC.md).

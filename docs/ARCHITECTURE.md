@@ -1,5 +1,14 @@
 # Cleanbury Platform architecture proposal
 
+## v0.8 local extension to CRM Core
+
+The public form calls a same-origin Next.js adapter. The domain transaction commits
+before the browser sees a reference. A second Node process from this repository polls
+PostgreSQL independently of HTTP requests. No broker or inline network send is required.
+Delivery status is read through the existing CRM service. The static Render build has
+none of these routes. See [ADR-0004](ADR/0004-website-delivery.md) and [runbook](RUNBOOK.md).
+Earlier milestones below describe the architecture at their release dates.
+
 ## CRM Core development boundary
 
 The staff shell under /admin/crm renders authorized navigation. The same Next.js process
@@ -171,7 +180,7 @@ erDiagram
   User ||--o{ Expense : submits
   Expense ||--o{ Attachment : proves
   CMSPage ||--o{ ContentRevision : versions
-  OutboxEvent ||--o{ NotificationDelivery : attempts
+  OutboxEvent ||--o{ DeliveryAttempt : attempts
 ```
 
 Leads need not already have a customer/property. Define FK/uniqueness/check constraints,

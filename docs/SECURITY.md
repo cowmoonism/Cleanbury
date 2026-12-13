@@ -1,5 +1,24 @@
 # Security requirements and verification plan
 
+## Local website and worker controls
+
+Default closed. APP_ENV development or test, a loopback AUTH_BASE_URL, private
+INTAKE_KEY and matching destination are required. Test suites use MOCK only. A
+service request never uses session privileges. Reject foreign origins and unexpected
+fields. PostgreSQL limits accepted traffic into validation to 180/minute globally
+and 8/minute per HMAC of normalized phone or lowercased email. Expired buckets are
+cleaned on use. No forwarded client address is trusted. These controls cannot stop
+distributed abuse or exhaustion of the shared limit. Require a reviewed edge policy,
+load tests and retention rules before public use.
+
+cb_runtime can hit the limiter and insert website evidence, without worker privileges.
+cb_crm can read selected event fields, attempts, health and retries and invoke the
+conditional retry routine. It cannot select lease tokens. cb_worker has only schema
+usage and claim/finish execution for this workflow. Definer routines use a fixed
+search path and qualified names. Keep cb_migrate, cb_backup and cb_auth separate.
+Do not capture bot request URLs, raw provider errors, submission bodies or DB secrets.
+A leaked worker credential requires revocation and reconciliation of pending sends.
+
 ## CRM controls in development
 
 Use [role and relationship checks](RBAC.md) on each request. Staff access stays on loopback.

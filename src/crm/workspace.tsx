@@ -26,9 +26,28 @@ const singular = {
   properties: "property",
   dashboard: "lead",
   catalog: "service",
+  notifications: "notification",
 };
 const filters: Partial<Record<Area, string[]>> = {
-  leads: ["NEW", "CONTACTED", "QUALIFIED", "FOLLOW_UP", "CONVERTED", "LOST"],
+  notifications: [
+    "PENDING",
+    "LEASED",
+    "RETRY_DUE",
+    "DELIVERED",
+    "FAILED",
+    "AMBIGUOUS",
+    "WAITING",
+    "ATTENTION",
+  ],
+  leads: [
+    "WEBSITE_NEW",
+    "NEW",
+    "CONTACTED",
+    "QUALIFIED",
+    "FOLLOW_UP",
+    "CONVERTED",
+    "LOST",
+  ],
   customers: ["ACTIVE", "ARCHIVED"],
   properties: ["CT", "MA", "RI"],
   jobs: ["ACTIVE", "OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"],
@@ -40,6 +59,7 @@ const paths = {
     "M2 21v-2a6 6 0 0112 0v2M12 7a4 4 0 11-8 0 4 4 0 118 0M16 4a4 4 0 010 7M17 14q5 1 5 7",
   properties: "M2 11l10-9 10 9M5 9v12h14V9M10 21v-7h4v7",
   jobs: "M3 7h18v14H3zM8 7V3h8v4M3 12h18M12 11v3",
+  notifications: "M3 5h18v14H3zM3 5l9 8 9-8",
   catalog: "M3 3h8l10 10-8 8L3 11zM7 7h1v1H7z",
 };
 const link = (area: Area, id = "", filter = "") =>
@@ -490,7 +510,7 @@ export function Workspace({
   }, [area, id, query, version]);
   const f = view?.fields || {};
   const page = Number(query.page);
-  const canJob = allowed(role, "jobs");
+  const canJob = allowed(role, "jobs") && f.canCreateJob === "yes";
   function change(next: typeof query) {
     setView(undefined);
     setError("");
@@ -522,7 +542,9 @@ export function Workspace({
     }
   }
   const history = (
-    <Card title="Recent activity">
+    <Card
+      title={area === "notifications" ? "Attempt history" : "Recent activity"}
+    >
       {view?.history?.length ? (
         view.history.map((e, i) => (
           <div key={i} className="event">
@@ -633,6 +655,7 @@ export function Workspace({
             </div>
             {!id &&
               area !== "catalog" &&
+              area !== "notifications" &&
               (dashboard ? (
                 <a className="primary" href={link("leads")}>
                   Open lead inbox →
@@ -802,7 +825,27 @@ export function Workspace({
                         <p>No linked records.</p>
                       )}
                     </Card>
-                    {f.status !== "ARCHIVED" && (
+                    {area === "notifications" && f.retry === "yes" && (
+                      <Card title="Delivery recovery">
+                        <p>
+                          Check the private channel and correct the failure
+                          first. A retry may send a duplicate.
+                        </p>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void act(
+                              "retry",
+                              { expected: f.attempts },
+                              "Confirm that another delivery is appropriate. A duplicate may result.",
+                            )
+                          }
+                        >
+                          Retry delivery
+                        </button>
+                      </Card>
+                    )}
+                    {area !== "notifications" && f.status !== "ARCHIVED" && (
                       <Card title="Operational notes">
                         <form
                           method="post"

@@ -31,6 +31,7 @@ export type Submission = Partial<Record<Field, string>> & {
 export type Context = {
   requestKey: string;
   source: "website" | "demo" | "test";
+  web?: { page: string; destination: "MOCK" | "TEST"; property?: string };
   consent?: { version: string; at: Date };
 };
 type Outcome =
@@ -174,7 +175,11 @@ export async function acceptLead(
   const data = normalize(input, ctx);
   if (!data) return finish({ status: "invalid" });
   const digest = createHash("sha256")
-    .update(JSON.stringify(data))
+    .update(
+      JSON.stringify(
+        ctx.web ? { ...data, consentAt: undefined, web: ctx.web } : data,
+      ),
+    )
     .digest("hex");
   try {
     // Serialize only requests with this key. READ COMMITTED sees the prior commit after waiting.
@@ -202,6 +207,11 @@ export async function acceptLead(
           data: { ...data, digest, reference },
           select: { id: true },
         });
+        if (ctx.web)
+          await tx.websiteSubmission.create({
+            data: { leadId, ...ctx.web },
+            select: { leadId: true },
+          });
         await tx.outboxEvent.create({ data: { leadId }, select: { id: true } });
         await tx.auditEvent.create({
           data: { leadId, correlationId },

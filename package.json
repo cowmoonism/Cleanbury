@@ -1,6 +1,6 @@
 {
   "name": "cleanbury-platform",
-  "version": "0.7.0-dev.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -25,7 +25,7 @@
     "test:browser": "playwright test",
     "test:auth": "node --test experiments/auth/auth.test.mjs",
     "staff:bootstrap": "node --conditions=react-server scripts/bootstrap.ts",
-    "test:staff": "node tests/staff/suite.mjs"
+    "test:staff": "node --conditions=react-server tests/staff/suite.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

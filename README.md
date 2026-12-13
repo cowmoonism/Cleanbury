@@ -1,8 +1,9 @@
 # Cleanbury Platform
 
 Commercial field service platform for Cleanbury Professional Cleaning Services.
-The v0.4 foundation serves the original public pages through Next.js. Forms preview
-requests locally. Run Node 24, `npm ci`, `npm run db:generate` and `npm run dev`, then open
+The v0.4 foundation serves the original public pages through Next.js. Static and unconfigured builds preview requests locally. The [v0.8 demo](docs/CRM_DEMO.md)
+accepts synthetic website inquiries on loopback with a separate MOCK worker.
+See the [operator runbook](docs/RUNBOOK.md) before upgrading. Production intake is disabled. Run Node 24, `npm ci`, `npm run db:generate` and `npm run dev`, then open
 http://127.0.0.1:3000/. The original HTML can also be opened directly.
 
 Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck`,

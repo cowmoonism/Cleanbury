@@ -4,6 +4,50 @@ import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
+import { parseEnv } from "node:util";
+const deliveryFile = ".local/delivery-dev.json";
+function provision(id) {
+  if (existsSync(deliveryFile)) return;
+  const intake = fresh(),
+    worker = fresh();
+  // v0.7 generated but never retained the unused development intake password.
+  // Only the validated, isolated demo container is eligible for this upgrade.
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      id,
+      "psql",
+      "-X",
+      "-U",
+      "postgres",
+      "-d",
+      "cleanbury_dev",
+      "-v",
+      "ON_ERROR_STOP=1",
+    ],
+    {
+      input: `BEGIN;
+ SET LOCAL log_statement='none';
+ SET LOCAL log_min_error_statement='panic';
+ CREATE ROLE cb_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD '${worker}';
+ GRANT CONNECT ON DATABASE cleanbury_dev TO cb_worker;
+ ALTER ROLE cb_runtime PASSWORD '${intake}';
+ COMMIT;`,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  writeFileSync(
+    deliveryFile,
+    JSON.stringify({
+      DATABASE_URL: url("cb_runtime", intake),
+      WORKER_DATABASE_URL: url("cb_worker", worker),
+      INTAKE_KEY: fresh(),
+    }),
+    { mode: 0o600, flag: "wx" },
+  );
+}
 const file = ".local/crm-dev.json",
   name = "cleanbury-crm-dev",
   image =
@@ -126,13 +170,26 @@ async function main() {
     "MIGRATION_DATABASE_URL",
   ])
     delete base[key];
+  for (const k of Object.keys(base))
+    if (
+      k.startsWith("TELEGRAM_") ||
+      k.startsWith("AUTH_") ||
+      k === "WORKER_DATABASE_URL"
+    )
+      delete base[k];
   if (command === "init" || command === "upgrade") {
+    provision(config.id);
     const env = { ...base, MIGRATION_DATABASE_URL: config.migration };
     run("node_modules/prisma/build/index.js", ["migrate", "deploy"], env);
     const db = new pg.Client({ connectionString: config.migration });
     await db.connect();
     try {
-      for (const f of ["access", "staff-access", "crm-access"])
+      for (const f of [
+        "access",
+        "staff-access",
+        "crm-access",
+        "notification-access",
+      ])
         await db.query(readFileSync("prisma/" + f + ".sql", "utf8"));
     } finally {
       await db.end();
@@ -141,9 +198,42 @@ async function main() {
     console.log("Local catalog and isolated roles ready.");
     return;
   }
+  const delivery = JSON.parse(readFileSync(deliveryFile, "utf8"));
+  const live = process.argv.includes("--telegram-test");
+  const origin = "http://127.0.0.1:17849";
+  const destination = live ? "TEST" : "MOCK";
+  if (command === "worker") {
+    const secrets = live
+      ? parseEnv(readFileSync(".local/telegram.env", "utf8"))
+      : {};
+    const args = ["--conditions=react-server", "scripts/worker.ts"];
+    if (process.argv.includes("--once")) args.push("--once");
+    const child = spawn(process.execPath, args, {
+      stdio: "inherit",
+      env: {
+        ...base,
+        AUTH_BASE_URL: origin,
+        CRM_BASE_URL: origin,
+        WORKER_DATABASE_URL: delivery.WORKER_DATABASE_URL,
+        INTAKE_DESTINATION: destination,
+        TELEGRAM_NOTIFICATIONS_ENABLED: live ? "true" : "false",
+        TELEGRAM_BOT_TOKEN: secrets.TELEGRAM_BOT_TOKEN,
+        TELEGRAM_LEADS_CHAT_ID: secrets.TELEGRAM_LEADS_CHAT_ID,
+        MOCK_RESULT:
+          process.argv.slice(3).find((x) => !x.startsWith("--")) || "success",
+      },
+    });
+    child.on("exit", (code) => {
+      process.exitCode = code ?? 1;
+    });
+    return;
+  }
   const env = {
     ...base,
     ...config.app,
+    INTAKE_DESTINATION: destination,
+    INTAKE_KEY: delivery.INTAKE_KEY,
+    DATABASE_URL: delivery.DATABASE_URL,
     AUTH_BASE_URL: "http://127.0.0.1:17849",
   };
   if (command === "seed") {

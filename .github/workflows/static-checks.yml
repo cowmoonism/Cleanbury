@@ -43,6 +43,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .nvmrc
+      - run: node scripts/release.mjs
       - run: npm ci --strict-peer-deps
       - run: npm audit --audit-level=high
       - run: npm run format:check
@@ -74,6 +75,7 @@ jobs:
             test-results/staff-dashboard.png
             test-results/staff-mobile.png
             test-results/crm-*.png
+            test-results/delivery-*.png
           if-no-files-found: error
           retention-days: 5
       - run: npm run test:browser
