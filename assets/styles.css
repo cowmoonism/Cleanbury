@@ -7,3 +7,20 @@
 
 .skip-link{position:fixed;top:-100px;left:16px;z-index:100;background:white;padding:12px;color:var(--ink)}.skip-link:focus{top:12px}
 .service-list .card-heading{letter-spacing:normal;line-height:inherit}
+
+/* Annual maintenance and related service links */
+.care-link,.detail-note a{color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.care-link{display:inline-block;margin-top:14px;font-size:14px}
+.treatment{margin-top:26px;border-left:3px solid var(--green);padding-left:18px}
+.treatment h3{font-size:18px}.treatment p,.treatment .care-link{margin-top:6px}
+.care-intro{max-width:740px;margin-top:18px;color:var(--muted)}
+.care-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:30px}
+.care-grid>a{display:flex;flex-direction:column;align-items:flex-start;padding:26px;border-radius:14px;border:1px solid var(--line)}
+.care-grid>a:hover{border-color:var(--green);background:var(--cream)}
+.care-grid h3{margin:16px 0 8px;font-size:22px;letter-spacing:-.6px}
+.care-grid p{color:var(--muted);margin-bottom:auto;font-size:15px}
+.care-grid .symbol{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--mint);color:var(--deep)}
+.care-grid svg{width:30px;height:30px}
+.loyalty{display:grid;grid-template-columns:2fr 3fr;gap:30px;align-items:center;padding:34px;margin-top:38px;border-radius:16px;background:var(--deep);color:white}
+.loyalty h2{color:var(--lime);font-size:clamp(25px,3vw,34px);letter-spacing:-1px}
+@media(max-width:780px){.care-grid,.loyalty{grid-template-columns:1fr;gap:14px}.care-grid>a,.loyalty{padding:22px}}
