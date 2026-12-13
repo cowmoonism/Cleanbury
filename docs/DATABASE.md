@@ -1,5 +1,16 @@
 # Database model and integrity
 
+## Scheduling migration
+
+20261213050000_dispatch creates Technician, Shift, Visit and Assignment and widens
+the Activity action constraint. See the [diagram and invariants](SCHEDULING_DISPATCH.md).
+A nullable unique user link permits planning before enrollment. A visit references
+a Job, with customer and property resolved through the composite job reference.
+Indexes cover visit start/status, job/status, technician/date and assignment lookups
+in both directions. Partial unique indexes cover current assignments, dated overrides
+and effective weekday rules. SQL constraints augment the Prisma schema.
+Reapply crm-access.sql and notification-access.sql in order after migrating.
+
 ## v0.8 extension
 
 20261213010000_notifications backfills operation=accept on original events, replaces

@@ -1,5 +1,12 @@
 # Cleanbury Platform architecture proposal
 
+## Scheduling service in v0.9
+
+The existing authenticated CRM transport revalidates sessions under the shared
+transaction lock before delegating to board.ts or schedule.ts. The field projection
+is server-selected. See [ADR-0005](ADR/0005-dispatch.md) for the clock, concurrency
+and calendar decisions. No additional service, provider, role login or broker.
+
 ## v0.8 local extension to CRM Core
 
 The public form calls a same-origin Next.js adapter. The domain transaction commits

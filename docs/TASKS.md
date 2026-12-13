@@ -1,9 +1,11 @@
 # Actionable tasks
 
-Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. Retarget PR #11 to main once branding PR #9 lands and recheck CI. Require separate release approval.
+Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 requires separate owner approval.
 
 | Work | Acceptance | State |
 |---|---|---|
+| S-01 R-09 | Day, week and month, hours, crew changes, stale edits, buffers, DST, field scope and cancellation tested | Local acceptance pending. See SCHEDULING_DISPATCH.md |
+| S-02 R-09 | Benchmark peak workloads and verify lock wait, idempotent creation and long histories | Before live dispatch under TD-022 |
 | C-01 R-08 | Verify concurrent conversion, job snapshots, scoped dashboard, history and cross-customer constraints | Implemented in development. Owner workflow review pending |
 | L-01 R-04 | Before enabling intake, test consent, idempotent website acceptance, validation, throttling, abuse and browser feedback | Passed locally. Live launch blocked by TD-001 |
 | N-01 R-05 | Test isolated worker, attempt history, privacy, leases, bounded retries and dead letters against a fake destination | Verified with MOCK. Real Telegram test deferred by owner |

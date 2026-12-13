@@ -1,5 +1,21 @@
 # Initial threat model
 
+## Scheduling threats and limits
+
+- Schedule and address enumeration, forged technician identities and role escalation
+  are restricted by verified sessions and active assignment predicates. A technician
+  cannot select another employee or submit arbitrary state, crew or job changes.
+- Unauthorized booking, cancellation, reassignment and availability manipulation
+  require a permitted role, a valid lifecycle edge and current versions. Replacing
+  a linked account with active work is blocked. Review the first link before saving.
+- Concurrent edits serialize with staff changes and are revalidated. Version mismatches
+  and buffered overlap reject the transaction. Direct database writers could evade
+  application checks. Limit privileged credentials and review activity independently.
+- Sensitive work instructions may remain on previously viewed screens. Require private
+  devices, sign-out and an approved retention policy. Keep scheduling out of website
+  outbox destinations. Any future dispatch messaging requires separate permission,
+  deduplication, redaction and delivery tests.
+
 ## v0.8 residual risks
 
 - A bot can forge Origin outside a browser, fill plausible contacts or exhaust the

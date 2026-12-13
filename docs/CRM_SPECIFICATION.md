@@ -1,5 +1,13 @@
 # CRM Core
 
+## v0.9 review
+
+[Dispatch Center](SCHEDULING_DISPATCH.md) adds technician management, booking from
+job detail or the unscheduled queue, calendar filters and a separate field schedule.
+Dashboard scheduling counts cover today, unassigned work, jobs without active visits,
+inactive crew, work in progress and completion. Dispatchers have limited job context
+and no general jobs route. Job history includes visit changes and assignment operations.
+
 ## Website operations in v0.8
 
 Authorized staff can follow website inquiries through the existing lead lifecycle.

@@ -6,7 +6,9 @@ commits and customer interfaces in English. This is a commercial project.
 ## Current scope and sources
 
 - The original static website is preserved at `v0.2.0`; see `docs/baseline-manifest.json`.
-- v0.7.0 is released. Follow docs/DATABASE.md for the service boundaries.
+- v0.8.0 is released internally with MOCK delivery. Read docs/SCHEDULING_DISPATCH.md
+  before dispatch changes. Preserve the transaction lock, version checks, role and
+  object scope, Eastern clock rules and separate assignment history. Follow docs/DATABASE.md for the service boundaries.
   Keep staff and CRM access in development/test only, with synthetic mail,
   scoped database roles and all ADR-0002 gates. Read docs/AUTHENTICATION.md and
   docs/RBAC.md before modifying authentication. Require PR, CI and resolved conversations on main.
@@ -60,7 +62,8 @@ files, so stage intended changes before the final secret check. It is not a full
 HTML validator, security scanner, accessibility certification or browser test suite.
 The four heading defects are fixed; the checker now rejects every missing h1.
 Auth experiments stay outside src. Failing security gates block release.
-Do not merge v0.8 or create v0.8.0 without the owner's final milestone approval.
+Check release metadata with node scripts/release.mjs and the proposed tag.
+Do not merge v0.9 or create v0.9.0 without the owner's final milestone approval.
 For platform milestones add type/lint/build, integration, authorization and E2E gates.
 
 Update CHANGELOG, ROADMAP, TASKS and TECH_DEBT when relevant. Report milestones in

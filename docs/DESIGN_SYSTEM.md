@@ -1,5 +1,13 @@
 # Cleanbury identity
 
+## Dispatch
+
+Use the green brand, time zone label, visible native controls and keyboard dialogs.
+Show the actual stage text, crew, visit interval and buffer values in addition to color.
+Use week and month drill-down for small screens. Keep an explicit unassigned lane,
+empty states, action reasons and conflict feedback in the open dialog. Show field
+contact details only in the authorized schedule. Preserve forms if gestures are added.
+
 ## Inquiry interaction
 
 The static preview keeps its demo notice. Only the configured loopback app enhances
