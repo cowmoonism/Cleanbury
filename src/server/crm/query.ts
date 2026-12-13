@@ -172,10 +172,9 @@ export async function read(
   if (area === "dashboard") {
     const metrics: NonNullable<View["metrics"]> = [
       {
-        label: "Active customers",
+        label: "Total customers",
         area: "customers",
-        count: await tx.customer.count({ where: { archivedAt: null } }),
-        filter: "ACTIVE",
+        count: await tx.customer.count(),
       },
       {
         label: "New leads",

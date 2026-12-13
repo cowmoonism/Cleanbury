@@ -74,7 +74,7 @@ export async function crmSuite({
   const lead = {
     firstName: "Avery",
     lastName: "Example",
-    email: "avery@example.invalid",
+    email: "ci-avery@example.invalid",
     ...address,
     requestedCode: "fresh-home",
     preferredDate: "2030-09-10",
@@ -121,7 +121,7 @@ export async function crmSuite({
   const other = {
     firstName: "Robin",
     lastName: "Sample",
-    email: "robin@example.invalid",
+    email: "ci-robin@example.invalid",
   };
   const second = await op("customers", "create", other);
   await op("customers", "create", other, 400);
@@ -257,7 +257,9 @@ export async function crmSuite({
     page: "2",
   });
   assert.ok(page2.rows.length >= 1);
-  assert.ok((await op("dashboard", "read")).metrics.length === 5);
+  const { metrics } = await op("dashboard", "read");
+  assert.equal(metrics.length, 5);
+  assert.equal(metrics[0].count, await count("Customer"));
   assert.equal(await count("OutboxEvent"), events);
   assert.equal(
     (
@@ -276,6 +278,14 @@ export async function crmSuite({
   const open = async (route) => {
     await page.goto(base + route);
     await page.locator(".crm .sheet").first().waitFor();
+    await page.locator(".crm-brand img").evaluate(async (img) => {
+      await img.decode();
+      if (
+        img.naturalWidth === 0 ||
+        img.clientWidth > img.parentElement.clientWidth
+      )
+        throw Error("Brand image is missing or overflows navigation");
+    });
   };
   await open("leads");
   await page.getByRole("button", { name: "+ New lead", exact: true }).click();
@@ -284,7 +294,7 @@ export async function crmSuite({
   for (const [k, v] of Object.entries({
     firstName: "Blair",
     lastName: "Sample",
-    email: "blair@example.invalid",
+    email: "ci-blair@example.invalid",
     ...address,
   }))
     await editor.locator('[name="' + k + '"]').fill(v);

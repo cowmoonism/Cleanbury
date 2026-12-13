@@ -1,4 +1,6 @@
 "use client";
+import Image from "next/image";
+import logo from "./cleanbury.png";
 import {
   useState,
   useRef,
@@ -584,17 +586,12 @@ export function Workspace({
     <div className="crm">
       <aside>
         <a className="crm-brand" href={link("dashboard")}>
-          <svg aria-hidden="true" viewBox="0 0 40 40">
-            <path
-              fill="currentColor"
-              d="M1 21 20 4l19 17-3 3-3-3v15H7V21l-3 3z"
-            />
-            <path
-              fill="#123b30"
-              d="M20 13q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"
-            />
-          </svg>
-          cleanbury<span>.</span>
+          <Image
+            src={logo}
+            sizes="225px"
+            alt="Cleanbury Professional Cleaning Services"
+            loading="eager"
+          />
         </a>
         <nav aria-label="CRM">
           {areas
