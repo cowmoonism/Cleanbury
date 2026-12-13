@@ -8,17 +8,17 @@ cowmoonism/Cleanbury. Treat the artifact and repository as publicly readable.
 
 ## Source and limits
 
-Use only feature/client-preview. Public inputs match v0.5.0 (fff257d).
-Do not point at
-main or authentication development. Build with `node scripts/preview.mjs`.
-Publish only `./dist`. No secrets, custom domains, database, functions, API,
-tracking or paid instance. Use the reviewed render.yaml via a Blueprint on
-this branch. Disable PR previews and require successful checks before automatic
-deployment. Keep branch write access limited to reviewed preview updates.
-The Blueprint requests checksPass. Automatic updates from a public URL remain
-unverified until a subsequent successful CI run produces a matching Render event.
-If missing, connect the scoped GitHub App and check service and Blueprint settings.
-Until confirmed, manually select only a reviewed green SHA in the service dashboard.
+Deploy only feature/client-preview. The last observed automatic deployment was
+e5f6138f2df20bd69e053c7534a5ea5514db5a85 with the original v0.5.0 public inputs.
+The updated candidate uses content from 2a825d7 (PR #5) with the same 32 paths.
+Keep it separate from main and authentication. Require owner approval for demo
+promotion. B-11 remains open for commercial use. See [coverage](CONTENT_COVERAGE.md).
+
+Use render.yaml via the existing Blueprint. Build with `node scripts/preview.mjs`
+and publish only ./dist. No secrets, custom domains, database, functions, API,
+tracking or paid instance. Keep PR previews off, autoDeployTrigger set to checksPass
+and branch writes limited to reviewed updates. If automatic promotion stalls,
+check the service events and CI before selecting any approved SHA manually.
 
 [Static sites](https://render.com/docs/static-sites) include a managed HTTPS
 onrender.com address. [Hobby](https://render.com/pricing) has a $0 base fee,
@@ -44,9 +44,10 @@ Noindex is not access control. Never include private content.
 
 Run `node tests/preview.mjs` after the build. Without PREVIEW_URL the test serves
 the artifact on loopback using configured headers. Local evidence covers both
-1440 and 390 widths, 778 anchor references per viewport, prices, resource and
-console checks, menu, FAQ, form, no submission requests and nine excluded paths.
-The same checks passed on the hosted origin, including all four prices.
+1440 and 390 widths, 789 anchor references per viewport, prices, resource and
+console checks, menu, FAQ, form, no submission requests and eleven excluded paths.
+The prior hosted revision passed at 778 references per viewport. Require all 32
+served files to match the local build byte for byte on each promotion.
 Screenshots stay under ignored .local/evidence. After linking, confirm HTTPS and
 the deployed SHA, set PREVIEW_URL to the actual origin without a trailing slash
 and rerun the browser checks anonymously. Share only after remote verification.

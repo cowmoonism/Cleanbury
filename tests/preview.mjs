@@ -144,11 +144,24 @@ try {
     );
     await page.close();
   }
+  for (const name of files) {
+    const response = await fetch(origin + "/" + name, { redirect: "error" });
+    assert.equal(response.status, 200, name);
+    assert.ok(
+      Buffer.from(await response.arrayBuffer()).equals(
+        readFileSync("dist/" + name),
+      ),
+      "Served file differs from reviewed artifact: " + name,
+    );
+  }
+  console.log("PASS byte comparison of all 32 published files");
   for (const path of [
     "/.env",
     "/.git/config",
     "/admin",
     "/admin/login",
+    "/api/staff/login",
+    "/docs/CONTENT_COVERAGE.md",
     "/api/health",
     "/api/auth/sign-in/email",
     "/prisma/schema.prisma",
