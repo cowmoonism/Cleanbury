@@ -13,4 +13,8 @@ GRANT SELECT, INSERT, UPDATE ("assigneeId","followUp") ON "LeadWork" TO cb_crm;
 GRANT SELECT, INSERT (reference,"customerId","propertyId","leadId","updatedAt"), UPDATE(stage,"updatedAt") ON "Job" TO cb_crm;
 GRANT SELECT, INSERT ON "JobLine","RecordNote" TO cb_crm;
 GRANT SELECT, INSERT (actor,entity,target,action,"correlationId",success) ON "Activity" TO cb_crm;
+GRANT SELECT, INSERT, UPDATE (name,"userId",active,skills,regions,notes,version) ON "Technician" TO cb_crm;
+GRANT SELECT, INSERT, UPDATE (removed) ON "Shift" TO cb_crm;
+GRANT SELECT, INSERT, UPDATE (released) ON "Assignment" TO cb_crm;
+GRANT SELECT, INSERT, UPDATE ("start","end","before","after",stage,instructions,notes,arrived,finished,cancelled,"cancelledBy",reason,version,"updatedAt") ON "Visit" TO cb_crm;
 COMMIT;
