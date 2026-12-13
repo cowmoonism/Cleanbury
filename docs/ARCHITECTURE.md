@@ -1,5 +1,14 @@
 # Cleanbury Platform architecture proposal
 
+## v0.5 modular monolith
+
+The public compatibility boundary is unchanged. src/server contains the database
+lifecycle, catalog query and internal intake operation described in
+[ADR-0003](ADR/0003-database-foundation.md). PostgreSQL is the sole commit
+boundary. See the [implemented ER diagram](DATABASE.md) for the nine tables.
+The wider schema and endpoints below are roadmap proposals. No parallel identity,
+worker, separate API host, customer portal or public database endpoint has been added.
+
 ## Current foundation review — 2026-12-12
 
 The implemented runtime is Next.js with strict TypeScript, an explicit public-file

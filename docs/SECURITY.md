@@ -1,5 +1,24 @@
 # Security requirements and verification plan
 
+## Database security in v0.5
+
+Runtime receives only cb_runtime and no backup, admin or migration configuration.
+Never put database URLs in public variables, client imports, traces, incident
+reports or build output. Use parameters for dynamic SQL and explicit field
+selection. Test fixtures use fixed schema names in a disposable service.
+Use allowlisted fields and server context to prevent mass assignment. Restrict
+logs to operation, correlation UUID and bounded result codes. Never emit request
+bodies, contact values, digests, SQL values, tokens or driver errors. Database
+constraint errors can include failing rows. Use terse errors, suppress statement
+and bind logging, isolate operator logs and test redaction before any real data.
+The business test DB disables normal failing-statement logs and error detail.
+
+Lead audit records commit atomically with intake. Runtime cannot update/delete
+them. A privileged database owner can modify them. Tamper resistance, operator
+attribution, alerting, access review and protected retention still need design.
+Separate credentials and backup encryption keys. Verify grants on restore.
+See [roles](DATABASE_FOUNDATION.md) and [recovery](DISASTER_RECOVERY.md).
+
 ## Current review — 2026-12-12
 
 The built website has no authentication endpoint or persisted inquiry endpoint. Security

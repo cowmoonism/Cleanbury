@@ -1,5 +1,23 @@
 # Reliable Telegram lead notifications (design, not implemented)
 
+## v0.5 persisted event boundary
+
+The internal transaction now commits Lead + OutboxEvent + AuditEvent before a
+receipt. OutboxEvent v1 stores type lead.created, version 1 and leadId as the
+entire business payload. Unique (leadId,type) is the creation key. Version is a
+decoder contract. Expand the check and deploy compatible consumers before adding a
+version. Unknown versions must stop for authorized review.
+
+PENDING and RETRY_DUE use availableAt. LEASED requires a token and expiry.
+DELIVERED and FAILED require completedAt. Retry and failure codes use a bounded
+allowlist. Claims, attempt records, network delivery and private-channel permissions
+remain v0.8. Record each attempt and delivery acknowledgement separately from
+acceptance. CRM remains authoritative. Never put a bot secret, raw error, request
+body or customer address into an event. Use the minimal authenticated link design
+below. Real credentials and external messages remain disabled.
+
+## Historical v0.4 review and future worker contract
+
 ## Foundation compatibility review — 2026-12-12
 
 The Next modular monolith plus PostgreSQL remains compatible with Website -> Secure

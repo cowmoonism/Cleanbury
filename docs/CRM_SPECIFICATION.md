@@ -1,5 +1,14 @@
 # CRM and technician portal specification (proposed)
 
+## v0.5 persistence boundary
+
+[Customers, properties and leads](DATABASE.md) are persisted only by synthetic
+fixtures and internal intake. CRM staff cannot log in yet. Conversion in the
+fixture proves ownership keys, not authorization. v0.7 needs authorized transition
+services, duplicate review, notes, assignment, immutable job lines and an audit
+trail. Customer, staff and technician identities are distinct. The grants below
+remain proposals pending B-06.
+
 Status: future requirements, not implemented. Role policy needs owner approval B-06.
 Use the same React UI primitives and validated server application operations as the
 public app, with private routes and server-side deny-by-default authorization.

@@ -1,18 +1,23 @@
 # Development roadmap
 
-Current phase: v0.4.0 foundation. v0.3.0 was merged and tagged. See FOUNDATION.md for active stages.
+v0.4.0 was released at 46ef06a. v0.5.0 is in development review.
+Database constraints, migration and recovery acceptance are in [testing](TESTING.md).
+No merge or v0.5 tag until the owner approves. Production deployment is separate.
 
-## Exit from current review
+## Next milestones
 
-Present ADR-0002, security evidence and the current PR checks for owner review.
-After the v0.4 review, v0.5 should
-then cover approved minimal domain constraints, runtime/migration role separation,
-connection pooling limits, forward migration and rollback compatibility, synthetic
-fixtures and an actual encrypted-backup restore rehearsal. No CRM/Telegram delivery
-or production deployment is included in this review. React migration is explicitly
-tracked as a remaining foundation slice, with public-page continuity preserved.
+- v0.6 integrates the conditionally approved Better Auth candidate into the
+  application with Prisma. Require invitation-only provisioning, MFA proof per
+  session, TOTP replay prevention across replicas, revocation, role and object
+  denials, privileged recovery, persistent audit and key rotation evidence.
+- v0.7 adds CRM transitions, duplicate review and authorized jobs.
+- v0.8 adds the actual lead API, abuse protection, delivery records, worker,
+  recovery of expired leases and private Telegram integration with approved tests.
+- React migration remains tracked through v0.10. Preserve public routes, approved
+  pricing and visual/keyboard checks. No production acceptance until launch gates.
 
 ## Historical v0.3 planning record
+
 
 
 Current phase: **v0.3.0 repository initialization, audit and architecture planning**.

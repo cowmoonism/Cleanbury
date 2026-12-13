@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased - v0.5 database and backend foundation
+
+- Add versioned PostgreSQL migrations, offer and price history, customer properties and independent lead lifecycle.
+- Add restricted Prisma server access, validated intake with atomic outbox and acceptance audit, and a development-only catalog initializer.
+- Exercise migration checksums, privileges, rollback, concurrent replay, DST, encrypted dump/restore and restored queries in the required job.
+- Preserve the website preview and isolated authentication gates. No public intake, delivery worker, staff routes or deployment.
+
 ## [0.4.0] - 2026-12-12
 
 - Serve the existing site through Next.js and verify HTTP parity in CI.
