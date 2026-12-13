@@ -1,5 +1,9 @@
 # Technical debt register
 
+TD-018 (P2, open). The preview derives metadata and form controls from legacy HTML.
+Markup changes could lose privacy controls. Block failed preview builds, verify
+hosted headers and replace transforms during the React migration by v0.10.
+
 Updated 2026-12-12. P0 blocks the affected release; P1 must be resolved before
 production use. The v0.5 milestone does not include accepting real leads. A scope
 boundary is not a waiver to launch missing functionality. No severity was reduced

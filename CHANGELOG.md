@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased client preview
+
+- Render Static Site export from approved hashes with public-only allowlist, demo safeguards and Chromium checks.
+
 ## [0.5.0] - 2026-12-12
 
 - Add versioned PostgreSQL migrations, offer and price history, customer properties and independent lead lifecycle.

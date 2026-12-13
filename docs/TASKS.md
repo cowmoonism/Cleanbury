@@ -1,5 +1,8 @@
 # Actionable tasks
 
+Preview R-02/17. Verify the authenticated free workspace, approved commit, HTTPS
+and anonymous live suite before sharing. See [preview](PREVIEW_DEPLOYMENT.md).
+
 v0.4.0 is released. v0.5 changes require owner review before merge.
 
 | Work | Acceptance | State |
