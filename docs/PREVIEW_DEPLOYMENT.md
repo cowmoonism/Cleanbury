@@ -10,7 +10,7 @@ cowmoonism/Cleanbury. Treat the artifact and repository as publicly readable.
 
 Deploy only feature/client-preview. The last observed automatic deployment was
 e5f6138f2df20bd69e053c7534a5ea5514db5a85 with the original v0.5.0 public inputs.
-The updated candidate uses content from 2a825d7 (PR #5) with the same 32 paths.
+The updated candidate uses content from 459268d (PR #5) with the same 32 paths.
 Keep it separate from main and authentication. Require owner approval for demo
 promotion. B-11 remains open for commercial use. See [coverage](CONTENT_COVERAGE.md).
 
