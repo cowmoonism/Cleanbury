@@ -58,8 +58,9 @@ enabled and invalidates sessions. A password change also signs the user out.
 Use a recovery code once at the MFA challenge if the authenticator is unavailable.
 For a lost factor and codes, require independent identity verification by an
 authorized Owner. Record the decision outside the test mailbox. Reset locks the
-target, removes the factor and invalidates sessions. Check identity again before
-activation and require fresh enrollment. Never bypass the last Owner guard.
+target, replaces the old credential with an unretained random hash and removes
+the factor and sessions. Verify identity before activation. The user must then
+request a fresh password reset link and enroll a new factor. Never bypass the last Owner guard.
 If the only Owner loses all factors, suspend access and escalate for an approved
 recovery plan. Bootstrap cannot override existing accounts.
 

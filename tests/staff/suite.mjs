@@ -145,6 +145,18 @@ try {
   await pageStatus(guest, "/admin", 307);
   await pageStatus(guest, "/api/auth/sign-up/email", 404);
   await post(guest, "register", {}, 403);
+  for (const route of [
+    "sign-up/email",
+    "sign-in/email",
+    "two-factor/disable",
+    "reset-password",
+  ]) {
+    const raw = await guest.post("/api/auth/" + route, {
+      data: {},
+      headers: { origin },
+    });
+    assert.equal(raw.status(), 404);
+  }
   await post(
     guest,
     "login",
@@ -346,6 +358,32 @@ try {
     ])
   ).rows[0];
   assert.ok(!locked.enabled && !locked.twoFactorEnabled);
+  await post(owner, "activate", { id: techId, password });
+  // Simulate the next rate-limit window in the disposable test database.
+  await query('UPDATE "Throttle" SET "expiresAt"=now()');
+  const recovered = await client();
+  await post(recovered, "login", { email: techEmail, password }, 403);
+  await post(recovered, "recover", { email: techEmail });
+  const replacement = fresh();
+  await post(recovered, "reset", {
+    token: token(techEmail, "reset-password"),
+    password: replacement,
+  });
+  await post(recovered, "login", { email: techEmail, password: replacement });
+  await pageStatus(recovered, "/admin/settings/users", 307);
+  await post(recovered, "backup", { code: setup.codes[4] }, 403);
+  await post(
+    recovered,
+    "invite",
+    { email: "other@example.invalid", role: "MANAGER", password: replacement },
+    403,
+  );
+  const renewed = await post(recovered, "enroll", { password: replacement });
+  await post(recovered, "totp", { code: totp(renewed.secret) });
+  await pageStatus(recovered, "/admin/settings/users", 200);
+  console.log(
+    "PASS previous password, codes and privileged access denied until recovery and fresh MFA",
+  );
   console.log(
     "PASS individual/global revocation, administrator scope, role change and factor reset lock",
   );

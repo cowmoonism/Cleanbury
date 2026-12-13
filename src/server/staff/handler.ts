@@ -1,6 +1,6 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
-import { verifyPassword } from "better-auth/crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import {
   staff,
   lock,
@@ -154,6 +154,21 @@ async function manage(
         if (action === "reset-factor") {
           if (role !== "OWNER") throw Error();
           await tx.twoFactor.deleteMany({ where: { userId: b.id } });
+          // Reactivation alone must never let the previous password enroll a new factor.
+          await tx.account.update({
+            where: {
+              providerId_accountId: {
+                providerId: "credential",
+                accountId: b.id,
+              },
+            },
+            data: {
+              password: await hashPassword(
+                randomBytes(48).toString("base64url"),
+              ),
+            },
+            select: { id: true },
+          });
         }
         await tx.user.update({
           where: { id: b.id },
