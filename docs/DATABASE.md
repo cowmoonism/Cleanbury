@@ -102,3 +102,34 @@ revisions must never recalculate issued totals. No financial snapshots exist yet
 Retention periods and erasure exceptions require owner/legal review. Archive, minimize,
 authorize and audit access. A future approved erasure process must address immutable
 submissions and restored backups without silently deleting financial evidence.
+
+## v0.6 identity boundary and event review
+
+20261212030000_staff adds User, Account, Session, Verification, TwoFactor,
+StaffInvite, SecurityEvent, Throttle and SpentCode. User owns credential accounts,
+sessions and at most one factor. Invitation email and digest bind onboarding.
+Session.verifiedAt and seenAt are separate from account-wide factor state.
+Apply prisma/staff-access.sql after prisma/access.sql on upgrade and restore.
+cb_auth can select, insert and update users, accounts and invites. Session,
+verification, factor and transient state also allow deletion. SecurityEvent
+permits reads and limited inserts only. No business data access. cb_runtime has
+no staff grant. cb_backup is privileged for reads and must stay offline.
+Provision separate CRM and delivery identities when their operations exist.
+Rollback disables staff access and preserves these additive tables.
+
+The diagram describes exactly one v1 acceptance pair. Lead collections already
+use foreign keys plus distinct type/action constraints. For repeated transitions
+first add a nullable operation identifier to both event tables, backfill a stable
+acceptance identity per lead and verify counts. Add unique keys on lead, type
+or action, and operation identifier. Keep acceptance-specific uniqueness and
+narrow the deferred completeness check to the original pair. Deploy compatible
+readers, expand allowed event kinds and require operation identifiers before
+retiring old unique keys. Reuse the same operation on retry. Test duplicate,
+concurrent and independent actions together with rollback before enabling writers.
+
+Correct profiles separately from the historical submission. Under B-07 design
+a restricted, authorized erasure process covering source and derived fields,
+logs, queued payloads, exports and backups. Record minimal non-identifying proof,
+respect holds and replay erasures after restore before access. Review the
+immutability trigger and pseudonymous digests in a versioned migration. No
+retention period or blanket deletion privilege is implied.

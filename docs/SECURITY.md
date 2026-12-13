@@ -21,10 +21,16 @@ See [roles](DATABASE_FOUNDATION.md) and [recovery](DISASTER_RECOVERY.md).
 
 ## Current review — 2026-12-12
 
-The built website has no authentication endpoint or persisted inquiry endpoint. Security
-experiments live under experiments and are excluded from public-file staging. The
-HTTP suite checks that these files and /api/auth/sign-in/email return 404. Synthetic
-mail/password/MFA/session material exists only in the test process and disposable DB.
+The staff facade and admin routes are present in Next. Access is restricted to
+loopback test/development configuration. The separate Render demo serves neither.
+See [staff operations](AUTHENTICATION.md). The native provider and experiments
+stay inaccessible over HTTP. Keep the synthetic mailbox private.
+Staff cookies use HttpOnly, SameSite=Lax and Secure on HTTPS. Loopback HTTP tests
+cannot prove deployed TLS behavior. Enforce exact Origin, JSON and bounded bodies.
+Shared sixty-second database limits allow 240 total validated requests, six
+logins and three recoveries per address and twenty per other action bucket.
+Anonymous MFA traffic can contend for a shared bucket. Production needs trusted
+edge throttling and abuse review. CSP permits inline Next scripts pending nonces.
 
 Main protection, administrator enforcement and both Dependabot settings were read
 back. CI has a read-only token, SHA-pinned official actions, no deployment credentials,
@@ -32,8 +38,8 @@ no pull_request_target execution and no privileged production environment. CI's
 loopback trust database is disposable and must never become production configuration.
 The local scanner is signature-based and does not prove absence of every secret.
 
-Auth release acceptance remains fail-closed. Review ADR-0002 and TESTING.md before any
-staff route is introduced. Do not reduce replay, session revocation or object-ownership
+Auth release acceptance remains fail-closed. Review ADR-0002 and TESTING.md before
+changing or enabling staff routes. Do not reduce replay, session revocation or object-ownership
 requirements to make a candidate pass. Production policy needs independently reviewed
 recovery, proxy trust, audit retention and immediate deactivation semantics.
 

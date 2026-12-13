@@ -13,7 +13,7 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-04 | Accepted lead persisted before success, ID, validation, rate limit, deduplication/idempotency | 0.8 | Preview only |
 | R-05 | Lead and outbox created in one transaction; Telegram failure cannot lose lead | 0.8 | Internal v0.5 transaction and failed event tested. No public intake or real delivery |
 | R-06 | Telegram retries/backoff/retry-after, minimal personal data, authenticated lead link and delivery administration | 0.8 | Not implemented |
-| R-07 | Invitation-only accounts, privileged MFA, revocation/recovery, deny-by-default RBAC and object tests | 0.6 | Isolated evaluation in ADR-0002. Staff endpoints and production recovery pending |
+| R-07 | Invitation-only accounts, privileged MFA, revocation/recovery, deny-by-default RBAC and object tests | 0.6 | Staff integration tested in CI. Production identity operations pending TD-016 |
 | R-08 | Leads/customers/multiple properties/jobs with independent states, notes, activity and duplicate detection | 0.7 | v0.5 lead, property and customer keys implemented. CRM workflows deferred |
 | R-09 | Calendar, assignments, availability, concurrent conflict prevention, reschedule/cancel, DST | 0.9 | Not implemented |
 | R-10 | CMS typed fields, safe rendering, drafts, publication grants, revision rollback | 0.10 | Not implemented |

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased staff foundation
+
+- Integrate restricted Prisma-backed Better Auth, invitation-only accounts and session-specific MFA.
+- Add an isolated staff UI, six role scopes, session and access management, synthetic recovery and security history.
+- Exercise real Next requests, PostgreSQL authorization, key overlap and browser MFA in CI. No production access.
+
 ## [0.5.0] - 2026-12-12
 
 - Add versioned PostgreSQL migrations, offer and price history, customer properties and independent lead lifecycle.

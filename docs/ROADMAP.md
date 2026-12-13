@@ -1,8 +1,8 @@
 # Development roadmap
 
-v0.4.0 was released at 46ef06a. v0.5.0 is in development review.
+v0.4.0 was released at 46ef06a. v0.5.0 was released at fff257d.
 Database constraints, migration and recovery acceptance are in [testing](TESTING.md).
-No merge or v0.5 tag until the owner approves. Production deployment is separate.
+No merge or v0.6 tag until the owner approves. Production deployment is separate.
 
 ## Next milestones
 

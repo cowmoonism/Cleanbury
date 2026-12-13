@@ -1,5 +1,15 @@
 # Cleanbury Platform architecture proposal
 
+## v0.6 staff boundary
+
+Next server-rendered staff pages and a narrow action route call the staff service.
+The service owns authorization, role transitions, MFA assurance and audit. Better
+Auth owns password verification, sessions and factors via the PostgreSQL Prisma
+adapter. Email uses a delivery interface with a local-only implementation.
+The separate cb_auth pool isolates identity rows from lead intake grants.
+One process still shares a trust boundary. No separate identity host is required.
+See [operations](AUTHENTICATION.md) and [active permissions](RBAC.md).
+
 ## v0.5 modular monolith
 
 The public compatibility boundary is unchanged. src/server contains the database
@@ -9,7 +19,7 @@ boundary. See the [implemented ER diagram](DATABASE.md) for the nine tables.
 The wider schema and endpoints below are roadmap proposals. No parallel identity,
 worker, separate API host, customer portal or public database endpoint has been added.
 
-## Current foundation review — 2026-12-12
+## Historical foundation review — 2026-12-12
 
 The implemented runtime is Next.js with strict TypeScript, an explicit public-file
 allowlist and a process-only liveness route. No CRM/auth/worker is exposed. Module
