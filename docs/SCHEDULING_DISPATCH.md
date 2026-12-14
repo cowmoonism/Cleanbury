@@ -45,7 +45,22 @@ times. No payment, invoice, customer, job or lead is deleted by cancelling a vis
    job and previous times in history. New eligibility is checked on every move.
 5. Resolve a conflict by reviewing the named time, buffers, crew and availability.
    Refresh after a concurrent edit. Never re-submit a stale version or assume that a
-   timed-out response failed. Visit creation has no cross-request idempotency key.
+   timed-out response failed. Retry the same form before closing it.
+
+## Booking receipts
+
+Each new form keeps one random UUID through all submissions. A new form creates
+a new operation. After a reload, consult the schedule before booking again.
+The server scopes the UUID to the authenticated planner and the book operation.
+Inside the existing transaction lock, after live authorization, compare a SHA-256
+digest over the job, normalized Eastern slot, buffers, notes, instructions and
+sorted crew. An identical retry returns the original visit ID even after a move.
+A changed request conflicts. No extra notes or customer details enter receipts.
+An insert failure rolls back the assignments, visit and events. Keep receipts
+for the visit lifetime without automatic expiry pending B-07. Never reuse keys.
+Other operations still use version checks.
+
+## Visit transitions
 
 | From | Allowed next stages |
 |---|---|

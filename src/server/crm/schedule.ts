@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import {
@@ -374,7 +375,7 @@ export async function writeSchedule(
   fields(
     b,
     create
-      ? "jobId " + visitFields
+      ? "jobId requestKey " + visitFields
       : transition
         ? "id version status reason"
         : "id version reason " + visitFields,
@@ -400,6 +401,30 @@ export async function writeSchedule(
       });
   if (old) requireFree(String(old.version) === b.version, stale);
   const jobId = old?.jobId ?? id(b.jobId);
+  // The actor has live planner access to all jobs. A retry returns the original
+  // receipt even if the slot or job has since changed.
+  const crew = b.team ? b.team.split(",").map(id).sort() : [];
+  const booking = create
+    ? {
+        actor,
+        requestKey: id(b.requestKey),
+        digest: createHash("sha256")
+          .update(JSON.stringify(["book", jobId, slot(b), crew]))
+          .digest("hex"),
+      }
+    : null;
+  if (booking) {
+    const receipt = await tx.bookingReceipt.findUnique({
+      where: { actor_requestKey: { actor, requestKey: booking.requestKey } },
+    });
+    if (receipt) {
+      requireFree(
+        receipt.digest === booking.digest,
+        "This booking was already submitted with different details. Check the calendar before starting a new visit.",
+      );
+      return receipt.visitId;
+    }
+  }
   const job = await tx.job.findFirstOrThrow({
     where: { id: jobId },
     select: {
@@ -463,7 +488,6 @@ export async function writeSchedule(
       ["SCHEDULED", "CONFIRMED"].includes(old.stage) && reason,
       "Give a reason for the change before travel begins.",
     );
-  const crew = b.team ? b.team.split(",").map(id).sort() : [];
   check(
     crew.length <= 12 && crew.length === new Set(crew).size,
     "Select each technician once.",
@@ -523,5 +547,7 @@ export async function writeSchedule(
         "] " +
         reason,
     );
+  if (booking)
+    await tx.bookingReceipt.create({ data: { ...booking, visitId: visit.id } });
   return visit.id;
 }

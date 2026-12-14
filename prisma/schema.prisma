@@ -472,25 +472,37 @@ model Shift {
   @@index([technicianId, day])
 }
 
+model BookingReceipt {
+  actor      String
+  requestKey String   @db.Uuid
+  digest     String   @db.Char(64)
+  visitId    String   @unique @db.Uuid
+  visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+
+  @@id([actor, requestKey])
+}
+
 model Visit {
-  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  jobId        String       @db.Uuid
-  job          Job          @relation(fields: [jobId], references: [id], onDelete: Restrict)
-  start        DateTime     @db.Timestamptz(3)
-  end          DateTime     @db.Timestamptz(3)
+  receipt      BookingReceipt?
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId        String          @db.Uuid
+  job          Job             @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  start        DateTime        @db.Timestamptz(3)
+  end          DateTime        @db.Timestamptz(3)
   before       Int
   after        Int
-  stage        String       @default("SCHEDULED")
+  stage        String          @default("SCHEDULED")
   instructions String
   notes        String
-  arrived      DateTime?    @db.Timestamptz(3)
-  finished     DateTime?    @db.Timestamptz(3)
-  cancelled    DateTime?    @db.Timestamptz(3)
+  arrived      DateTime?       @db.Timestamptz(3)
+  finished     DateTime?       @db.Timestamptz(3)
+  cancelled    DateTime?       @db.Timestamptz(3)
   cancelledBy  String?
   reason       String?
-  version      Int          @default(1)
-  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  version      Int             @default(1)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
   assignments  Assignment[]
 
   @@index([start, stage])

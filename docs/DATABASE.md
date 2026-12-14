@@ -1,5 +1,14 @@
 # Database model and integrity
 
+## Booking receipt migration
+
+Deploy 20261213060000 after dispatch and reapply crm-access.sql.
+Only cb_crm receives read and insert on the new table among application roles.
+The composite key binds a planner to one operation. Each receipt references
+a distinct visit. No existing visit is backfilled. For rollback stop writes and
+retain the additive table and grants for replay on upgrade. Restore verified
+encrypted backup in isolation if necessary. Reconcile subsequent writes first.
+
 ## Scheduling migration
 
 20261213050000_dispatch creates Technician, Shift, Visit and Assignment and widens

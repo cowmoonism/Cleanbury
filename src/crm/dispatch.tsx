@@ -127,7 +127,9 @@ export function Dispatch({
     if (edit && dialog.current && !dialog.current.open)
       dialog.current.showModal();
   }, [edit]);
+  const bookingKey = useRef("");
   function open(x: Edit) {
+    bookingKey.current = "";
     setError("");
     setNotice("");
     setEdit(x);
@@ -183,6 +185,8 @@ export function Dispatch({
       b[k] = String(v);
     });
     if (["book", "move"].includes(action)) b.team = f.getAll("team").join(",");
+    if (action === "book")
+      b.requestKey = bookingKey.current ||= crypto.randomUUID();
     void save(action, { ...b, ...extra });
   }
   const day = query.day,
@@ -491,7 +495,8 @@ export function Dispatch({
             <>
               {data.limited && (
                 <p role="alert">
-                  Showing the first 500 visits. Narrow the date range or filter.
+                  Only the first 500 visits are shown. Open a day or filter by
+                  technician or status before checking availability.
                 </p>
               )}
               {people ? (

@@ -14,7 +14,7 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
 - v0.10 proposal: a typed, role-gated website editor with revisions, drafts, preview,
   approval, page-level rollback, safe rendering and audit. Preserve URLs and visual
   regression baselines. Keep pricing, warranty terms and legal copy owner-controlled.
-- v0.9 implements technician availability and visit assignments in America/New_York.
+- v0.9 includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.
   Reject nonexistent times, reject ambiguous times and transactionally prevent
   overlapping assignments even under concurrent requests. Audit changes and cancellations.
   Test calendar keyboard access and assigned-job-only technician projections. Keep route

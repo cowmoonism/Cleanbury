@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased] Scheduling and Dispatch
+## [0.9.0] - 2026-12-13
+
+Internal scheduling and dispatch release. Local synthetic data and MOCK only.
+
+- Commit a planner-scoped booking receipt with each new visit and replay the same result across retries and restarts.
 
 - Add effective hours, exceptions, technician profiles and optional links to verified staff.
 - Schedule multiple visits per job, crew assignments, travel buffers, rescheduling and independent completion.

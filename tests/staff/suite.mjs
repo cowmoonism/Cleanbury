@@ -329,6 +329,10 @@ try {
     browser,
   });
   await scheduling({
+    restart: async () => {
+      await stop();
+      await start();
+    },
     origin,
     url,
     owner,

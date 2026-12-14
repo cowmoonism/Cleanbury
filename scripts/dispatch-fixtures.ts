@@ -96,7 +96,11 @@ export async function seed(tx: Tx) {
       notes: "Synthetic demo visit. Example duration.",
       instructions: "Demo only. Use the side entrance.",
     };
-    const id = await dispatch("book", { jobId: jobs[i], ...plan });
+    const id = await dispatch("book", {
+      requestKey: randomUUID(),
+      jobId: jobs[i],
+      ...plan,
+    });
     let version = 1;
     const status = (s: string) =>
       dispatch("transition", {

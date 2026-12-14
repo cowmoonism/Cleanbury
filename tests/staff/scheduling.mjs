@@ -7,6 +7,7 @@ import { connect } from "../../src/server/database.ts";
 import { seed } from "../../scripts/dispatch-fixtures.ts";
 import { today, add } from "../../src/crm/time.ts";
 export async function scheduling({
+  restart,
   origin,
   owner,
   tech,
@@ -29,7 +30,12 @@ export async function scheduling({
   }
   const send = (actor, action, data = {}) =>
     actor.post(origin + "/api/crm", {
-      data: { area: "dispatch", action, ...data },
+      data: {
+        area: "dispatch",
+        action,
+        ...(action === "book" ? { requestKey: randomUUID() } : {}),
+        ...data,
+      },
       headers: { origin },
     });
   async function op(actor, action, data = {}, expected = 200) {
@@ -132,7 +138,60 @@ export async function scheduling({
     { ...form, time: "09:00", duration: "20", after: "1" },
     409,
   );
-  await op(owner, "book", { ...form, time: "09:00", duration: "20" });
+  const booking = {
+    ...form,
+    time: "09:00",
+    duration: "20",
+    requestKey: randomUUID(),
+  };
+  await op(owner, "book", { ...booking, requestKey: "" }, 400);
+  const totals = async () =>
+    (
+      await query(
+        'SELECT (SELECT count(*) FROM "Visit")::int visits,(SELECT count(*) FROM "Assignment")::int crew,(SELECT count(*) FROM "Activity")::int events,(SELECT count(*) FROM "BookingReceipt")::int receipts',
+      )
+    ).rows[0];
+  const before = await totals();
+  await query(
+    'ALTER TABLE "BookingReceipt" ADD CONSTRAINT simulate_failure CHECK (false) NOT VALID',
+  );
+  try {
+    await op(owner, "book", booking, 403);
+    assert.deepEqual(await totals(), before);
+  } finally {
+    await query(
+      'ALTER TABLE "BookingReceipt" DROP CONSTRAINT simulate_failure',
+    );
+  }
+  const [lost, concurrent] = await Promise.all([
+    send(owner, "book", booking),
+    send(owner, "book", booking),
+  ]);
+  assert.equal(lost.status(), 200);
+  await lost.dispose();
+  await restart();
+  const retry = await op(owner, "book", booking);
+  assert.deepEqual(await concurrent.json(), retry);
+  assert.equal(
+    retry.id,
+    (
+      await query(
+        'SELECT "visitId" FROM "BookingReceipt" WHERE "requestKey"=$1',
+        [booking.requestKey],
+      )
+    ).rows[0].visitId,
+  );
+  await op(owner, "book", { ...booking, notes: "Changed" }, 409);
+  await op(tech, "book", booking, 403);
+  assert.deepEqual(await totals(), {
+    visits: before.visits + 1,
+    crew: before.crew + 1,
+    events: before.events + 2,
+    receipts: before.receipts + 1,
+  });
+  console.log(
+    "PASS booking rollback, discarded response, restart, replay, scope and audit counts",
+  );
   console.log(
     "PASS schedule grants, technician object scope, effective hours, overlap, breaks, travel and adjacency",
   );
@@ -532,5 +591,15 @@ async function loadSample({ query, read, form }) {
     assert.equal(rows.visits.length, 200);
     assert.equal(rows.team.length, 44);
   }
+  await query(
+    `INSERT INTO "Visit" ("jobId","start","end","before","after",instructions,notes,"updatedAt")
+SELECT $1,t,t+interval '5 minutes',0,0,'','',now()
+FROM (SELECT ($2::date+d+time '17:00'+h*interval '10 minutes') AT TIME ZONE 'America/New_York' AS t FROM generate_series(0,24)d CROSS JOIN generate_series(0,12)h)s`,
+    [form.jobId, day],
+  );
+  const capped = await read({ day, mode: "month" });
+  assert.equal(capped.limited, true);
+  assert.equal(capped.visits.length, 500);
+  assert.equal((await read({ day, mode: "day" })).limited, false);
   console.log("PASS monthly API, 44 technicians / 200 visits, ms", times);
 }
