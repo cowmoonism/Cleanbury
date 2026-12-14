@@ -1,0 +1,311 @@
+import { createElement, Fragment, type ReactNode } from "react";
+import {
+  keys,
+  settings,
+  promotion,
+  expand,
+  visible,
+  type Site,
+  type Fields,
+} from "./model.ts";
+
+type Block = {
+  tag: string;
+  props: Fields;
+  children: Part[];
+  slot?: string;
+  code?: string;
+  offer?: string;
+};
+type Part = string | Block | { item: string; field: string; original?: string };
+const attr: Fields = {
+  "stop-opacity": "stopOpacity",
+  patternunits: "patternUnits",
+  "stroke-opacity": "strokeOpacity",
+  "stroke-linejoin": "strokeLinejoin",
+  "stroke-dasharray": "strokeDasharray",
+  "font-size": "fontSize",
+  class: "className",
+  tabindex: "tabIndex",
+  viewbox: "viewBox",
+  preserveaspectratio: "preserveAspectRatio",
+  autocomplete: "autoComplete",
+  inputmode: "inputMode",
+  "stop-color": "stopColor",
+  "font-family": "fontFamily",
+  "font-weight": "fontWeight",
+  "text-anchor": "textAnchor",
+  "stroke-width": "strokeWidth",
+  maxlength: "maxLength",
+};
+function properties(input: Fields, biz: Fields) {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (k === "style")
+      out.style = Object.fromEntries(
+        v
+          .split(";")
+          .filter(Boolean)
+          .map((pair) => {
+            const [key, value] = pair.split(":");
+            return [key.replace(/-./g, (x) => x[1].toUpperCase()), value];
+          }),
+      );
+    else if (k === "href" && v.startsWith("tel:"))
+      out.href = "tel:+1" + biz.phone.replace(/\D/g, "");
+    else if (k === "href" && v.startsWith("mailto:"))
+      out.href = "mailto:" + biz.email;
+    else
+      out[attr[k] || k] = ["defer", "required", "hidden", "disabled"].includes(
+        k,
+      )
+        ? true
+        : v;
+  }
+  return out;
+}
+export function activePage(site: Site, slug: string) {
+  const offer = keys(site, "Services").find((k) => site[k].page === slug);
+  return !offer || visible(site[offer]);
+}
+function FAQ({ row }: { row: Fields }) {
+  return (
+    <details>
+      <summary>{row.question}</summary>
+      <p>{row.answer}</p>
+    </details>
+  );
+}
+function Area({ row }: { row: Fields }) {
+  return (
+    <div className="area">
+      <span className="pin">⌖</span>
+      <b>
+        {row.city}, {row.state}
+      </b>
+      <span>{row.radius}-mile service radius</span>
+      {row.description && <p>{row.description}</p>}
+    </div>
+  );
+}
+function Promo({ row, full }: { row: Fields; full: boolean }) {
+  const day = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/New_York",
+  }).format(new Date());
+  if (
+    !visible(row) ||
+    (row.starts && day < row.starts) ||
+    (row.ends && day > row.ends)
+  )
+    return null;
+  return (
+    <div className="promo">
+      <b>{row.name}</b>
+      <p>
+        {row.description} {full ? row.additional + " " : ""}
+        {row.restrictions}
+      </p>
+      <a href="faq.html#discounts">Offer details ↗</a>
+    </div>
+  );
+}
+function Contact({ biz }: { biz: Fields }) {
+  return (
+    <>
+      {biz.description && <p>{biz.description}</p>}
+      {biz.social && <a href={biz.social}>Social profile</a>}
+      {biz.profile && <a href={biz.profile}>Business profile</a>}
+    </>
+  );
+}
+export function Website({
+  site,
+  slug,
+  origin,
+  layout,
+  preview,
+}: {
+  site: Site;
+  slug: string;
+  origin: string;
+  layout: Block;
+  preview: boolean;
+}) {
+  const seo = site["SEO/" + slug],
+    page = site["Pages/" + slug],
+    biz = site[settings];
+  const offers = keys(site, "Services").map((k) => site[k]);
+  const service = offers.find((row) => row.page === slug);
+  const media = (id: string) =>
+    preview ? "/api/cms?image=" + id : "/api/images/" + id;
+  const source = page.image ? page : service;
+  const faq = keys(site, "FAQ").filter(
+    (k) =>
+      site[k].pages.split(",").includes(slug) ||
+      page.faq.split(",").includes(k.slice(4)),
+  );
+  const areas = keys(site, "Service Areas").filter(
+    (k) => visible(site[k]) && site[k].pages.split(",").includes(slug),
+  );
+  function text(value: string) {
+    return expand(site, value)
+      .replaceAll("(860) 854-3909", () => biz.phone)
+      .replaceAll("CleanburyCleaning@gmail.com", () => biz.email)
+      .replaceAll("2389 Main St, Suite 100", () => biz.street)
+      .replaceAll("Glastonbury, CT 06033", () => biz.city)
+      .replaceAll("Monday – Saturday, 9 AM – 6 PM", () => biz.hours)
+      .replaceAll("Mon – Sat: 9 AM – 6 PM", () => biz.shortHours);
+  }
+  function render(part: Part, index: number): ReactNode {
+    if (typeof part === "string") return text(part);
+    if ("item" in part) {
+      const value = text(site[part.item][part.field]);
+      return part.original
+        ? part.original.replace(part.original.trim(), () => value)
+        : value;
+    }
+    const { tag, props, slot, children, code, offer } = part;
+    const row = code ? site["Services/" + code] : undefined;
+    if (row && !visible(row) && ["article", "a"].includes(tag)) return null;
+    if (slot === promotion)
+      return <Promo key={index} row={site[slot]} full={slug === "pricing"} />;
+    if (slot) return null;
+    if (preview && ["script", "dialog"].includes(tag)) return null;
+    const p = properties(props, biz);
+    p.key = index;
+    if (offer && offer !== "other") {
+      const current = site["Services/" + offer];
+      p["data-service"] = current.name;
+      if (!visible(current)) p.disabled = true;
+    }
+    if (preview && tag === "button") p.disabled = true;
+    let nodes: ReactNode[] = children.map(render);
+    if (tag === "select" && props.id === "service-select")
+      nodes = [
+        <option key="empty" value="">
+          Select a service
+        </option>,
+        ...offers
+          .filter(visible)
+          .map((s) => <option key={s.page}>{s.name}</option>),
+        <option key="other">Other service</option>,
+      ];
+    if (tag === "footer") nodes.push(<Contact key="contact" biz={biz} />);
+    if (props.class === "areas")
+      nodes = areas.map((k) => <Area key={k} row={site[k]} />);
+    if (
+      children.some(
+        (c) =>
+          typeof c !== "string" && "slot" in c && c.slot?.startsWith("FAQ/"),
+      )
+    )
+      nodes = faq.map((k) => <FAQ key={k} row={site[k]} />);
+    if (props.class === "catalog") {
+      if (service)
+        nodes = service.related
+          .split(",")
+          .filter(Boolean)
+          .map((c) => {
+            const r = site["Services/" + c];
+            const block = children.find(
+              (x) => typeof x !== "string" && "tag" in x && x.code === c,
+            );
+            return block ? (
+              render(block, children.indexOf(block))
+            ) : visible(r) ? (
+              <a key={c} href={r.page + ".html"}>
+                <h3>{r.name}</h3>
+                <p>{text(r["short description"])}</p>
+              </a>
+            ) : null;
+          });
+      else if (slug === "services")
+        nodes = [...children]
+          .sort((a, b) => {
+            const order = (v: Part) =>
+              typeof v !== "string" && "tag" in v && v.code
+                ? Number(site["Services/" + v.code].order)
+                : 0;
+            return order(a) - order(b);
+          })
+          .map(render);
+    }
+    if (tag === "main" && !["index", "faq"].includes(slug) && faq.length)
+      nodes.push(
+        <section key="faq" className="wrap">
+          <h2>Frequently asked questions</h2>
+          {faq.map((k) => (
+            <FAQ key={k} row={site[k]} />
+          ))}
+        </section>,
+      );
+    const element = createElement(
+      tag === "lineargradient" ? "linearGradient" : tag,
+      p,
+      ...nodes,
+    );
+    if (tag === "h1" && source?.image)
+      return (
+        <Fragment key={index}>
+          {element}
+          <img
+            src={media(source.image)}
+            alt={source.imageAlt}
+            style={{ maxWidth: "100%", height: "auto" }}
+          />
+        </Fragment>
+      );
+    return element;
+  }
+  const title = text(seo.title),
+    description = text(seo.description);
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <base href={"/" + slug + ".html"} />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta name="robots" content="noindex,nofollow" />
+        <link rel="canonical" href={origin + seo.canonical} />
+        <meta property="og:title" content={seo.ogTitle || title} />
+        <meta
+          property="og:description"
+          content={seo.ogDescription || description}
+        />
+        {seo.ogImage && (
+          <meta property="og:image" content={origin + media(seo.ogImage)} />
+        )}
+        <link rel="stylesheet" href="/assets/styles.css" />
+        {[48, 180, 512].map((n) => (
+          <link
+            key={n}
+            rel={n === 180 ? "apple-touch-icon" : "icon"}
+            sizes={n + "x" + n}
+            href={"/assets/cleanbury-" + n + ".png"}
+          />
+        ))}
+      </head>
+      <body>
+        {preview && (
+          <div
+            role="status"
+            style={{
+              position: "fixed",
+              bottom: 0,
+              left: 0,
+              zIndex: 9999,
+              padding: 12,
+              background: "#123B30",
+              color: "white",
+            }}
+          >
+            Unpublished preview · Requests disabled
+          </div>
+        )}
+        {layout.children.map(render)}
+      </body>
+    </html>
+  );
+}

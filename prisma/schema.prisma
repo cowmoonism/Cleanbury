@@ -472,6 +472,61 @@ model Shift {
   @@index([technicianId, day])
 }
 
+model PublishedSite {
+  id      Int  @id
+  version Int
+  content Json
+}
+
+model SiteRevision {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  item         String   @db.VarChar(100)
+  version      Int
+  base         Int
+  state        String   @db.VarChar(16)
+  actor        String
+  summary      String   @db.VarChar(180)
+  fields       Json
+  restoredFrom String?  @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([item, version])
+  @@index([createdAt])
+}
+
+model SiteAudit {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor     String
+  action    String   @db.VarChar(32)
+  item      String   @db.VarChar(100)
+  revision  String?  @db.Uuid
+  success   Boolean
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
+model SiteMedia {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  filename  String
+  alt       String
+  caption   String
+  category  String
+  width     Int
+  height    Int
+  size      Int
+  bytes     Bytes
+  actor     String
+  approved  Boolean  @default(false)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model PublishedImage {
+  id    String @id @db.Uuid
+  bytes Bytes
+}
+
 model BookingReceipt {
   actor      String
   requestKey String   @db.Uuid

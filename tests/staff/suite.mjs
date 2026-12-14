@@ -8,6 +8,9 @@ import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { deliverySuite } from "./delivery.mjs";
+import { initializeWebsite } from "../../scripts/website.ts";
+import { connect as websiteConnection } from "../../src/server/database.ts";
+import { cms } from "./cms.mjs";
 import { scheduling } from "./scheduling.mjs";
 import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
@@ -26,6 +29,7 @@ const env = {
   AUTH_REPLAY_KEY: fresh(),
   AUTH_DATABASE_URL: url("cb_auth"),
   CRM_DATABASE_URL: url("cb_crm"),
+  CMS_DATABASE_URL: url("cb_cms"),
   OWNER_TEST_MAILBOX: email,
 };
 env.DATABASE_URL = url("cb_runtime");
@@ -140,6 +144,16 @@ try {
     );
   bootstrap();
   assert.throws(bootstrap);
+  const migration = websiteConnection(
+    { ...env, MIGRATION_DATABASE_URL: url("cb_migrate") },
+    "cb_migrate",
+  );
+  try {
+    assert.equal(await initializeWebsite(migration), true);
+    assert.equal(await initializeWebsite(migration), false);
+  } finally {
+    await migration.$disconnect();
+  }
   await start();
   const guest = await client();
   const login = await pageStatus(guest, "/admin/login", 200);
@@ -358,6 +372,7 @@ try {
       return c;
     },
   });
+  await cms({ owner, guest, tech, origin, page, browser, query, url });
   await post(owner, "deactivate", { id: techId, password });
   await pageStatus(tech, "/admin", 307);
   await post(tech, "login", { email: techEmail, password }, 403);

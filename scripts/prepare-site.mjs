@@ -1,5 +1,18 @@
-import { copyFile, lstat, mkdir, readFile, readdir } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  unlink,
+} from "node:fs/promises";
 
+import { execFileSync } from "node:child_process";
+execFileSync(
+  process.platform === "win32" ? "python" : "python3",
+  ["scripts/compile_site.py"],
+  { stdio: "inherit" },
+);
 // public is generated only from the reviewed public pages and their assets.
 const manifest = JSON.parse(
   await readFile("docs/foundation-baseline.json", "utf8"),
@@ -24,11 +37,24 @@ for (const dir of ["", "assets/"]) {
     throw new Error("Expected a regular public directory");
   }
   for (const entry of await readdir("public/" + dir, { withFileTypes: true })) {
+    // Retire only byte-identical artifacts from the previous build process.
+    if (
+      !dir &&
+      entry.isFile() &&
+      allowed.has(entry.name) &&
+      entry.name.endsWith(".html")
+    ) {
+      const generated = "public/" + entry.name;
+      if (!(await readFile(generated)).equals(await readFile(entry.name)))
+        throw Error("Review divergent generated page before rebuilding.");
+      await unlink(generated);
+      continue;
+    }
     if (!allowed.has(dir + entry.name) || entry.isSymbolicLink()) {
       throw new Error("Unexpected generated public entry: " + dir + entry.name);
     }
   }
 }
 for (const name of names) {
-  await copyFile(name, "public/" + name);
+  if (name.startsWith("assets/")) await copyFile(name, "public/" + name);
 }

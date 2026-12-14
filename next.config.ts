@@ -16,15 +16,26 @@ const config: NextConfig = {
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       },
     ];
-    return ["/admin/:path*", "/api/staff/:path*", "/api/crm/:path*"].map(
-      (source) => ({
-        source,
-        headers,
-      }),
-    );
+    return [
+      "/admin/:path*",
+      "/api/staff/:path*",
+      "/api/crm/:path*",
+      "/api/cms/:path*",
+    ].map((source) => ({
+      source,
+      headers,
+    }));
   },
   async rewrites() {
-    return [{ source: "/", destination: "/index.html" }];
+    return {
+      beforeFiles: [
+        { source: "/", destination: "/api/site/index" },
+        { source: "/:file([a-z0-9-]+).html", destination: "/api/site/:file" },
+        { source: "/sitemap.xml", destination: "/api/site/sitemap" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 };
 export default config;

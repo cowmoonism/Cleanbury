@@ -1,0 +1,13 @@
+BEGIN;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM cb_cms;
+GRANT USAGE ON SCHEMA public TO cb_cms;
+GRANT SELECT (id,role,enabled,"twoFactorEnabled") ON "User" TO cb_cms;
+GRANT SELECT (id,"userId","verifiedAt","expiresAt","seenAt","createdAt") ON "Session" TO cb_cms;
+GRANT SELECT,INSERT ON "SiteRevision","SiteAudit" TO cb_cms;
+GRANT SELECT,UPDATE (version,content) ON "PublishedSite" TO cb_cms;
+GRANT SELECT,INSERT,UPDATE (approved,archived) ON "SiteMedia" TO cb_cms;
+GRANT SELECT,INSERT,DELETE ON "PublishedImage" TO cb_cms;
+GRANT SELECT,UPDATE (name,active,"categoryCode") ON "Service" TO cb_cms;
+GRANT SELECT,INSERT ON "ServicePrice" TO cb_cms;
+GRANT SELECT ON "PublishedSite","PublishedImage" TO cb_runtime;
+COMMIT;
