@@ -149,6 +149,26 @@ try {
     "cb_migrate",
   );
   try {
+    // The preceding recovery drill intentionally retires camera to test
+    // catalog seeding and intake. Reproduce that state on standalone runs.
+    await migration.service.update({
+      where: { code: "camera" },
+      data: { active: false },
+    });
+    await assert.rejects(
+      initializeWebsite(migration),
+      /Review catalog mapping/,
+    );
+    assert.equal(await migration.publishedSite.count(), 0);
+    assert.equal(await migration.siteRevision.count(), 0);
+    await migration.service.update({
+      where: { code: "camera" },
+      data: { active: true },
+    });
+    await migration.service.updateMany({
+      where: { code: "demo-only" },
+      data: { active: false },
+    });
     assert.equal(await initializeWebsite(migration), true);
     assert.equal(await initializeWebsite(migration), false);
   } finally {

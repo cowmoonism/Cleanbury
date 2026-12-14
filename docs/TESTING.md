@@ -296,7 +296,14 @@ rights, publication and archival, sitemap, 503 behavior and CRM UI publishing.
 The fixture changed 22000 to 22123 cents in the test database only and compared
 all 30 public responses, then restored the original amount. One local run took
 3076 ms for the sequential body text comparison including browser navigation.
-The test excludes icon definitions, the dialog and scripts from text equality.
+The preceding database drill deliberately deactivates camera. The staff fixture
+checks that this blocks initial publication with no partial revisions, restores
+the expected test catalog and disables the synthetic price-only offer.
+
+A separate local Chromium pass with scripts enabled checked all 30 server-rendered
+pages at 1440 and 390, including one heading, 26 selector entries, overflow,
+console errors and automated axe rules. The 95th-percentile loopback response
+start measured 12 and 15 ms respectively. The test excludes icon definitions, the dialog and scripts from text equality.
 Intake has separate browser tests. Eight local Chromium comparisons without
 JavaScript had zero differing RGB samples on index, pricing, air-duct-cleaning
 and fresh-home-bundle at 1440 and 390 CSS pixels. These measurements are local,
