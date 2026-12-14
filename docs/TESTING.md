@@ -279,3 +279,25 @@ private upload type/size/path/authorization and stored-XSS/publication/revision 
 Pre-launch: representative mobile/desktop performance conditions and measured CWV,
 security regression and applicable ASVS evidence, migration/rollback and timed restoration,
 monitoring/incident exercise. Tests must not be skipped/softened to obtain a green build.
+
+## Scheduling release and website development evidence
+
+PR #12 passed on aebeccf. Both main and annotated v0.9.0 passed at 1495070.
+The MOCK clock fixture now advances beyond millisecond timestamp rounding.
+Booking tests discard a committed HTTP body, restart Next, retry, inject a failed
+receipt insert and count visits, assignments and business events. Calendar tests
+verify the 500 warning flag on 525 visits and a narrower complete day.
+
+On Windows the synthetic PostgreSQL and Chromium staff suite exercised website
+initialization twice, live role denials, raw SQL privilege checks, invalid input,
+draft isolation, review, a same-version publication race, an injected publication
+failure, rollback, price and bundle arithmetic, immutable job lines, private image
+rights, publication and archival, sitemap, 503 behavior and CRM UI publishing.
+The fixture changed 22000 to 22123 cents in the test database only and compared
+all 30 public responses, then restored the original amount. One local run took
+3076 ms for the sequential body text comparison including browser navigation.
+The test excludes icon definitions, the dialog and scripts from text equality.
+Intake has separate browser tests. Eight local Chromium comparisons without
+JavaScript had zero differing RGB samples on index, pricing, air-duct-cleaning
+and fresh-home-bundle at 1440 and 390 CSS pixels. These measurements are local,
+not load tests. Axe checks and responsive screenshots do not certify WCAG compliance.

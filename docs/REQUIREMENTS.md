@@ -16,8 +16,8 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-07 | Invitation-only accounts, privileged MFA, revocation/recovery, deny-by-default RBAC and object tests | 0.6 | Staff integration tested in CI. Production identity operations pending TD-016 |
 | R-08 | Leads/customers/multiple properties/jobs with independent states, notes, activity and duplicate detection | 0.7 | Implemented for synthetic staff use. See CRM_SPECIFICATION.md and TESTING.md |
 | R-09 | Calendar, assignments, availability, concurrent conflict prevention, reschedule/cancel, DST | 0.9 | Dispatch and race tests passed locally. See SCHEDULING_DISPATCH.md |
-| R-10 | CMS typed fields, safe rendering, drafts, publication grants, revision rollback | 0.10 | Not implemented |
-| R-11 | Central catalog/effective prices and immutable accepted financial snapshots | 0.10, 0.12 | Versioned database catalog added, hardcoded HTML and financial snapshots pending |
+| R-10 | CMS typed fields, safe rendering, drafts, publication grants, revision rollback | 0.10 | Local Owner workflow, preview, rollback and integration suite. See WEBSITE_CMS.md |
+| R-11 | Central catalog/effective prices and immutable accepted financial snapshots | 0.10, 0.12 | Published projection and JobLine retention tested. Issued financial documents pending |
 | R-12 | Mobile technician access limited to assigned jobs; status/photos/notes/receipts | 0.11 | Own visits and field steps implemented in v0.9. Full portal deferred |
 | R-13 | Estimates, approvals, invoices/PDFs/payments/refunds with currency-safe calculations | 0.12 | Blocked by B-04; no raw card storage |
 | R-14 | Company/out-of-pocket expenses, receipts/reimbursement, approved compensation rules | 0.13 | Blocked by B-05 |
@@ -25,7 +25,7 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-16 | Private uploads, signed access, malware/content checks, audit logs and retention | 0.6-0.16 | Not implemented |
 | R-17 | Lockfile CI, lint/type/build/unit/integration/E2E/security/migration gates as relevant | 0.3-0.16 | Format/lint/type/build/browser/DB/auth/security acceptance gates; see TESTING.md |
 | R-18 | Staging/production separation, secrets, backups/restore drill, rollback and observability | 0.4-0.16 | Isolated runtime grants and synthetic CI restore implemented; hosted staging/production not provisioned |
-| R-19 | Canonical metadata, sitemap, redirects, structured data, consent-safe analytics; no private indexing | 0.15 | Basic title/description only |
+| R-19 | Canonical metadata, sitemap, redirects, structured data, consent-safe analytics; no private indexing | 0.15 | Local SEO fields and sitemap. Domain and redirect plan pending |
 | R-21 | Extended public copy, label-specific claims, maintenance, loyalty, discounts and inspection limits | Client preview | See CONTENT_COVERAGE.md and tests/site.test.mjs. B-11 blocks commercial use |
 | R-22 | Recurring customer records, optional maintenance reminders, referral tracking and returning customer offers | CRM backlog | Pending B-12. No outreach or rewards active |
 | R-20 | WCAG 2.2 AA; measured LCP <=2.5s, INP <=200ms, CLS <=0.1 | 0.15-0.16 | Targets, NOT VERIFIED |

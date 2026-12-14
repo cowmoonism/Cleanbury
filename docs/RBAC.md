@@ -62,3 +62,15 @@ revocation is scoped by actor and session ID. A page link never grants authority
 B-06 must confirm Owner-to-Owner delegation, administrator scope, the MFA
 requirement for all staff, operator identity proof and emergency recovery.
 Extend denial tests before enabling any future technician, scheduling or accounting privileges.
+
+## Website permission matrix
+
+| Principal | Read drafts and history | Edit, review, publish, restore | Media and rights | Commercial changes |
+|---|---|---|---|---|
+| Verified active Owner | Yes | Yes | Yes | Explicit approval by kind. Price publication confined to isolated tests |
+| Administrator, Manager | No | No | No | No |
+| Technician, Dispatcher, Accountant | No | No | No | No |
+| Guest or unverified session | No | No | No | No |
+
+All protected text is Owner-only. No delegation is implied by staff administration,
+calendar permissions or pricing visibility. A different policy needs B-06 review.

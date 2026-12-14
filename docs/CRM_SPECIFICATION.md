@@ -144,3 +144,10 @@ Technician A cannot access B's job, photo, receipt or customer through any endpo
 Dispatcher cannot change price/payroll; Accountant cannot grant permissions; mass-assigned
 role/status ignored/rejected; revoked file access denied; concurrent schedule/acceptance
 and payment callbacks cannot double-book, duplicate charges or mutate accepted prices.
+
+## Website desk
+
+Owner sees Website CMS in CRM navigation. The editor uses server-confirmed states
+and keeps a separate change summary. The publishing queue lists pending work.
+Publication changes catalog availability for new intake and leaves historical
+job lines intact. See [acceptance instructions](WEBSITE_CMS.md).

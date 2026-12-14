@@ -73,3 +73,40 @@ The earlier preview overflowed at 320px in service areas and on tablets in
 the navigation bar. Stack city cards through 360px and use the existing menu
 through 870px. Keep the original desktop and mobile pricing layouts. Exercise
 320px, 768px and 800px in Playwright, including link and menu activation.
+
+## CMS migration matrix
+
+Every row retained its original URL, title, meta description, approved branding and request dialog. The initial body comparison excludes SVG definitions, the dialog and scripts. Service codes also identify catalog references. Prices in related cards resolve independently. The last column records Windows Chromium evidence.
+
+| Public URL | Service or scope | Price tokens in layout | Initial text |
+|---|---|---|---|
+| /about.html | General | None | PASS |
+| /air-duct-cleaning.html | duct | duct, sanitize, deodorize | PASS |
+| /air-duct-deodorizing.html | deodorize | deodorize, duct, sanitize | PASS |
+| /air-duct-repair.html | duct-repair | duct, sanitize, deodorize | PASS |
+| /air-duct-sanitizing.html | sanitize | sanitize, duct, deodorize | PASS |
+| /blower-motor-cleaning.html | blower | None | PASS |
+| /chimney-camera-inspection.html | camera | camera, chimney, cap | PASS |
+| /chimney-cap-replacement.html | cap | cap, chimney, camera | PASS |
+| /chimney-cleaning.html | chimney | chimney, camera, cap | PASS |
+| /chimney-inspection.html | inspection | chimney, camera, cap | PASS |
+| /chimney-repair.html | chimney-repair | chimney, camera, cap | PASS |
+| /chimney-waterproofing.html | waterproof | chimney, camera, cap | PASS |
+| /commercial-air-duct-cleaning.html | commercial-duct | duct, sanitize, deodorize | PASS |
+| /dryer-vent-bird-guard-installation.html | bird-guard | bird-guard, dryer | PASS |
+| /dryer-vent-cleaning.html | dryer | dryer, bird-guard | PASS |
+| /dryer-vent-deep-cleaning.html | deep | dryer, bird-guard | PASS |
+| /dryer-vent-installation.html | dryer-install | dryer, bird-guard | PASS |
+| /dryer-vent-repair.html | dryer-repair | dryer, bird-guard | PASS |
+| /evaporator-coil-cleaning.html | coil | None | PASS |
+| /faq.html | General | None | PASS |
+| /fireplace-cleaning.html | fireplace | chimney, camera, cap | PASS |
+| /fresh-home-bundle.html | fresh-home | fresh-home, savings, combined | PASS |
+| /hvac-cleaning.html | hvac | None | PASS |
+| /hvac-filter-replacement.html | filter | None | PASS |
+| /index.html | General | duct, dryer, chimney, savings, fresh-home, combined, sanitize, deodorize, bird-guard, camera, cap | PASS |
+| /pricing.html | General | duct, dryer, chimney, savings, fresh-home, combined, sanitize, deodorize, bird-guard, camera, cap | PASS |
+| /residential-air-duct-cleaning.html | residential-duct | duct, sanitize, deodorize | PASS |
+| /service-areas.html | General | None | PASS |
+| /services.html | General | duct, sanitize, deodorize, dryer, bird-guard, chimney, camera, cap, fresh-home, savings | PASS |
+| /uv-light-installation.html | uv | None | PASS |

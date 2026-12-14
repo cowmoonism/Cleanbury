@@ -118,3 +118,20 @@ customer, event or session row is returned. Internal database readiness uses a
 narrow query and a boolean. It has no public transport.
 The worker workflow and independent delivery states are in
 [Telegram integration](TELEGRAM_INTEGRATION.md).
+
+## Website operations
+
+POST /api/cms uses a live Owner cookie, exact loopback host and origin, no-store and
+JSON up to 65536 bytes. Read returns content, base, current revisions and media
+metadata. History accepts an optional item and offset in version. A mutation
+supplies action, item, version and base. Save requires fields and summary.
+Submit, approve, reject and publish append states. Confirmation matches content,
+price, promotion or settings. Restore takes a published source UUID from the
+same item. Preview requires the current pending version. A stale request returns
+409. Invalid input returns 400, access denial 403 and oversized bodies 413.
+
+POST /api/cms?upload=1 accepts raw image bytes with encoded X-Filename, X-Alt,
+X-Caption and X-Category. The rights action requires rights confirmation.
+Archive refuses referenced assets. GET /api/cms?image=UUID is private.
+GET /api/images/UUID reads published WebP only. GET /sitemap.xml uses current
+eligible canonical paths. Configured pages return 503 on failed snapshot reads.

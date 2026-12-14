@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] Website CMS
+
+- Import the approved website once, preserve 30 URLs and render published revisions with React.
+- Add Owner editing, authenticated preview, review, publication, item restoration and audit.
+- Separate private and published WebP data, CMS grants and operational pricing transactions.
+- Keep price publication tests isolated. Leave Render and production unchanged.
+
 ## [0.9.0] - 2026-12-13
 
 Internal scheduling and dispatch release. Local synthetic data and MOCK only.

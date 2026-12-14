@@ -115,3 +115,15 @@ their respective milestones and evidence are recorded.
 | ID substitution or concurrent demotion | Live actor and target checks, advisory lock, scoped deletes and SQL owner guard | Test future CRM access per object and field |
 | CSRF, XSS or token leakage | Exact Origin, POST, fragment handling, no referrers, HttpOnly and restricted logs | Nonces, TLS and proxy testing |
 | Audit forgery, key loss or abuse | Restricted grants, correlation IDs, versioned key overlap and shared limits | Trusted DB operators, atomicity gaps, cleanup, independent alerting and key retirement |
+
+## Website publication and marketing assets
+
+| Threat | Boundary and mitigation | Residual risk |
+|---|---|---|
+| Stored XSS or unsafe navigation | React text output, fixed layout, field validation, constrained social links and canonical paths | Reviewed source templates and imported SVG remain trusted build inputs |
+| Stolen draft URL or cache poisoning | MFA and live role check, fixed preview origin, no-store, no form, no public draft selector | Local screenshots and browser history require device controls |
+| Unauthorized price, legal or rollback action | Owner-only, explicit confirmation by item class, source item check and immutable application history | A compromised Owner can approve text. No independent review |
+| Concurrent publication or stale rollback | Transaction lock, item and site version checks, atomic projection and price insert | Lock contention and manual conflict resolution |
+| Polyglot or oversized upload, draft exposure | Bound stream, signature, decoded format, pixel limits, re-encoding, private source and referenced-only publication | Native decoder bugs, missing scanning, operator rights decisions |
+| Database outage or stale price | No shared caching or legacy fallback in configured mode, 503 on failure | Availability requires monitored infrastructure |
+| Log disclosure | Record actor, action, item, reference, outcome and time separately from content | Privileged database writes could change stored evidence. No tamper-proof claim |

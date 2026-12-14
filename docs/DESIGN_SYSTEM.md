@@ -43,3 +43,11 @@ Windows comparison on 2026-12-13 checked all six approved page and viewport pair
 Content between navigation and footer matched the prior pixels. Updated snapshots
 cover only the new identity and its footer spacing. Browser checks cover 320,
 390, 768, 1024, 1060 and 1440 pixel widths across manual and automated checks.
+
+## Website editor and public layouts
+
+Reuse the CRM green navigation, cream work area, status text and visible form labels.
+Group metadata and content in responsive columns. Lead with the hero heading in
+page editing. Use a separate preview label and disable request controls there.
+Review marketing images for contrast, rights, alternative text and appropriate
+dimensions. Preserve the existing logo, typography and public navigation.

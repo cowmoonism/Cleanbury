@@ -1,9 +1,11 @@
 # Actionable tasks
 
-Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 requires separate owner approval.
+Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 released as v0.9.0 at 1495070. Website CMS approval is separate.
 
 | Work | Acceptance | State |
 |---|---|---|
+| M-02 R-10/11 | Verify local publication, media rights, restore and price isolation | Owner review on the v0.10 branch. See WEBSITE_CMS.md |
+| M-03 R-03/19 | Replace remaining layout inputs, verify export and private route exclusion | Before another Render change under TD-028 |
 | S-01 R-09 | Day, week and month, hours, crew changes, stale edits, buffers, DST, field scope and cancellation tested | Local acceptance pending. See SCHEDULING_DISPATCH.md |
 | S-02 R-09 | Benchmark peak workloads and verify lock wait and long histories. Retry receipt tests added | Before live dispatch under TD-022 |
 | C-01 R-08 | Verify concurrent conversion, job snapshots, scoped dashboard, history and cross-customer constraints | Implemented in development. Owner workflow review pending |
@@ -17,7 +19,7 @@ Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9
 | D-03 R-17/18 | Denied DDL, direct PII, role escalation and state injection. Restored runtime queries succeed | Verified on disposable PostgreSQL |
 | I-01 R-07 | Prisma-backed application sessions and deny-by-default role/object tests | Application CI passed. B-06, recovery policy and independent security review remain |
 | O-01 R-18 | Protected off-host copies and timed point-in-time recovery | Pending B-10 and provisioning |
-| F-03 R-02/03 | Migrate page families with unchanged public behavior | Open under TD-003 |
+| F-03 R-02/03 | Migrate page families with unchanged public behavior | Server rendering implemented. Layout extraction remains under TD-003 |
 
 ## Historical v0.3 planning record
 

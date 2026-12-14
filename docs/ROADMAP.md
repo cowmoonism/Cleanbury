@@ -11,15 +11,18 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
   referral management and returning customer offers after B-12 approval.
 - v0.8.0 shipped internally at 7f3a5f1. PR #9 integrated branding. PR #11 shipped
   website intake and MOCK delivery. Live Telegram and live hosting remain blocked.
-- v0.10 proposal: a typed, role-gated website editor with revisions, drafts, preview,
+- v0.10 development includes a role-gated website editor with revisions, drafts, preview,
   approval, page-level rollback, safe rendering and audit. Preserve URLs and visual
   regression baselines. Keep pricing, warranty terms and legal copy owner-controlled.
-- v0.9 includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.
+- v0.9.0 shipped at 1495070. It includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.
   Reject nonexistent times, reject ambiguous times and transactionally prevent
   overlapping assignments even under concurrent requests. Audit changes and cancellations.
   Test calendar keyboard access and assigned-job-only technician projections. Keep route
   optimization, customer messaging and payroll out of the first scheduling increment.
-- React migration remains tracked through v0.10. Preserve public routes, approved
+- v0.11 should focus on an assigned-only Technician Portal. Recheck scope on every
+  read and field transition, test revocation and reassignment on mobile, and keep
+  offline PII and private attachments blocked pending B-07 and TD-027.
+- React layout extraction remains tracked through v0.15. Preserve public routes, approved
   pricing and visual/keyboard checks. No production acceptance until launch gates.
 
 ## Historical v0.3 planning record

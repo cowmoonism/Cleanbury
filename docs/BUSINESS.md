@@ -109,3 +109,10 @@ types are free must still be confirmed as requested by the brief.
 
 Unconfirmed extra-service scopes retain quote wording. Do not create fake reviews,
 completed-job photos, offices, licenses, insurance assertions or business metrics.
+
+## Local website publishing
+
+The v0.10 import preserves the approved company, service and policy baseline above.
+Displaying an area grants no operating authority. Publishing local editorial copy
+does not settle any B-series decision. Keep changes to prices, offers, warranty
+language and product claims under explicit owner review.
