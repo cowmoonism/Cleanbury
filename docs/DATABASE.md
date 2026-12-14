@@ -1,5 +1,25 @@
 # Database model and integrity
 
+## Booking receipt migration
+
+Deploy 20261213060000 after dispatch and reapply crm-access.sql.
+Only cb_crm receives read and insert on the new table among application roles.
+The composite key binds a planner to one operation. Each receipt references
+a distinct visit. No existing visit is backfilled. For rollback stop writes and
+retain the additive table and grants for replay on upgrade. Restore verified
+encrypted backup in isolation if necessary. Reconcile subsequent writes first.
+
+## Scheduling migration
+
+20261213050000_dispatch creates Technician, Shift, Visit and Assignment and widens
+the Activity action constraint. See the [diagram and invariants](SCHEDULING_DISPATCH.md).
+A nullable unique user link permits planning before enrollment. A visit references
+a Job, with customer and property resolved through the composite job reference.
+Indexes cover visit start/status, job/status, technician/date and assignment lookups
+in both directions. Partial unique indexes cover current assignments, dated overrides
+and effective weekday rules. SQL constraints augment the Prisma schema.
+Reapply crm-access.sql and notification-access.sql in order after migrating.
+
 ## v0.8 extension
 
 20261213010000_notifications backfills operation=accept on original events, replaces

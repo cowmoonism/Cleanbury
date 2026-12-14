@@ -1,5 +1,10 @@
 # Cleanbury Platform
 
+v0.8.0 shipped internally at 7f3a5f1 with Telegram MOCK. The v0.9 development branch
+adds [Scheduling and Dispatch](docs/SCHEDULING_DISPATCH.md). Use the [local demo](docs/CRM_DEMO.md)
+with synthetic staff, then inspect [operations](docs/RUNBOOK.md) and [test evidence](docs/TESTING.md).
+Real Telegram delivery is unverified. Production is blocked.
+
 Commercial field service platform for Cleanbury Professional Cleaning Services.
 The v0.4 foundation serves the original public pages through Next.js. Static and unconfigured builds preview requests locally. The [v0.8 demo](docs/CRM_DEMO.md)
 accepts synthetic website inquiries on loopback with a separate MOCK worker.

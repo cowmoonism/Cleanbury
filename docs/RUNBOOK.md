@@ -1,5 +1,18 @@
 # Website and worker operations
 
+## v0.9 local update
+
+Stop this demo's worker and web process. Verify a fresh encrypted backup by restoring
+into a separate isolated database and comparing prior records. Keep keys protected
+separately. Follow the existing upgrade sequence through 20261213050000_dispatch.
+Verify previous Owner, factor and business records before and after the optional
+[dispatch fixture import](CRM_DEMO.md). Confirm authenticated schedule access and
+anonymous rejection. Report stuck or conflicting work to an authorized planner.
+Refresh stale screens and review issued changes before retrying. Never force a
+version or clear history. Stop writes and prefer a forward repair on failure.
+Preserve all new visits and changed assignments if restoring to a separate target.
+Do not drop scheduling tables for rollback.
+
 ## Release verification
 
 Set package.json and both root lockfile versions to the same stable version. Make the

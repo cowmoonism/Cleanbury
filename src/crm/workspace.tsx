@@ -610,6 +610,8 @@ export function Workspace({
           <BrandImage />
         </a>
         <nav aria-label="CRM">
+          <a href="/admin/crm/dispatch">Dispatch Center</a>
+          <a href="/admin/crm/technicians">Technicians</a>
           {areas
             .filter((a) => allowed(role, a))
             .map((a) => (
@@ -652,6 +654,16 @@ export function Workspace({
               <h1>{view?.title || labels[area]}</h1>
               {view?.subtitle && <p>{view.subtitle}</p>}
               {f.status && status(f.status)}
+              {area === "jobs" &&
+                id &&
+                ["OPEN", "IN_PROGRESS"].includes(f.status) && (
+                  <a
+                    className="primary"
+                    href={"/admin/crm/dispatch?filter=" + id}
+                  >
+                    Schedule visit
+                  </a>
+                )}
             </div>
             {!id &&
               area !== "catalog" &&
@@ -694,6 +706,12 @@ export function Workspace({
               {dashboard && (
                 <>
                   <div className="metrics">
+                    {view.schedule?.map(([k, v]) => (
+                      <a key={k} href="/admin/crm/dispatch">
+                        <span>{k}</span>
+                        <strong>{v}</strong>
+                      </a>
+                    ))}
                     {view.metrics?.map((m) => (
                       <a key={m.label} href={link(m.area, "", m.filter)}>
                         <span>{m.label}</span>

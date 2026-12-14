@@ -9,6 +9,8 @@ import {
 } from "../../../server/staff/policy.ts";
 import { Action, Access } from "./controls.tsx";
 import "./staff.css";
+import { Dispatch } from "../../../crm/dispatch.tsx";
+import { plans } from "../../../server/crm/schedule.ts";
 import { Workspace } from "../../../crm/workspace.tsx";
 import { allowed, isArea } from "../../../crm/shared.ts";
 
@@ -33,7 +35,7 @@ export default async function Screen({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string; tech?: string }>;
   params: Promise<{ screen?: string[] }>;
 }) {
   const path = (await params).screen?.join("/") ?? "";
@@ -69,6 +71,29 @@ export default async function Screen({
   const { user } = me;
   if (path === "crm" || path.startsWith("crm/")) {
     const [, area = "dashboard", id = "", extra] = path.split("/");
+    if (
+      !id &&
+      !extra &&
+      ((plans(user.role) && ["dispatch", "technicians"].includes(area)) ||
+        (area === "schedule" && user.role === "TECHNICIAN"))
+    ) {
+      const { filter, tech } = await searchParams;
+      return (
+        <Dispatch
+          techId={
+            typeof tech === "string" && /^[0-9a-f-]{36}$/.test(tech) ? tech : ""
+          }
+          role={user.role}
+          user={user.name}
+          section={area}
+          focus={
+            typeof filter === "string" && /^[0-9a-f-]{36}$/.test(filter)
+              ? filter
+              : ""
+          }
+        />
+      );
+    }
     if (
       !isArea(area) ||
       extra ||
@@ -144,6 +169,9 @@ export default async function Screen({
         <Brand />
         <nav>
           <a href={href}>Overview</a>
+          {user.role === "TECHNICIAN" && (
+            <a href="/admin/crm/schedule">My schedule</a>
+          )}
           {allowed(user.role, "dashboard") && (
             <a href="/admin/crm/dashboard">CRM</a>
           )}
@@ -193,8 +221,12 @@ export default async function Screen({
                 <a className="button" href="/admin/crm/dashboard">
                   Open CRM dashboard →
                 </a>
+              ) : user.role === "TECHNICIAN" ? (
+                <a className="button" href="/admin/crm/schedule">
+                  Open my schedule
+                </a>
               ) : (
-                "Scheduling and financial tools are not available in this version."
+                "No additional tools available."
               )}
             </p>
           </>

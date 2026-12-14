@@ -8,6 +8,7 @@ import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
 import { deliverySuite } from "./delivery.mjs";
+import { scheduling } from "./scheduling.mjs";
 import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
@@ -326,6 +327,36 @@ try {
     page,
     pageStatus,
     browser,
+  });
+  await scheduling({
+    restart: async () => {
+      await stop();
+      await start();
+    },
+    origin,
+    url,
+    owner,
+    guest,
+    tech,
+    techId,
+    query,
+    page,
+    browser,
+    employee: async (role, suffix) => {
+      const email = "plan-" + suffix + "@example.invalid";
+      await issue(email, role);
+      const c = await client();
+      await post(c, "accept", {
+        email,
+        name: "Sample " + suffix,
+        password,
+        token: token(email),
+      });
+      await post(c, "login", { email, password });
+      const factor = await post(c, "enroll", { password });
+      await post(c, "totp", { code: totp(factor.secret) });
+      return c;
+    },
   });
   await post(owner, "deactivate", { id: techId, password });
   await pageStatus(tech, "/admin", 307);

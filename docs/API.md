@@ -1,5 +1,25 @@
 # Internal application contracts
 
+## POST /api/crm, area dispatch
+
+Same JSON, origin, MFA, size and no-store protections as other CRM actions.
+Use string values only. Do not pass actor, role, prices or a separate property ID.
+
+| Action | Accepted fields |
+|---|---|
+| read | day (YYYY-MM-DD), mode (day, week, month, upcoming), optional visit id. Planners also have tech, region, status, service, page and focus (job ID) |
+| profile | name, active (yes/no), skills, regions, notes, userId and, on edit, id and version |
+| hours | technician id and version, day, kind (WEEKLY, OFF, EXTRA, BLOCK), weekday (Sunday 0), start, end. For retirement send remove (rule ID) instead of the rule |
+| book | requestKey (UUID retained through retries), jobId, day, time (HH:mm ET), duration in minutes, before and after buffers, team (comma-separated IDs or blank), instructions and internal notes |
+| move | visit id, version, reason and the same visit fields as book except jobId and requestKey |
+| transition | visit id, version, status, reason when cancelling or recording a no-show |
+
+Success returns a scoped calendar or the affected id. 400 indicates invalid values
+or transition, 403 denied or missing object, 409 schedule conflict or stale version,
+503 unavailable denial audit. Reload before resolving a conflict. A date range starts
+on its first local midnight and excludes the following boundary. Upcoming spans 30
+civil days. [Lifecycle and scope](SCHEDULING_DISPATCH.md).
+
 ## Website adapter in v0.8
 
 GET /api/leads returns {services: [{code, name}]} for active services or an empty list

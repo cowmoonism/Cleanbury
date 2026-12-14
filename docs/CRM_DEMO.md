@@ -1,5 +1,51 @@
 # Inspect CRM Core locally
 
+## Review v0.9 locally
+
+Use branch feature/v0.9.0-scheduling-dispatch. For a prepared installation open
+two PowerShell terminals in the checkout with Docker Desktop running.
+
+```powershell
+node scripts/demo.mjs start
+```
+
+```powershell
+node scripts/demo.mjs worker success
+```
+
+For a first upgrade stop both processes, follow the backup procedure in [RUNBOOK](RUNBOOK.md),
+rebuild, run `node scripts/demo.mjs upgrade` then `node scripts/demo.mjs dispatch` once.
+The dispatch import is guarded by a transaction and its activity marker. It adds three
+synthetic profiles, nine example jobs and seven visits. It never creates an identity.
+Examples use the Eastern import date and next day. Return to the import date if needed.
+
+1. [Sign in](http://127.0.0.1:17849/admin/login) using the existing Owner and MFA.
+   In [Technicians](http://127.0.0.1:17849/admin/crm/technicians) review River, Taylor
+   and Casey. Add an unavailable period to a free interval or change a future weekly
+   shift. Blocking an occupied interval must identify the affected visit and roll back.
+2. Open [Dispatch Center](http://127.0.0.1:17849/admin/crm/dispatch), review the daily
+   lanes, week, month, upcoming view and filters. Use Schedule for an unscheduled job,
+   or open [Jobs](http://127.0.0.1:17849/admin/crm/jobs) and choose Schedule visit.
+3. On the import date choose River at 09:30 for 45 minutes. Expect a conflict.
+   Retry at 15:30, using zero demo buffers. Verify the saved visit, then open Assign
+   crew, deselect River, select Taylor and enter a reason. Reschedule to 16:00.
+   Cancel with a reason and inspect visit and job history. The job remains.
+4. For a separate field login use Owner > Team to invite field-demo@example.invalid
+   as Technician. Open the corresponding ignored local mailbox privately on this
+   workstation in a trusted editor. Use a separate browser profile for acceptance.
+
+   ```powershell
+   notepad.exe .local\mail\8e74e6a1001ce8893f746579e048f4b243309c6aba53fdf85767b42d2a71e123.json
+   ```
+
+   Accept the link, set a unique password, sign in and complete MFA enrollment.
+   Back as Owner link that employee to River in Edit profile. Confirm the profile
+   before granting access. In the employee profile open [My schedule](http://127.0.0.1:17849/admin/crm/schedule).
+   Check the assigned visits, field steps, and denial of /admin/crm/jobs and
+   /admin/crm/notifications. Use mobile emulation on the same workstation. No
+   public tunnel, test credentials or bypass is needed. The isolated automated suite
+   exercises this flow independently. Do not share the local invitation or MFA material.
+
 ## Existing v0.8 demo with MOCK
 
 For an existing installation keep .local/crm-dev.json, .local/delivery-dev.json (when
@@ -41,13 +87,14 @@ loopback cookies from unrelated local apps. Keep both ports private. All data mu
 
 ## First installation only
 
-In PowerShell from a clean checkout of feature/v0.8.0-website-leads-telegram, run
+In PowerShell from a clean checkout of feature/v0.9.0-scheduling-dispatch, run
 
 ```powershell
 npm.cmd ci --strict-peer-deps
 npm.cmd run build
 node scripts/demo.mjs init
 node scripts/demo.mjs seed
+node scripts/demo.mjs dispatch
 node scripts/demo.mjs invite
 node scripts/demo.mjs start
 ```

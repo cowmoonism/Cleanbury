@@ -1,5 +1,14 @@
 # Security requirements and verification plan
 
+## Scheduling security
+
+The CRM role uses selected scheduling grants. Revalidate current staff, check the
+technician assignment in the query and never rely on a hidden control. Review
+profile linking carefully because it grants access to active assigned properties.
+Do not put door codes, medical details or financial information in notes or reasons.
+Address, contact and instructions remain operational data. No map or messaging export.
+Do not share screenshots or local invitation files. Production B-06/B-07 remain open.
+
 ## Local website and worker controls
 
 Default closed. APP_ENV development or test, a loopback AUTH_BASE_URL, private

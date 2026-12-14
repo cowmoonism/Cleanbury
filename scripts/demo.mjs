@@ -236,6 +236,14 @@ async function main() {
     DATABASE_URL: delivery.DATABASE_URL,
     AUTH_BASE_URL: "http://127.0.0.1:17849",
   };
+  if (command === "dispatch") {
+    run("--conditions=react-server", ["scripts/dispatch-demo.ts"], {
+      ...base,
+      APP_ENV: "development",
+      CRM_DATABASE_URL: config.app.CRM_DATABASE_URL,
+    });
+    return;
+  }
   if (command === "seed") {
     run("--conditions=react-server", ["scripts/demo-seed.ts"], {
       ...base,

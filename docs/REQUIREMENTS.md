@@ -15,10 +15,10 @@ No CRM/backend requirement is marked implemented by documentation.
 | R-06 | Telegram retries/backoff/retry-after, minimal personal data, authenticated lead link and delivery administration | 0.8 | MOCK verified. External provider test pending approval |
 | R-07 | Invitation-only accounts, privileged MFA, revocation/recovery, deny-by-default RBAC and object tests | 0.6 | Staff integration tested in CI. Production identity operations pending TD-016 |
 | R-08 | Leads/customers/multiple properties/jobs with independent states, notes, activity and duplicate detection | 0.7 | Implemented for synthetic staff use. See CRM_SPECIFICATION.md and TESTING.md |
-| R-09 | Calendar, assignments, availability, concurrent conflict prevention, reschedule/cancel, DST | 0.9 | Not implemented |
+| R-09 | Calendar, assignments, availability, concurrent conflict prevention, reschedule/cancel, DST | 0.9 | Dispatch and race tests passed locally. See SCHEDULING_DISPATCH.md |
 | R-10 | CMS typed fields, safe rendering, drafts, publication grants, revision rollback | 0.10 | Not implemented |
 | R-11 | Central catalog/effective prices and immutable accepted financial snapshots | 0.10, 0.12 | Versioned database catalog added, hardcoded HTML and financial snapshots pending |
-| R-12 | Mobile technician access limited to assigned jobs; status/photos/notes/receipts | 0.11 | Not implemented |
+| R-12 | Mobile technician access limited to assigned jobs; status/photos/notes/receipts | 0.11 | Own visits and field steps implemented in v0.9. Full portal deferred |
 | R-13 | Estimates, approvals, invoices/PDFs/payments/refunds with currency-safe calculations | 0.12 | Blocked by B-04; no raw card storage |
 | R-14 | Company/out-of-pocket expenses, receipts/reimbursement, approved compensation rules | 0.13 | Blocked by B-05 |
 | R-15 | Dashboard and daily/weekly/monthly reports from real records, source/UTM attribution | 0.14 | Not implemented |

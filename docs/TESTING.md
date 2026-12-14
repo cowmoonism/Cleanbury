@@ -1,5 +1,30 @@
 # Verification record and strategy
 
+## Dispatch verification on Windows, 2026-12-13
+
+Node 24.19.0, PostgreSQL 17 in the isolated demo container and Chromium using an
+independent test database. tests/staff/scheduling.mjs exercises invitation-based
+staff roles, SQL denials, rollback, two dispatchers, same-slot races, competing
+moves, cancellation versus edit, crew versus status and a shift versus booking.
+Each competing pair produced one success and one 409. Synthetic field access was
+revoked on reassignment. Multi-person assignment and removal, no-show, status
+order and arrival/completion evidence passed. Keyboard booking, date and region
+filters, modal conflict handling, calendar views, mobile Tokyo timezone and axe
+on dispatch and field pages passed. No screen-reader certification is implied.
+
+Three sequential authenticated month API requests on the final local implementation
+with 44 profiles and 200 synthetic visits took 43, 44 and 44 ms. This measures a
+loopback API sample only. It excludes page rendering, WAN, sustained load and
+production capacity. Four local Windows browser checks passed. Two new domain
+cases cover weekly rules, breaks, clock gaps, folds and date boundaries.
+
+Before local migration an AES-GCM snapshot was decrypted from disk, restored to
+a separate database and compared across 28 existing application tables. Existing
+row digests matched after upgrade and after adding fixtures. A live local probe
+confirmed one active MFA Owner, three profiles, seven visits, a MOCK heartbeat,
+login redirects and HTTP 403 for an anonymous dispatch read. No existing password,
+MFA secret or Owner session was used.
+
 ## v0.8 evidence, 2026-12-13
 
 At 6823052 the Windows build and isolated PostgreSQL suite exercised browser intake,

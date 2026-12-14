@@ -9,10 +9,13 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
 - v0.7 delivered the [local CRM](CRM_DEMO.md) for review. Verify company-wide permissions, manual workflows and catalog snapshots. Production staff access remains blocked on B-06 and TD-016.
 - Follow-up CRM work covers recurring customers, maintenance reminder preferences,
   referral management and returning customer offers after B-12 approval.
-- v0.8 review covers local website intake, abuse controls, worker recovery and MOCK delivery.
-  Real Telegram testing, release and live hosting each need separate approval.
-- v0.9 proposal: model dispatcher availability and technician assignments in America/New_York.
-  Reject nonexistent times, disambiguate repeated times and transactionally prevent
+- v0.8.0 shipped internally at 7f3a5f1. PR #9 integrated branding. PR #11 shipped
+  website intake and MOCK delivery. Live Telegram and live hosting remain blocked.
+- v0.10 proposal: a typed, role-gated website editor with revisions, drafts, preview,
+  approval, page-level rollback, safe rendering and audit. Preserve URLs and visual
+  regression baselines. Keep pricing, warranty terms and legal copy owner-controlled.
+- v0.9 includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.
+  Reject nonexistent times, reject ambiguous times and transactionally prevent
   overlapping assignments even under concurrent requests. Audit changes and cancellations.
   Test calendar keyboard access and assigned-job-only technician projections. Keep route
   optimization, customer messaging and payroll out of the first scheduling increment.

@@ -212,6 +212,7 @@ enum StaffRole {
 }
 
 model User {
+  technician       Technician?
   assigned         LeadWork[]
   id               String      @id
   name             String
@@ -344,6 +345,7 @@ enum JobStage {
 }
 
 model Job {
+  visits     Visit[]
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   reference  String    @unique @db.VarChar(24)
   customerId String    @db.Uuid
@@ -440,4 +442,82 @@ model WorkerHealth {
   destination String    @id @db.VarChar(12)
   seen        DateTime  @default(now()) @db.Timestamptz(3)
   resume      DateTime? @db.Timestamptz(3)
+}
+
+model Technician {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  userId      String?      @unique
+  user        User?        @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  active      Boolean      @default(true)
+  skills      String
+  regions     String
+  notes       String
+  version     Int          @default(1)
+  hours       Shift[]
+  assignments Assignment[]
+}
+
+model Shift {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  technicianId String     @db.Uuid
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+  day          DateTime   @db.Date
+  weekday      Int
+  kind         String
+  start        Int
+  end          Int
+  removed      DateTime?  @db.Timestamptz(3)
+
+  @@index([technicianId, day])
+}
+
+model BookingReceipt {
+  actor      String
+  requestKey String   @db.Uuid
+  digest     String   @db.Char(64)
+  visitId    String   @unique @db.Uuid
+  visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+
+  @@id([actor, requestKey])
+}
+
+model Visit {
+  receipt      BookingReceipt?
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId        String          @db.Uuid
+  job          Job             @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  start        DateTime        @db.Timestamptz(3)
+  end          DateTime        @db.Timestamptz(3)
+  before       Int
+  after        Int
+  stage        String          @default("SCHEDULED")
+  instructions String
+  notes        String
+  arrived      DateTime?       @db.Timestamptz(3)
+  finished     DateTime?       @db.Timestamptz(3)
+  cancelled    DateTime?       @db.Timestamptz(3)
+  cancelledBy  String?
+  reason       String?
+  version      Int             @default(1)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
+  assignments  Assignment[]
+
+  @@index([start, stage])
+  @@index([jobId, stage])
+}
+
+model Assignment {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  technicianId String     @db.Uuid
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+  visitId      String     @db.Uuid
+  visit        Visit      @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  assigned     DateTime   @default(now()) @db.Timestamptz(3)
+  released     DateTime?  @db.Timestamptz(3)
+
+  @@index([technicianId, released])
+  @@index([visitId, released])
 }

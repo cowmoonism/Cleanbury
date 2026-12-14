@@ -1,5 +1,14 @@
 # Active staff permissions and ownership
 
+## Scheduling extension in development
+
+See the [scheduling matrix](SCHEDULING_DISPATCH.md). Owner, Administrator, Manager
+and Dispatcher read and change visits and hours. Profile writes exclude Dispatcher.
+Only Owner and Administrator link an eligible staff account. Technician has only
+assigned open visits and limited transitions. Accountant has no scheduling access.
+Staff directory rights are unchanged. Session verification, assignment checks and
+the current user role govern each request independently of navigation links.
+
 ## Website delivery access
 
 Website submission confers no staff access. Only Owner and Admin may inspect delivery
@@ -16,15 +25,15 @@ cb_worker has no staff login or customer table access. See [security](SECURITY.m
 |---|---|---|---|---|
 | Owner, Administrator | Read, write, assign lead, convert | Full | Read, create, transition, note | Yes |
 | Manager | Same | Full | Same | Denied |
-| Dispatcher | Same, conversion without job | Excludes job data | Denied | Denied |
+| Dispatcher | Same, conversion without job | Excludes full job records | Denied | Denied |
 | Technician, Accountant | Denied | Denied | Denied | Denied |
 
 This is one organization. Authorized operational roles share records across the company.
-A lead assignee indicates responsibility. No assignment-based technician access exists.
+A lead assignee indicates responsibility. Field access requires an active visit assignment, independently of the lead assignee.
 Only active customers and their own active properties qualify for new associations.
 Archive requires no open work. A record ID confers no permissions. Hidden links, related
 records, activity, metrics, option queries and direct actions follow server-side scope.
-No price edits, bulk changes, exports, deletion, scheduling or finance permissions exist.
+No price edits, bulk changes, exports, deletion or finance permissions exist.
 See src/crm/shared.ts, src/app/api/crm/route.ts and src/server/crm. Production approval
 of staff and field scope is pending B-06.
 
@@ -39,8 +48,8 @@ authenticate, initiate recovery, redeem a bound link or complete a challenge.
 | Owner | Yes | All | Other users of all roles | Yes | Authorized management and ownership |
 | Administrator | Yes | Own actor | Manager, Dispatcher, Technician and Accountant only | No | Delegated operations |
 | Manager | Yes | Own actor | No | No | Estimates and financial overrides |
-| Dispatcher | Yes | Own actor | No | No | Scheduling and job assignments |
-| Technician | Yes | Own actor | No | No | Assigned work, own updates, expenses and reports |
+| Dispatcher | Yes | Own actor | No | No | Full job administration |
+| Technician | Yes | Own actor | No | No | Expenses, uploads and reports |
 | Accountant | Yes | Own actor | No | No | Authorized financial records with minimal customer data |
 
 No user deletion, self role change, self deactivation or

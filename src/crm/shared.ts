@@ -70,6 +70,7 @@ export type View = {
   columns?: string[];
   rows?: { id: string; cells: string[]; status?: string }[];
   total?: number;
+  schedule?: [string, number][];
   metrics?: { label: string; count: number; area: Area; filter?: string }[];
   fields?: Data;
   facts?: [string, string][];
