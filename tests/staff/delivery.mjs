@@ -251,9 +251,11 @@ export async function deliverySuite({
     const crashed = (
       await db.query("SELECT * FROM public.claim_delivery('MOCK')")
     ).rows[0];
-    await query('UPDATE "OutboxEvent" SET "leaseUntil"=now() WHERE id=$1', [
-      crashed.event,
-    ]);
+    // timestamptz(3) can round now() into the future on a fast runner.
+    await query(
+      `UPDATE "OutboxEvent" SET "leaseUntil"=now()-interval '1 second' WHERE id=$1`,
+      [crashed.event],
+    );
     const restarted = new pg.Pool({ connectionString: url("cb_worker") });
     try {
       await processOne(restarted, "MOCK", mock("success"));
@@ -302,12 +304,12 @@ export async function deliverySuite({
           ).rows[0].paused,
         );
         await query(
-          `UPDATE "WorkerHealth" SET resume=now() WHERE destination='MOCK'`,
+          `UPDATE "WorkerHealth" SET resume=now()-interval '1 second' WHERE destination='MOCK'`,
         );
       }
       if (i < 5)
         await query(
-          'UPDATE "OutboxEvent" SET "availableAt"=now() WHERE id=$1',
+          `UPDATE "OutboxEvent" SET "availableAt"=now()-interval '1 second' WHERE id=$1`,
           [tempId],
         );
     }
