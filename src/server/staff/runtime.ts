@@ -224,11 +224,22 @@ export async function current(headers: Headers) {
           role: true,
           twoFactorEnabled: true,
           email: true,
+          createdAt: true,
         },
       },
     },
   });
   if (!row) return null;
+  // Reserve these synthetic accounts for a 72-hour local demonstration.
+  if (
+    /^field-demo-[a-f0-9]{12}@example\.invalid$/i.test(row.user.email) &&
+    (now - row.user.createdAt.getTime() >= 72 * 3600000 ||
+      row.user.role !== "TECHNICIAN")
+  ) {
+    await db.session.deleteMany({ where: { userId: row.user.id } });
+    await audit(db, "expired", true, row.user.id);
+    return null;
+  }
   return {
     ...row,
     verified: Boolean(row.verifiedAt && row.user.twoFactorEnabled),

@@ -118,8 +118,7 @@ export async function seed(tx: Tx) {
         reason: "Demo time change",
       });
     if ([0, 1, 4].includes(i)) await status("CONFIRMED");
-    if (i === 1)
-      for (const s of ["ARRIVED", "IN_PROGRESS", "COMPLETED"]) await status(s);
+    if (i === 1) await status("NO_SHOW");
     if (i === 5) await status("CANCELLED");
   }
   return true;

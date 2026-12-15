@@ -18,4 +18,5 @@ GRANT SELECT, INSERT, UPDATE (removed) ON "Shift" TO cb_crm;
 GRANT SELECT, INSERT, UPDATE (released) ON "Assignment" TO cb_crm;
 GRANT SELECT, INSERT, UPDATE ("start","end","before","after",stage,instructions,notes,arrived,finished,cancelled,"cancelledBy",reason,version,"updatedAt") ON "Visit" TO cb_crm;
 GRANT SELECT, INSERT (actor,"requestKey",digest,"visitId") ON "BookingReceipt" TO cb_crm;
+GRANT SELECT, INSERT ON "FieldEntry", "FieldPhoto", "FieldTemplate" TO cb_crm;
 COMMIT;

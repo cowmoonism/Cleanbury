@@ -1,4 +1,5 @@
 import "server-only";
+import { record } from "./field-log.ts";
 import { createHash } from "node:crypto";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
@@ -240,9 +241,9 @@ export async function writeSchedule(
         if (t.userId && profile.userId !== t.userId)
           requireFree(
             !(await tx.assignment.count({
-              where: { technicianId: t.id, ...current, visit: active },
+              where: { technicianId: t.id, ...current },
             })),
-            "Resolve current assignments before changing the linked account.",
+            "Retain the linked identity for assignment history. Use a new profile.",
           );
         await tx.technician.update({
           where: { id: t.id, version: t.version },
@@ -453,28 +454,26 @@ export async function writeSchedule(
     );
     if (["CANCELLED", "NO_SHOW"].includes(b.status))
       check(reason, "Provide a reason.");
-    if (
-      !["CANCELLED", "NO_SHOW"].includes(b.status) &&
-      !(old.stage === "IN_PROGRESS" && b.status === "COMPLETED" && !field)
-    )
+    if (!["CANCELLED", "NO_SHOW"].includes(b.status))
       requireFree(
         (await tx.technician.count({
           where: { ...present, id: { in: previous } },
         })) === previous.length,
         "Resolve inactive assignments first.",
       );
-    await tx.visit.update({
+    const next = await tx.visit.update({
       where: { id: old.id, version: old.version },
       data: {
         stage: b.status,
         version: { increment: 1 },
         ...(b.status === "ARRIVED" ? { arrived: now } : {}),
-        ...(b.status === "COMPLETED" ? { finished: now } : {}),
+
         ...(["CANCELLED", "NO_SHOW"].includes(b.status)
           ? { cancelled: now, cancelledBy: actor, reason }
           : {}),
       },
     });
+    await record(tx, next, actor, "transition", { from: old.stage, reason });
     await audit(
       "jobs",
       jobId,
@@ -516,6 +515,12 @@ export async function writeSchedule(
     await tx.assignment.createMany({
       data: added.map((technicianId) => ({ technicianId, visitId: visit.id })),
     });
+  await record(tx, visit, actor, action, {
+    assigned: added.length > 0,
+    moved: !!old && changed,
+    removed,
+    added,
+  });
   const describe = (v: Slot & { stage: string }) =>
     local(v.start) +
     "-" +

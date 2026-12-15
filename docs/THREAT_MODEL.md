@@ -1,5 +1,15 @@
 # Initial threat model
 
+## Technician Portal
+
+| Threat | Mitigation and evidence | Residual |
+| --- | --- | --- |
+| Forged visit, stale assignment, copied ticket | Session, role, version, active profile and crew checks. Reassignment and session tests deny access | Already displayed content cannot be withdrawn |
+| Concurrent submissions, approval bypass, injected price | Strict report fields, shared lock, keyed retries, single-use versions, journal and decision tests | Reconcile interrupted requests. Manager authority needs periodic review |
+| Malicious image, GPS leak or public link | Bounded decoder, no paths, metadata removal, isolated table, same-session expiring tickets | Scanner, quotas, consent and retention block real uploads |
+| Compromised workstation or third party | No persistent client cache, explicit external directions confirmation, DPAPI demo only | Secure device policy and separate authentication factors required |
+| Unexpected Telegram fan-out | Separate job envelope checks with null lead and no consumer. Existing worker requires a website acceptance | Review destinations before enabling any future consumer |
+
 ## Destination and domain boundaries
 
 | Threat | Control | Remaining risk |

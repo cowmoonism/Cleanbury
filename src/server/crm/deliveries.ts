@@ -79,8 +79,8 @@ export async function notifications(
     });
     const state = status(event);
     return {
-      title: event.lead.reference,
-      subtitle: "Telegram · " + event.lead.website?.destination,
+      title: event.lead!.reference,
+      subtitle: "Telegram · " + event.lead!.website?.destination,
       fields: {
         status: state,
         attempts: String(event.attempts),
@@ -107,7 +107,7 @@ export async function notifications(
         ],
         ["Failure category", event.failureCode || "None"],
       ],
-      related: [{ area: "leads", id: event.leadId, label: "Open lead" }],
+      related: [{ area: "leads", id: event.leadId!, label: "Open lead" }],
       history: [
         ...event.deliveryAttempts.map((a) => ({
           area: "notifications" as const,
@@ -204,8 +204,8 @@ export async function notifications(
     rows: rows.map((e) => ({
       id: e.id,
       cells: [
-        e.lead.reference,
-        "Telegram · " + e.lead.website?.destination,
+        e.lead!.reference,
+        "Telegram · " + e.lead!.website?.destination,
         String(e.attempts),
         stamp(e.createdAt),
       ],

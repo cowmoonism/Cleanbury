@@ -90,12 +90,14 @@ export const nextStages: Record<string, string[]> = {
   CONFIRMED: ["EN_ROUTE", "ARRIVED", "NO_SHOW", "CANCELLED"],
   EN_ROUTE: ["ARRIVED", "NO_SHOW", "CANCELLED"],
   ARRIVED: ["IN_PROGRESS", "NO_SHOW", "CANCELLED"],
-  IN_PROGRESS: ["COMPLETED"],
+  IN_PROGRESS: ["PAUSED"],
+  PAUSED: ["IN_PROGRESS"],
+  SUBMITTED: [],
   COMPLETED: [],
   CANCELLED: [],
   NO_SHOW: [],
 };
 export const openStages = Object.keys(nextStages).filter(
-  (s) => nextStages[s].length,
+  (s) => s === "SUBMITTED" || nextStages[s].length,
 );
-export const fieldSteps = ["EN_ROUTE", "ARRIVED", "IN_PROGRESS", "COMPLETED"];
+export const fieldSteps = ["EN_ROUTE", "ARRIVED", "IN_PROGRESS", "PAUSED"];

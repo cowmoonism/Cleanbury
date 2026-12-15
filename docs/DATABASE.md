@@ -1,5 +1,24 @@
 # Database model and integrity
 
+## 20261215010000_field
+
+Apply with the existing migration owner, then reapply scoped grants. No new
+database or runtime role. Visit gains PAUSED and SUBMITTED in its check constraint.
+FieldEntry, FieldTemplate and FieldPhoto are immutable and writable only via
+cb_crm at runtime. Joint visit/version and actor/request keys protect revision
+ordering and retries. SecurityEvent records successful scoped reads. Job outbox
+envelopes require null leadId, an allowlisted type and a unique visit/version
+operation. Lead envelopes still require the foreign key. Claims remain lead-only.
+No existing events are backfilled. See [ER diagram](TECHNICIAN_PORTAL.md).
+
+Take a sealed dump before applying, restore separately and compare row digests.
+After applying verify old data, credentials, grants, journal, media and assignment
+visibility. On failure freeze field and dispatch writes. Preserve evidence and
+forward-fix. An older dispatcher cannot safely interpret paused or submitted work.
+Never downgrade while field stages exist, drop histories, reset the database or
+replay envelopes. A restore onto a fresh target requires owner-approved recovery
+and reconciliation of all later writes before any switch.
+
 ## Scoped delivery migration
 
 Before 20261214010000_scoped_delivery stop local writers, take an encrypted backup,

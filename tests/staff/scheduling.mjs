@@ -1,3 +1,4 @@
+import { fieldSuite } from "./field.mjs";
 import { performance } from "node:perf_hooks";
 import assert from "node:assert/strict";
 import { AxeBuilder } from "@axe-core/playwright";
@@ -333,6 +334,8 @@ export async function scheduling({
     "PASS calendar views, keyboard scheduling, assignment, conflict, move, job history and Tokyo mobile",
   );
   await races({
+    browser,
+    origin,
     employee,
     send,
     owner,
@@ -347,6 +350,8 @@ export async function scheduling({
   });
 }
 async function races({
+  browser,
+  origin,
   employee,
   send,
   owner,
@@ -387,6 +392,9 @@ async function races({
       'UPDATE "Assignment" SET released=now()',
     ]);
   await restrict("cb_crm", [
+    'DELETE FROM "FieldEntry"',
+    'DELETE FROM "FieldPhoto"',
+    'UPDATE "FieldTemplate" SET version=2',
     'DELETE FROM "Assignment"',
     'DELETE FROM "Activity"',
     "UPDATE \"RecordNote\" SET body='changed'",
@@ -476,28 +484,30 @@ async function races({
     time: "10:10",
     team: b.id,
   };
-  await op(dispatch, "move", moveOwn);
-  await op(tech, "read", { id: own.id }, 403);
-  const back = {
-    ...moveOwn,
-    version: String(own.version + 1),
-    time: own.time,
-    team: a.id,
-  };
-  await op(dispatch, "move", back);
-  let n = own.version + 2;
-  for (const state of [
-    "CONFIRMED",
-    "EN_ROUTE",
-    "ARRIVED",
-    "IN_PROGRESS",
-    "COMPLETED",
-  ])
-    await op(state === "CONFIRMED" ? dispatch : tech, "transition", {
-      id: own.id,
-      version: String(n++),
-      status: state,
-    });
+  await fieldSuite({
+    browser,
+    origin,
+    owner,
+    manager,
+    dispatch,
+    books,
+    tech,
+    own,
+    query,
+    op,
+    read,
+    moveAway: async (version) => {
+      await op(dispatch, "move", { ...moveOwn, version: String(version) });
+      await op(tech, "read", { id: own.id }, 403);
+    },
+    moveBack: (version) =>
+      op(dispatch, "move", {
+        ...moveOwn,
+        team: a.id,
+        time: own.time,
+        version: String(version),
+      }),
+  });
   const record = (await read({ id: own.id })).visits[0];
   const multi = await op(dispatch, "book", {
     ...form,

@@ -170,8 +170,8 @@ enum DeliveryState {
 
 model OutboxEvent {
   id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  leadId      String        @db.Uuid
-  lead        Lead          @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  leadId      String?       @db.Uuid
+  lead        Lead?         @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   type        String        @default(dbgenerated("'lead.created'::character varying")) @db.VarChar(48)
   version     Int           @default(dbgenerated("1"))
   createdAt   DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
@@ -538,7 +538,47 @@ model BookingReceipt {
   @@id([actor, requestKey])
 }
 
+model FieldEntry {
+  visitId    String   @db.Uuid
+  visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  version    Int
+  action     String
+  actor      String
+  stage      String
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  payload    Json
+  requestKey String?  @db.Uuid
+  digest     String?
+
+  @@id([visitId, version])
+  @@unique([actor, requestKey])
+}
+
+model FieldPhoto {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  visitId  String   @db.Uuid
+  visit    Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor    String
+  at       DateTime @default(now()) @db.Timestamptz(3)
+  category String
+  bytes    Bytes
+
+  @@index([visitId, at])
+}
+
+model FieldTemplate {
+  code    String
+  version Int
+  actor   String
+  at      DateTime @default(now()) @db.Timestamptz(3)
+  items   Json
+
+  @@id([code, version])
+}
+
 model Visit {
+  entries      FieldEntry[]
+  photos       FieldPhoto[]
   receipt      BookingReceipt?
   id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   jobId        String          @db.Uuid

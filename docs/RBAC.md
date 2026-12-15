@@ -1,5 +1,20 @@
 # Active staff permissions and ownership
 
+## Field workflow in development
+
+| Actor | Read visits and private photos | Change execution and submit | Decide report | Publish templates |
+| --- | --- | --- | --- | --- |
+| Technician | Current crew only, summary after closure | Own assigned visit in allowed stages | No | No |
+| Owner, Administrator | Organization | Dispatch transitions only | Yes, never own submission | Yes |
+| Manager | Organization | Dispatch transitions only | Yes, never own submission | No |
+| Dispatcher | Existing dispatch projection only, no portal or photos | Existing scheduling transitions | No | No |
+| Accountant, guest, pending MFA | No | No | No | No |
+
+Report and image scope is visit-specific even for visits of the same job.
+Reassignment revokes detail and image tickets. No generic COMPLETED edge remains.
+The Technician cannot search customers, open full job records, read prices, publish
+CMS content, administer staff or change billing. See [portal](TECHNICIAN_PORTAL.md).
+
 ## Scheduling extension in development
 
 See the [scheduling matrix](SCHEDULING_DISPATCH.md). Owner, Administrator, Manager
@@ -49,7 +64,7 @@ authenticate, initiate recovery, redeem a bound link or complete a challenge.
 | Administrator | Yes | Own actor | Manager, Dispatcher, Technician and Accountant only | No | Delegated operations |
 | Manager | Yes | Own actor | No | No | Estimates and financial overrides |
 | Dispatcher | Yes | Own actor | No | No | Full job administration |
-| Technician | Yes | Own actor | No | No | Expenses, uploads and reports |
+| Technician | Yes | Own actor | No | No | Expenses, unrelated reports and unassigned uploads |
 | Accountant | Yes | Own actor | No | No | Authorized financial records with minimal customer data |
 
 No user deletion, self role change, self deactivation or

@@ -68,13 +68,15 @@ Other operations still use version checks.
 | CONFIRMED | EN_ROUTE, ARRIVED, NO_SHOW, CANCELLED |
 | EN_ROUTE | ARRIVED, NO_SHOW, CANCELLED |
 | ARRIVED | IN_PROGRESS, NO_SHOW, CANCELLED |
-| IN_PROGRESS | COMPLETED |
+| IN_PROGRESS | PAUSED or SUBMITTED via field report |
+| PAUSED | IN_PROGRESS |
+| SUBMITTED | COMPLETED by approval or IN_PROGRESS after changes/rejection |
 | COMPLETED, NO_SHOW, CANCELLED | Terminal |
 
 Cancellation and no-show require a reason and record actor and instant. No fee is
 inferred. An open visit prevents closing the job. Completing a visit leaves the
 job open for staff review. Review disabled accounts and reassign before travel.
-An authorized planner can record completion of work already in progress.
+Only [portal review](TECHNICIAN_PORTAL.md) can complete an active visit.
 
 ## Availability, travel and time
 
@@ -111,7 +113,7 @@ points only. No external mapping request or automatic geographic exclusion occur
 | Technician | Own active assignments | Field steps only | No | No | No |
 | Accountant, anonymous | Denied | No | No | No | No |
 
-Field steps are EN_ROUTE, ARRIVED, IN_PROGRESS and COMPLETED on valid edges. The
+Field steps are EN_ROUTE, ARRIVED, IN_PROGRESS and PAUSED on valid edges. The
 field projection omits unrelated people, internal notes, prices, other crew,
 diagnostics and customer record identifiers. Revocation and reassignment are checked
 again on each request. A previously rendered page is not remotely erased.

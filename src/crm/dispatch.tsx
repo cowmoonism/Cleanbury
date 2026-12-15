@@ -886,6 +886,12 @@ export function Dispatch({
                         </button>
                       </>
                     )}
+                    {(field ||
+                      ["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role)) && (
+                      <a href={"/admin/field?item=" + v.id}>
+                        {field ? "Open job" : "Field report"}
+                      </a>
+                    )}
                     {nextStages[v.stage]
                       .filter((s) => !field || fieldSteps.includes(s))
                       .map((s) => (

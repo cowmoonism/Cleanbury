@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0] - 2026-12-14
+
+Internal Technician Portal release. Checklist content remains provisional pending owner review.
+
+- Add an assignment-scoped mobile dashboard, Eastern calendar, call and navigation actions.
+- Journal arrival, start, pause, resume, submission, review and completion on existing visits.
+- Pin checklist versions, report history, photos and recommendations without price changes.
+- Require manager review for completion and record dormant job envelopes in the outbox.
+- Keep development synthetic, real customer uploads blocked and website delivery on MOCK.
+
 ## [0.10.0] - 2026-12-14
 
 Internal Website CMS release with scoped Telegram verification and domain preparation.
