@@ -393,7 +393,15 @@ try {
     },
   });
   await cms({ owner, guest, tech, origin, page, browser, query, url });
+  const fieldDenied = async (context) => {
+    const res = await context.post(origin + "/api/crm", {
+      headers: { origin },
+      data: { area: "field", action: "board", mode: "home" },
+    });
+    assert.equal(res.status(), 403);
+  };
   await post(owner, "deactivate", { id: techId, password });
+  await fieldDenied(tech);
   await pageStatus(tech, "/admin", 307);
   await post(tech, "login", { email: techEmail, password }, 403);
   await post(owner, "activate", { id: techId, password });
@@ -414,9 +422,11 @@ try {
   ).rows[0].id;
   await post(second, "revoke", { id: ownId });
   await pageStatus(second, "/admin", 307);
+  await fieldDenied(second);
   const third = await techLogin(setup.codes[1]);
   await post(third, "revoke-all", { password });
   await pageStatus(third, "/admin", 307);
+  await fieldDenied(third);
   const fourth = await techLogin(setup.codes[2]);
   await post(owner, "role", { id: techId, password, role: "ADMINISTRATOR" });
   await pageStatus(fourth, "/admin", 307);
@@ -454,6 +464,7 @@ try {
   });
   await post(recovered, "login", { email: techEmail, password: replacement });
   await pageStatus(recovered, "/admin/settings/users", 307);
+  await fieldDenied(recovered);
   await post(recovered, "backup", { code: setup.codes[4] }, 403);
   await post(
     recovered,

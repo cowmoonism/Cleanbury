@@ -78,6 +78,7 @@ jobs:
             test-results/delivery-*.png
             test-results/dispatch-*.png
             test-results/cms-*.png
+            test-results/field-*.png
           if-no-files-found: error
           retention-days: 5
       - run: npm run test:browser
