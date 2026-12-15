@@ -1,6 +1,12 @@
 # Limited launch | 2026-12-15 | NO GO
 
-v0.12.0 is an internal release at 4102a9ea71435c806b2b1cfa23708d807ac9913f. This is a separate candidate. The owner has paused billing. No resources, alerts, external storage, DNS changes or credentials have been provisioned by this change. Do not switch to free Postgres. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).
+PR 17 merged at 0c8154f0054c66533777de0da0206df3f1fcba41 with green main CI. The owner approved the scoped $21.50 plan and the policy text including consent and retention. Account setup is deferred. Keep intake and indexing closed. The private 5 GB PostgreSQL 17 instance in Virginia is available with disk autoscaling off. No production cutover. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).
+
+### Private installation path for this release
+
+Replace the interactive first-install role step below with infra/render-install.yaml. The owner permits one additional isolated worker for up to $0.10 with immediate removal after verification. Use the checked main commit and manual sync only. Check that the plan creates exactly one worker and refers to the existing database. Never add a second database, move the admin URL to the workstation or open the IP allowlist. Render injects its internal connection string. Do not attach it to either persistent service.
+
+Supply the confirmed private hostname and ROLE_VERIFIERS as a JSON map keyed by cb_runtime, cb_auth, cb_crm and cb_worker via the CLI manual variable input stream. Use independent random 32-byte hex credentials and PostgreSQL SCRAM-SHA-256 verifiers with 16-byte salts and 16384 iterations. Keep credentials protected separately. Do not put sensitive inputs on the command line. scripts/render-install.ts checks the owner, role authority, TLS and empty database before writing. The reviewed role definitions are shared with infra/launch-roles.sql. The script runs Prisma migrations and launch-init with captured output, verifies 30 pages, 12 prices, grants and empty business tables. Check the install.verified event and remove only the temporary service. If blocked, stop it promptly, inspect the reported phase and SQLSTATE, and preserve partial state. Never reset, replay or import a development database.
 
 ## Capacity and controls
 

@@ -1,7 +1,7 @@
 # Actionable tasks
 
 Current priority (2026-12-15). Engineering completed PR #16 and local isolated launch rehearsal.
-Owner paused spending. Keep production off. Resolve TD-001, TD-029, TD-033, TD-036 and TD-037
+PR 17 merged. Owner approved scoped spending and deferred account creation. Keep intake off. Resolve TD-001, TD-029, TD-033, TD-036 and TD-037
 and review applicable earlier P1s before traffic. See [deployment sequence](PRODUCTION_LAUNCH.md)
 and [treatment register](TREATMENT_REVIEW.md). Do not connect the domain to preview.
 

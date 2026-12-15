@@ -1,5 +1,7 @@
 # Technical debt register
 
+TD-036 update, 2026-12-15. Managed CPU, memory and disk graphs are visible, CPU limit 0.1. Independent alarms, backup verification and hosted enrollment remain open. Owner approved privacy, terms, consent and retention. Protect migration credentials inside the temporary private service and verify its removal.
+
 Updated 2026-12-15. P0 blocks the affected release; P1 must be resolved before
 production use. The v0.5 milestone does not include accepting real leads. A scope
 boundary is not a waiver to launch missing functionality. No severity was reduced

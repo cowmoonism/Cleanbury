@@ -1,0 +1,28 @@
+# Single-use private bootstrap. Remove the worker after verification.
+services:
+  - type: worker
+    name: cleanbury-install
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      unset INSTALL_DATABASE_URL ROLE_VERIFIERS &&
+      npm ci --include=dev --strict-peer-deps &&
+      npm run db:generate && python3 scripts/compile_site.py
+    startCommand: node --max-old-space-size=160 --conditions=react-server scripts/render-install.ts
+    envVars:
+      - key: NODE_VERSION
+        value: "24.19.0"
+      - key: APP_ENV
+        value: production
+      - key: INSTALL_DATABASE_URL
+        fromDatabase:
+          name: cleanbury-live-db-vr3w
+          property: connectionString
+      - key: PG_PRIVATE_HOST
+        sync: false
+      - key: ROLE_VERIFIERS
+        sync: false
