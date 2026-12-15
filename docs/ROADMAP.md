@@ -70,6 +70,6 @@ Update milestones when evidence changes; record scope adjustments and unresolved
 ## Internal acceptance sequence
 
 v0.11.0 shipped internally at f228332 via PR #15. Checklists remain provisional.
-The [v0.12 finance candidate](FINANCIAL_MODULE.md) is a draft for owner acceptance.
+The [v0.12 finance candidate](FINANCIAL_MODULE.md) was approved for internal release as v0.12.0.
 Next review the tax and finance permissions with the accountant, test off-host
 recovery and isolate media and PDF workloads before hosting. No deployment is scheduled.

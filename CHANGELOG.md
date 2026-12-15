@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased] Finance and private media
+## [0.12.0] - 2026-12-14
+
+Internal release for synthetic finance and private media verification.
 
 - Add job-based estimates, internal review, recorded consent, change orders and historical USD pricing.
 - Link invoice drafts, controlled corrections, receipts, payment adjustments and aged balances.

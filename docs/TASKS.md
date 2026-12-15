@@ -66,5 +66,5 @@ for ordinary reversible documentation or engineering choices within the authoriz
 Local synthetic checks cover reviewed estimates, job-linked changes, immutable
 invoices, partial and full payment, adjustments, scoped histories, summaries and
 private PDFs. See [tests](TESTING.md) and [operating guide](FINANCIAL_MODULE.md).
-Review the draft with the Owner before merging or tagging. B-04, B-06, TD-027,
+The Owner approved the internal milestone. B-04, B-06, TD-027,
 TD-030 and TD-033 to TD-035 block live use. Keep dispatch templates provisional.
