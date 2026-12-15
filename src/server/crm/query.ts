@@ -1,4 +1,5 @@
 import "server-only";
+import { serviceFilter } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import {
   allowed,
@@ -89,7 +90,7 @@ const headers = [
 ];
 async function catalog(tx: Tx) {
   const rows = await tx.service.findMany({
-    where: { active: true },
+    where: serviceFilter(process.env),
     orderBy: [{ categoryCode: "asc" }, { name: "asc" }],
     select: {
       code: true,

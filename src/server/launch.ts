@@ -1,0 +1,109 @@
+import type { Settings } from "../../prisma/settings.ts";
+import { localOrigins, production, staticPreview } from "./origins.ts";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+export function local(e: Settings) {
+  return e.APP_ENV === "development" || e.APP_ENV === "test";
+}
+export function launch(e: Settings) {
+  const hosted = e.RENDER_EXTERNAL_URL;
+  const verify = e.LAUNCH_MODE === "verify";
+  const website = verify ? hosted : production.website;
+  if (
+    e.APP_ENV !== "production" ||
+    e.RENDER !== "true" ||
+    !["verify", "public"].includes(e.LAUNCH_MODE || "") ||
+    !website ||
+    !hosted ||
+    hosted === staticPreview ||
+    !/^https:\/\/cleanbury-live(?:-[a-z0-9]+)?\.onrender\.com$/.test(hosted) ||
+    e.WEBSITE_BASE_URL !== website ||
+    e.CRM_BASE_URL !== website ||
+    e.AUTH_BASE_URL !== website ||
+    e.MIGRATION_DATABASE_URL ||
+    e.CMS_DATABASE_URL ||
+    e.OWNER_INVITE_SHA256 ||
+    e.MOCK_RESULT ||
+    e.TELEGRAM_LEADS_CHAT_ID ||
+    e.CI ||
+    e.TELEGRAM_BOT_TOKEN ||
+    e.WORKER_DATABASE_URL ||
+    e.PUBLIC_CONTENT_APPROVED !== "yes"
+  )
+    throw Error("Launch disabled");
+  return {
+    website,
+    crm: website,
+    verify,
+    index: !verify && e.INDEX_PUBLIC === "yes",
+  };
+}
+export function appOrigins(e: Settings) {
+  return local(e) ? localOrigins(e) : launch(e);
+}
+export function ownerOnly(e: Settings) {
+  if (local(e)) return false;
+  launch(e);
+  if (
+    e.OWNER_CRM !== "enabled" ||
+    !e.OWNER_EMAIL ||
+    !/^[a-z0-9._+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,24}$/.test(e.OWNER_EMAIL) ||
+    e.OWNER_EMAIL.endsWith(".invalid")
+  )
+    throw Error("Owner disabled");
+  return true;
+}
+export const staffActions = [
+  "accept",
+  "login",
+  "enroll",
+  "totp",
+  "backup",
+  "password",
+  "logout",
+  "revoke",
+  "revoke-all",
+];
+export const liveAreas = [
+  "leads",
+  "customers",
+  "properties",
+  "jobs",
+  "catalog",
+  "dashboard",
+  "notifications",
+  "dispatch",
+];
+export function portalAllowed(path: string) {
+  return (
+    ["", "login", "mfa", "invite", "settings/security"].includes(path) ||
+    /^crm(?:\/(?:leads|customers|properties|jobs|dashboard|catalog|notifications|dispatch|technicians)(?:\/[0-9a-f-]{36})?)?$/.test(
+      path,
+    )
+  );
+}
+function signature(body: string, key: string) {
+  return createHmac("sha256", key).update(body).digest("hex");
+}
+export function challenge(key: string, now = Date.now()) {
+  const text = now + "." + randomUUID();
+  return text + "." + signature(text, key);
+}
+export function validChallenge(value: string, key: string, now = Date.now()) {
+  const parts = value.split(".");
+  if (!/^\d{13}\.[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(value)) return false;
+  const age = now - Number(parts[0]);
+  return (
+    age >= 1500 &&
+    age <= 3600000 &&
+    timingSafeEqual(
+      Buffer.from(parts[2]),
+      Buffer.from(signature(parts[0] + "." + parts[1], key)),
+    )
+  );
+}
+export const heldServices = ["sanitize"];
+export function serviceFilter(e: Settings) {
+  return e.APP_ENV === "production"
+    ? { active: true, code: { notIn: heldServices } }
+    : { active: true };
+}

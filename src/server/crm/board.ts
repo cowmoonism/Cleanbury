@@ -1,4 +1,5 @@
 import "server-only";
+import { serviceFilter } from "../launch.ts";
 import {
   openStages,
   period,
@@ -304,7 +305,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
   const services = field
     ? []
     : await tx.service.findMany({
-        where: { active: true },
+        where: serviceFilter(process.env),
         select: { code: true, name: true },
         orderBy: { name: "asc" },
       });

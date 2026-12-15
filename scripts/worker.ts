@@ -1,17 +1,22 @@
 import pg from "pg";
 import { setTimeout as delay } from "node:timers/promises";
 import { databaseUrl } from "../prisma/settings.ts";
-import { processOne, mock } from "../src/server/delivery.ts";
+import { processOne, mock, telegram } from "../src/server/delivery.ts";
 
 async function main() {
   const live = process.env.TELEGRAM_NOTIFICATIONS_ENABLED === "true";
+  const prod = process.env.APP_ENV === "production";
   if (
-    !["test", "development"].includes(process.env.APP_ENV ?? "") ||
-    live ||
-    process.env.INTAKE_DESTINATION !== "MOCK"
+    !prod &&
+    (!["test", "development"].includes(process.env.APP_ENV ?? "") ||
+      live ||
+      process.env.INTAKE_DESTINATION !== "MOCK")
   )
     throw Error();
-  const send = mock(process.env.MOCK_RESULT ?? "success");
+  const destination = prod ? "LIVE" : "MOCK";
+  const send = prod
+    ? telegram(process.env)
+    : mock(process.env.MOCK_RESULT ?? "success");
   const db = new pg.Pool({
     connectionString: databaseUrl(process.env, "cb_worker"),
     max: 1,
@@ -28,15 +33,24 @@ async function main() {
   try {
     do {
       try {
-        const busy = await processOne(db, "MOCK", send);
+        const busy = await processOne(db, destination, send);
         if (Date.now() - beat > 30000) {
           console.info(
             JSON.stringify({
               event: "delivery.ready",
-              mode: "MOCK",
+              mode: destination,
               at: new Date(),
             }),
           );
+          if (prod) {
+            const {
+              rows: [row],
+            } = await db.query("SELECT * FROM public.delivery_status()");
+            if (row.stale || Number(row.pending) || Number(row.failed))
+              console.error(
+                JSON.stringify({ event: "delivery.attention", ...row }),
+              );
+          }
           beat = Date.now();
         }
         if (process.argv.includes("--once")) break;

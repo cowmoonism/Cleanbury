@@ -1,4 +1,5 @@
 import "server-only";
+import { staffActions, local } from "../launch.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import {
@@ -247,6 +248,7 @@ export async function handle(req: Request, action: string) {
   try {
     const { db, native, origin, replay } = staff();
     if (
+      (!local(process.env) && !staffActions.includes(action)) ||
       !Object.hasOwn(fields, action) ||
       req.headers.get("origin") !== origin ||
       req.headers.get("host") !== new URL(origin).host ||
@@ -281,6 +283,11 @@ export async function handle(req: Request, action: string) {
       names.some((n) => typeof b[n] !== "string" || !b[n] || b[n].length > 254)
     )
       throw Error();
+    if (
+      !local(process.env) &&
+      !(await limit("prod:" + action, action === "login" ? 18 : 40))
+    )
+      return deny(429);
     if (b.email) b.email = mailbox(b.email);
     const me = await current(req.headers);
     actor = me?.user.id;

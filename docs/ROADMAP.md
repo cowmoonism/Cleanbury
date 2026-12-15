@@ -1,5 +1,9 @@
 # Development roadmap
 
+2026-12-15 priority: v0.12.0 shipped internally in PR #16. Pause further business modules.
+Complete [limited launch acceptance](PRODUCTION_LAUNCH.md) before enabling real intake.
+Keep CMS, field, uploads, finance and staff expansion on separate future reviews.
+
 v0.4.0 was released at 46ef06a. v0.5.0 was released at fff257d.
 Database constraints, migration and recovery acceptance are in [testing](TESTING.md).
 v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is separate.

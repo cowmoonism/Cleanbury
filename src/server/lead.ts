@@ -1,4 +1,5 @@
 import "server-only";
+import { heldServices } from "./launch.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Database } from "./database.ts";
 
@@ -31,7 +32,11 @@ export type Submission = Partial<Record<Field, string>> & {
 export type Context = {
   requestKey: string;
   source: "website" | "demo" | "test";
-  web?: { page: string; destination: "MOCK" | "TEST"; property?: string };
+  web?: {
+    page: string;
+    destination: "MOCK" | "TEST" | "LIVE";
+    property?: string;
+  };
   consent?: { version: string; at: Date };
 };
 type Outcome =
@@ -92,6 +97,8 @@ export function normalize(input: unknown, ctx: Context) {
   if (
     !firstName ||
     !requestedCode ||
+    (process.env.APP_ENV === "production" &&
+      heldServices.includes(requestedCode)) ||
     !/^[a-z0-9-]+$/.test(requestedCode) ||
     (!rest.phone && !rest.email)
   )

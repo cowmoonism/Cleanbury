@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased] Limited commercial launch candidate
+
+- Add explicit host, privacy, Owner and feature gates, live intake, delivery isolation and independent health probes.
+- Prepare manual Render provisioning, clean installation, private Owner onboarding and operational recovery. No hosted rollout.
+- Preserve catalog and CMS history while withholding the unsupported duct sanitization offer during commercial verification.
+
 ## [0.12.0] - 2026-12-14
 
 Internal release for synthetic finance and private media verification.

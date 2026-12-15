@@ -1,5 +1,10 @@
 # Actionable tasks
 
+Current priority (2026-12-15). Engineering completed PR #16 and local isolated launch rehearsal.
+Owner paused spending. Keep production off. Resolve TD-001, TD-029, TD-033, TD-036 and TD-037
+and review applicable earlier P1s before traffic. See [deployment sequence](PRODUCTION_LAUNCH.md)
+and [treatment register](TREATMENT_REVIEW.md). Do not connect the domain to preview.
+
 Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 released as v0.9.0 at 1495070. Owner accepted Website CMS and the single Telegram probe for internal v0.10.0.
 
 | Work | Acceptance | State |

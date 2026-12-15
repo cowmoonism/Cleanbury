@@ -176,7 +176,12 @@ export async function notifications(
   });
   const health = await tx.workerHealth.findUnique({
     where: {
-      destination: process.env.INTAKE_DESTINATION === "TEST" ? "TEST" : "MOCK",
+      destination:
+        process.env.APP_ENV === "production"
+          ? "LIVE"
+          : process.env.INTAKE_DESTINATION === "TEST"
+            ? "TEST"
+            : "MOCK",
     },
   });
   const pulse =

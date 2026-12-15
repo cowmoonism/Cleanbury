@@ -1,5 +1,6 @@
 import { Finance } from "../../../crm/financial.tsx";
 import { access } from "../../../crm/finance.ts";
+import { local, portalAllowed, ownerOnly } from "../../../server/launch.ts";
 import { BrandImage } from "../../../brand/image.tsx";
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
@@ -49,6 +50,18 @@ export default async function Screen({
   params: Promise<{ screen?: string[] }>;
 }) {
   const path = (await params).screen?.join("/") ?? "";
+  const restricted = !local(process.env);
+  if (restricted) {
+    let ok = false;
+    try {
+      ok =
+        ownerOnly(process.env) &&
+        portalAllowed(path) &&
+        (await headers()).get("host") ===
+          new URL(process.env.AUTH_BASE_URL!).host;
+    } catch {}
+    if (!ok) notFound();
+  }
   if (
     ["login", "invite", "forgot-password", "reset-password", "mfa"].includes(
       path,
@@ -127,6 +140,7 @@ export default async function Screen({
       const { filter, tech } = await searchParams;
       return (
         <Dispatch
+          restricted={restricted}
           techId={
             typeof tech === "string" && /^[0-9a-f-]{36}$/.test(tech) ? tech : ""
           }
@@ -151,6 +165,7 @@ export default async function Screen({
     const { filter } = await searchParams;
     return (
       <Workspace
+        restricted={restricted}
         area={area}
         id={id}
         user={user.name}
@@ -216,20 +231,23 @@ export default async function Screen({
         <Brand />
         <nav>
           <a href={href}>Overview</a>
-          {access(user.role) && <a href="/admin/finance">Finance</a>}
+          {!restricted && access(user.role) && (
+            <a href="/admin/finance">Finance</a>
+          )}
           {user.role === "TECHNICIAN" && (
             <a href="/admin/crm/schedule">My schedule</a>
           )}
-          {(leadsTeam(user.role) || user.role === "TECHNICIAN") && (
-            <a href="/admin/field">
-              {user.role === "TECHNICIAN" ? "My work" : "Manager review"}
-            </a>
-          )}
+          {!restricted &&
+            (leadsTeam(user.role) || user.role === "TECHNICIAN") && (
+              <a href="/admin/field">
+                {user.role === "TECHNICIAN" ? "My work" : "Manager review"}
+              </a>
+            )}
           {allowed(user.role, "dashboard") && (
             <a href="/admin/crm/dashboard">CRM</a>
           )}
           <a href={security}>Security</a>
-          {directory(user.role) && <a href={team}>Team</a>}
+          {!restricted && directory(user.role) && <a href={team}>Team</a>}
         </nav>
         <Action action="logout" label="Sign out" />
       </header>
@@ -262,7 +280,7 @@ export default async function Screen({
                 <h2>Sessions & activity ↗</h2>Review sign-ins, sign out devices
                 or change your password.
               </a>
-              {directory(user.role) && (
+              {!restricted && directory(user.role) && (
                 <a className="card" href={team}>
                   <span className="tag">Administration</span>
                   <h2>Team access ↗</h2>Invite staff and manage account access.

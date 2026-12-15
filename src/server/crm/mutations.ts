@@ -1,4 +1,5 @@
 import "server-only";
+import { heldServices } from "../launch.ts";
 import { openStages } from "../../crm/time.ts";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { normalize, validState } from "../lead.ts";
@@ -200,6 +201,8 @@ export async function mutate(
       role !== "DISPATCHER" &&
         codes.length > 0 &&
         codes.length <= 12 &&
+        (process.env.APP_ENV !== "production" ||
+          !codes.some((code) => heldServices.includes(code))) &&
         new Set(codes).size === codes.length,
     );
     const at = new Date();

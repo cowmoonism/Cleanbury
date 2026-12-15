@@ -5,6 +5,8 @@ export async function GET(
   _: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  if (!["development", "test"].includes(process.env.APP_ENV || ""))
+    return new Response(null, { status: 404 });
   const { id } = await params;
   const headers = {
     "Content-Type": "image/webp",

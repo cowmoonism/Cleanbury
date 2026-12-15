@@ -476,6 +476,7 @@ function Card({ children, title }: { children: ReactNode; title: string }) {
   );
 }
 export function Workspace({
+  restricted = false,
   area,
   id,
   role,
@@ -486,6 +487,7 @@ export function Workspace({
   id: string;
   role: string;
   user: string;
+  restricted?: boolean;
   filter: string;
 }) {
   const [query, setQuery] = useState({ page: "1", q: "", filter });
@@ -613,11 +615,14 @@ export function Workspace({
         </a>
         <nav aria-label="CRM">
           <a href="/admin/crm/dispatch">Dispatch Center</a>
-          {access(role) && <a href="/admin/finance">Finance</a>}
-          {["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role) && (
-            <a href="/admin/field">Manager review</a>
+          {!restricted && access(role) && <a href="/admin/finance">Finance</a>}
+          {!restricted &&
+            ["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role) && (
+              <a href="/admin/field">Manager review</a>
+            )}
+          {!restricted && role === "OWNER" && (
+            <a href="/admin/crm/website">Website CMS</a>
           )}
-          {role === "OWNER" && <a href="/admin/crm/website">Website CMS</a>}
           <a href="/admin/crm/technicians">Technicians</a>
           {areas
             .filter((a) => allowed(role, a))
@@ -803,17 +808,19 @@ export function Workspace({
               )}
               {id && (
                 <div className="detail-layout">
-                  {access(role) && ["jobs", "customers"].includes(area) && (
-                    <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
-                      <Ledger
-                        key={id}
-                        compact
-                        role={role}
-                        job={area === "jobs" ? id : ""}
-                        customer={area === "customers" ? id : ""}
-                      />
-                    </div>
-                  )}
+                  {!restricted &&
+                    access(role) &&
+                    ["jobs", "customers"].includes(area) && (
+                      <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+                        <Ledger
+                          key={id}
+                          compact
+                          role={role}
+                          job={area === "jobs" ? id : ""}
+                          customer={area === "customers" ? id : ""}
+                        />
+                      </div>
+                    )}
                   <div>
                     <Card
                       title={

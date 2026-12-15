@@ -5,6 +5,12 @@ commits and customer interfaces in English. This is a commercial project.
 
 ## Current scope and sources
 
+- Internal v0.12.0 released. For the owner-directed release/production-launch
+  branch only, see docs/PRODUCTION_LAUNCH.md and docs/TREATMENT_REVIEW.md.
+  The limited hosted exception to the local-only rules requires all release gates.
+  Paid provisioning is paused. Never connect preview or demo data to live services.
+  Preserve the approved catalog. Keep restricted offers out of the launch projection.
+
 - The original static website is preserved at `v0.2.0`; see `docs/baseline-manifest.json`.
 - v0.12.0 is released internally with MOCK delivery by default. Read docs/FINANCIAL_MODULE.md before changing financial records. Keep payments synthetic, price snapshots immutable and financial delivery disabled. Read docs/WEBSITE_CMS.md
   before publishing changes. Preserve the Owner gate, separate CMS role, private

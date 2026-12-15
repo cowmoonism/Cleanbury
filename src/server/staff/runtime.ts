@@ -1,5 +1,5 @@
 import "server-only";
-import { localOrigins } from "../origins.ts";
+import { appOrigins, ownerOnly } from "../launch.ts";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -42,14 +42,15 @@ export interface Delivery {
 }
 
 function setup() {
-  const { crm: origin } = localOrigins(process.env);
+  const prod = ownerOnly(process.env);
+  const { crm: origin } = appOrigins(process.env);
   const {
     APP_ENV,
     AUTH_KEYRING: serialized,
     AUTH_REPLAY_KEY: replay,
   } = process.env;
   if (
-    !["development", "test"].includes(APP_ENV ?? "") ||
+    (!prod && !["development", "test"].includes(APP_ENV ?? "")) ||
     !serialized ||
     !replay ||
     replay.length < 43
@@ -78,7 +79,7 @@ function setup() {
   const db = connect(process.env, "cb_auth");
   const mail: Delivery = {
     async send({ recipient, purpose, token }) {
-      if (!recipient.endsWith("@example.invalid"))
+      if (prod || !recipient.endsWith("@example.invalid"))
         throw Error("Synthetic mailbox required");
       await mkdir(".local/mail", { recursive: true, mode: 0o700 });
       await writeFile(
@@ -230,6 +231,11 @@ export async function current(headers: Headers) {
     },
   });
   if (!row) return null;
+  if (
+    ownerOnly(process.env) &&
+    (row.user.role !== "OWNER" || row.user.email !== process.env.OWNER_EMAIL)
+  )
+    return null;
   // Reserve these synthetic accounts for a 72-hour local demonstration.
   if (
     /^field-demo-[a-f0-9]{12}@example\.invalid$/i.test(row.user.email) &&

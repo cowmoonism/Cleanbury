@@ -1,4 +1,10 @@
-import { localOrigins } from "../../../server/origins.ts";
+import {
+  appOrigins,
+  challenge,
+  validChallenge,
+  heldServices,
+  local,
+} from "../../../server/launch.ts";
 import { createHmac } from "node:crypto";
 import { database } from "../../../server/database.ts";
 import { acceptLead, normalize, businessDate } from "../../../server/lead.ts";
@@ -9,14 +15,22 @@ function settings() {
   const { INTAKE_KEY, INTAKE_DESTINATION } = process.env;
   let origin: string;
   try {
-    origin = localOrigins(process.env).website;
+    origin = appOrigins(process.env).website;
   } catch {
     return;
   }
-  if (!INTAKE_KEY || INTAKE_KEY.length < 43 || INTAKE_DESTINATION !== "MOCK")
+  const live = !local(process.env);
+  if (
+    !INTAKE_KEY ||
+    INTAKE_KEY.length < 43 ||
+    (live
+      ? INTAKE_DESTINATION !== "LIVE" || process.env.INTAKE_ENABLED !== "true"
+      : INTAKE_DESTINATION !== "MOCK")
+  )
     return;
   return {
     origin,
+    live,
     key: INTAKE_KEY,
     destination: INTAKE_DESTINATION,
   };
@@ -45,7 +59,15 @@ export async function GET(req: Request) {
       select: { code: true, name: true },
       orderBy: { name: "asc" },
     });
-    return reply(200, { services });
+    return reply(
+      200,
+      s.live
+        ? {
+            services: services.filter((o) => !heldServices.includes(o.code)),
+            challenge: challenge(s.key),
+          }
+        : { services },
+    );
   } catch {
     return reply(503);
   }
@@ -91,13 +113,31 @@ export async function POST(req: Request) {
   if (Number(req.headers.get("content-length")) > 16384) return reply(413);
   const limited = () => reply(429, {}, { "Retry-After": "60" });
   try {
-    if (!(await allowed("site", 180))) return limited();
+    const proof = req.headers.get("x-request-proof") || "";
+    if (
+      s.live &&
+      (!validChallenge(proof, s.key) ||
+        req.headers.get("sec-fetch-site") !== "same-origin")
+    )
+      return reply(403);
+    if (
+      s.live &&
+      !(await allowed(
+        createHmac("sha256", s.key)
+          .update("form:" + proof)
+          .digest("hex"),
+        5,
+      ))
+    )
+      return limited();
+    if (!(await allowed("site", s.live ? 60 : 180))) return limited();
     const raw = await read(req).catch(() => null);
     if (raw === undefined) return reply(413);
     if (!raw || Object.getPrototypeOf(raw) !== Object.prototype)
       return reply(400);
     const { page, property, company, consent, ...input } = raw;
     if (
+      (s.live && heldServices.includes(input.requestedCode)) ||
       typeof page !== "string" ||
       !page.endsWith(".html") ||
       !Object.hasOwn(manifest.files, page) ||
@@ -112,16 +152,27 @@ export async function POST(req: Request) {
     const ctx = {
       source: "website" as const,
       requestKey: key,
-      consent: { version: "service-request-v1", at: new Date() },
+      consent: {
+        version: s.live ? "service-request-v2" : "service-request-v1",
+        at: new Date(),
+      },
       web: {
         page,
-        destination: s.destination as "MOCK" | "TEST",
+        destination: s.destination as "MOCK" | "LIVE",
         property: property?.trim() || undefined,
       },
     };
     const data = normalize(input, ctx);
     if (
       !data ||
+      (s.live &&
+        process.env.LAUNCH_MODE === "verify" &&
+        (data.firstName !== "Synthetic" ||
+          !data.email?.endsWith("@example.invalid") ||
+          data.phone ||
+          data.street ||
+          data.comments ||
+          property?.trim())) ||
       (data.preferredDate &&
         data.preferredDate.toISOString().slice(0, 10) <
           businessDate(new Date()))

@@ -1,3 +1,4 @@
+import { liveAreas, local } from "../../../server/launch.ts";
 import { finance } from "../../../server/crm/finance.ts";
 import { pdf } from "../../../server/crm/pdf.ts";
 import { critical, access } from "../../../crm/finance.ts";
@@ -98,6 +99,11 @@ export async function POST(req: Request) {
       (!isArea(area) || !allowed(session.user.role, area))
     )
       throw Error();
+    if (
+      !local(process.env) &&
+      (!liveAreas.includes(area) || image || session.user.role !== "OWNER")
+    )
+      throw Error();
     if (area === "finance") {
       if (!access(session.user.role)) throw Error();
       if (action === "pdf" && !(await limit("pdf-" + actor, 12))) throw Error();
@@ -140,6 +146,7 @@ export async function POST(req: Request) {
           select: { user: { select: { role: true } } },
         });
         const role = live.user.role;
+        if (!local(process.env) && role !== "OWNER") throw Error();
         if (area === "finance")
           return finance(tx, session.user.id, role, action, data);
         if (area === "field")
