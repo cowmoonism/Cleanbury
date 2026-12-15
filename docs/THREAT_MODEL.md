@@ -146,3 +146,26 @@ their respective milestones and evidence are recorded.
 | Polyglot or oversized upload, draft exposure | Bound stream, signature, decoded format, pixel limits, re-encoding, private source and referenced-only publication | Native decoder bugs, missing scanning, operator rights decisions |
 | Database outage or stale price | No shared caching or legacy fallback in configured mode, 503 on failure | Availability requires monitored infrastructure |
 | Log disclosure | Record actor, action, item, reference, outcome and time separately from content | Privileged database writes could change stored evidence. No tamper-proof claim |
+
+## Financial records and media review
+
+- Forged totals, stale commands and duplicate billing are constrained by allowlists,
+  server-side integer pricing, revision checks, transaction locking, unique reservations,
+  invoice sources and payment references. Test cross-role access, including PDF and receipt
+  ownership. The CRM credential remains a trusted boundary. A database owner can bypass
+  application authorization. Separate administration, monitoring and tamper-evident
+  external evidence are required before real use.
+- Do not collect card data. Text filters catch common patterns only. Exports, raw
+  contact snapshots, malicious staff, insider-created accounts and reused references
+  require independent controls. The password check adds friction inside an MFA session.
+  It is not independent approval. No external customer consent is inferred.
+- Raw images never enter durable storage. Validate filenames, MIME, magic bytes, byte
+  limits, pixels and frame count. Scan original and normalized output, then rescan bytes
+  before serving CMS, published and authorized field images. A failed verdict, timeout,
+  stale signature or unavailable scanner denies release. Static packaged assets are
+  outside the upload pipeline. Scanner trust, local port impersonation and native codec
+  compromise remain risks. A child process with restricted environment, Node permissions,
+  concurrency and timeout cannot bound native memory or replace an OS sandbox.
+- Finance envelopes have no customer fields or consumer. Lead workers require lead events.
+  Observe backlog separately. A timeout after actual delivery remains ambiguous, so
+  preserve the existing recovery and retry review. No exactly-once external claim.

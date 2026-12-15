@@ -89,3 +89,18 @@ Extend denial tests before enabling any future technician, scheduling or account
 
 All protected text is Owner-only. No delegation is implied by staff administration,
 calendar permissions or pricing visibility. A different policy needs B-06 review.
+
+## Finance candidate
+
+| Verified role | Estimates | Invoices, payments and receivables | Critical exceptions |
+|---|---|---|---|
+| Owner | All | All | Test tax rules, special pricing approval, refunds, reversal, void, correction |
+| Manager | Create, revise, submit, approve standard pricing, record external decisions, cancel | None | No conversion or invoice PDFs |
+| Accountant | Read accepted and converted estimates, convert accepted estimates | Read, edit billing drafts, issue and record payments | No general CRM directory access, void or adjustments |
+| Administrator, Dispatcher, Technician, unverified | None | None | No financial documents or exports |
+
+Financial roles cover the single company's records within their permitted classes.
+Manager and accountant history appears only through authorized documents. A receipt
+must belong to the requested invoice. Role permissions are checked inside the locked
+transaction. Existing administrative user provisioning is a separate escalation
+risk pending B-06. No administrative finance permission is inferred.

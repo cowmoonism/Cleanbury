@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] Finance and private media
+
+- Add job-based estimates, internal review, recorded consent, change orders and historical USD pricing.
+- Link invoice drafts, controlled corrections, receipts, payment adjustments and aged balances.
+- Add scoped Finance screens, on-demand private PDF generation and inactive outbox events.
+- Scan media before processing, storage and delivery. Decode in a separate restricted process.
+- Remain synthetic and local. Tax policy, financial permissions and production safeguards await review.
+
 ## [0.11.0] - 2026-12-14
 
 Internal Technician Portal release. Checklist content remains provisional pending owner review.

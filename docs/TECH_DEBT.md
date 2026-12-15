@@ -46,7 +46,7 @@ No failing security check may be skipped, inverted or changed to continue-on-err
 - TD-026, P1. Whole-site reads, shared writer lock and full editor metadata could become
   slow. Measure concurrent publishing and large histories before real use. Add server paging
   and review multi-item campaigns and future effective prices with the Owner.
-- TD-027, P0 before real uploads. No quarantine service, content scanning or rights
+- TD-027, P0 before real uploads. Local scan gates exist. No dedicated quarantine service or rights
   documentation store. Enforce B-07/09, storage separation and restore drills first.
 - TD-028, P1. Static export of a publication is deferred. Require a reproducible export,
   disabled intake and a reviewed content diff before any future client preview update.
@@ -55,8 +55,8 @@ No failing security check may be skipped, inverted or changed to continue-on-err
 
 - TD-030 P0 before any real photos. Memory quarantine, type checks, WebP normalization
   and authenticated private reads reduce risk but cannot detect every malicious file.
-  Engineering must isolate the decoder, add a fail-closed malware scanner, enforce
-  per-operator quotas and test quarantine outage, deletion and private restore.
+  Engineering must harden decoder isolation and scanner operations, enforce
+  per-operator quotas and test sustained outage, deletion and private restore.
   Obtain B-07 retention, consent and evidence-removal rules. TD-027 still applies to CMS.
 - TD-031 P1 before field rollout. Review B-06/07, crew sharing, phone and directions,
   stale screens after revocation, report rejection and partial visit rules. Require
@@ -84,3 +84,27 @@ release is outside the affected range, then remove the override in a reviewed PR
 Require clean strict-peer installation, npm audit, Prisma validation, migration
 application/rollback probe, build and full CI. Keep it if any condition fails.
 [Advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw).
+
+## Finance candidate review
+
+- TD-027 and TD-030 remain P0. Local fail-closed ClamAV, memory quarantine, process
+  separation and rescan on reads are implemented. Require OS-level native decoder
+  isolation, scanner network policy, signature monitoring, safe malware fixtures,
+  per-user quotas, rights evidence, retention, deletion and private restore tests.
+- TD-033 remains P0. Windows DPAPI protects new local backup keys. Earlier artifacts
+  remain untouched. Offsite recovery, rotation, escrow, capacity and independent MFA
+  recovery require separate owner decisions. Do not lose the Windows profile.
+- TD-034 P0 before any live finance. Owner and accountant must approve B-04, tax
+  jurisdictions, fees, discounts, reference uniqueness, payment and correction rules,
+  invoice numbering and legal retention. Require B-06 review of staff provisioning,
+  least privilege, fresh MFA, independent authorization and accounting reconciliation.
+  Sensitive text filtering is incomplete. No live customer documents.
+- TD-035 P1. Global lock, synchronous PDF generation, full history reads and overdue
+  observation on dashboard access suit synthetic loads only. Add contention tests,
+  protected PDF isolation, background reconciliation, queue monitoring, signed
+  archives and cross-device accessibility checks before scaling. A fresh request
+  with a different payment reference requires human duplicate review. A single
+  service code cannot be billed twice even when repeated work is legitimate.
+- TD-032 and TD-018 remain open. The concurrent pg query warning did not reproduce
+  under --trace-deprecation in the current local integration run or demo upgrade.
+  Retest fixture setup under load before pg 9. Never silence the warning.

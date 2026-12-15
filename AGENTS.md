@@ -6,7 +6,7 @@ commits and customer interfaces in English. This is a commercial project.
 ## Current scope and sources
 
 - The original static website is preserved at `v0.2.0`; see `docs/baseline-manifest.json`.
-- v0.11.0 is released internally with MOCK delivery by default. Read docs/WEBSITE_CMS.md
+- v0.11.0 is released internally with MOCK delivery by default. Read docs/FINANCIAL_MODULE.md before changing financial records. Keep payments synthetic, price snapshots immutable and financial delivery disabled. Read docs/WEBSITE_CMS.md
   before publishing changes. Preserve the Owner gate, separate CMS role, private
   media and published projection. Never synchronize a draft to Render. Read docs/SCHEDULING_DISPATCH.md
   before dispatch changes. Preserve the transaction lock, version checks, role and

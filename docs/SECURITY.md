@@ -181,3 +181,41 @@ Reviewed [project releases](https://github.com/lovell/sharp/releases),
 and [decoder limits](https://sharp.pixelplumbing.com/api-constructor/).
 npm audit reported zero findings locally. Keep the Prisma Effect override.
 Native decoder risks and content scanning remain under TD-027.
+
+## Private media and Windows demo recovery
+
+Only synthetic media is permitted. Start an isolated local scanner before the demo.
+The official [ClamAV image](https://docs.clamav.net/manual/Installing/Docker.html)
+is a separate GPLv2 service. Review [support](https://docs.clamav.net/faq/faq-eol.html)
+and [memory guidance](https://docs.clamav.net/appendix/Appendix-A-Requirements.html)
+before updates. The candidate used ClamAV 1.4.7 on Docker Desktop with Node 24.19.
+Observed idle memory was about 1.04 GiB on one host. This is not a peak or capacity
+estimate. CI and local resource limits are 3.5 GiB and two CPUs.
+
+```text
+docker run --detach --name cleanbury-scan --memory 3584m --cpus 2 --publish 127.0.0.1:13310:3310 clamav/clamav@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+```
+
+Use docker start cleanbury-scan for an existing container. Allow time for startup.
+Loopback only. Do not expose unauthenticated clamd or attach untrusted containers.
+The INSTREAM client requires a clean verdict and signatures no older than seven
+days. Refresh definitions through FreshClam. Review the digest regularly. The
+offline local trial used bundled signatures with the updater disabled. Replace
+that instance with an updating one before expiry. Never suppress a failed scan.
+
+After stopping writers, use `node scripts/demo-backup.mjs` on Windows with the
+existing validated demo container. It creates a custom-format dump in memory,
+uses a new AES-256-GCM key and IV, seals the key with current-user DPAPI and writes
+an exclusive .backup and .dpapi pair under ignored .local. Record the numeric
+archive timestamp locally. It decrypts and restores to a fresh restricted database,
+compares data row hashes outside the migration ledger and disables connections.
+To rehearse an earlier restore run `node scripts/demo-backup.mjs restore TIMESTAMP`
+under that same profile. This authenticates the backup and creates another isolated
+copy. It does not compare against a potentially newer source. Preserve previous
+archives. Review disk usage, legacy raw key files and retention with the owner.
+No deletion, remote escrow, failover or independent recovery is automated.
+
+Finance uses a verified session, transaction-time authorization and explicit
+confirmation with rate-limited password verification for critical commands.
+Credentials are removed before request hashing or audit. Keep test evidence private.
+See [financial operating limits](FINANCIAL_MODULE.md).
