@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased] Technician Portal
+## [0.11.0] - 2026-12-14
+
+Internal Technician Portal release. Checklist content remains provisional pending owner review.
 
 - Add an assignment-scoped mobile dashboard, Eastern calendar, call and navigation actions.
 - Journal arrival, start, pause, resume, submission, review and completion on existing visits.
