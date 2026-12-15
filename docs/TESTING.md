@@ -1,5 +1,32 @@
 # Verification record and strategy
 
+## Technician Portal · 2026-12-14
+
+The v0.10.0 merge and annotated tag target 57e61b65545cee1d1379e4dc58819c8b2041857b.
+Both [main](https://github.com/cowmoonism/Cleanbury/actions/runs/49478068021)
+and [tag](https://github.com/cowmoonism/Cleanbury/actions/runs/49478696961) passed.
+
+On Windows, restored a separate encrypted copy, compared 38 preexisting application
+tables and applied the field migration without changing existing rows. Verified
+new demo invitation, MFA challenge, seven visits and explicit setup logout.
+A second isolated restore verified all 41 application tables after provisioning.
+The schema and staff tests use disposable PostgreSQL databases.
+
+- Unit tests cover required answers, evidence, omitted work, invalid prices and
+  denial of generic completion. Staff tests convert synthetic leads to customers,
+  properties and jobs, book visits and link a real MFA test session.
+- Exercise foreign IDs, reassignment, stale session, role and mass assignment
+  denials, worker and schema grants, bad paths, MIME mismatch, malformed images,
+  byte and dimension bounds, EXIF removal, forged/expired/session-bound tickets,
+  competing saves, pause/resume, template revisions, return, rejection and approval.
+- Chromium at 390 × 844 verifies dashboard, schedule, month, details, checklist,
+  private photos, report and manager review with axe and overflow assertions.
+  CI archives field-*.png from synthetic fixtures only. Colored panels are synthetic
+  image bytes. No actual customer photos or device camera are used.
+- The scoped provider test remains MOCK in CI. Existing physical device behavior,
+  manual screen-reader testing, malware scanner and production recovery are unverified.
+  Use the PR check runs for evidence tied to the final feature SHA.
+
 ## Telegram and domain verification on Windows, 2026-12-14
 
 - Restored the encrypted local dump separately. Compared row digests in 38 application

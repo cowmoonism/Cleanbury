@@ -51,6 +51,30 @@ No failing security check may be skipped, inverted or changed to continue-on-err
 - TD-028, P1. Static export of a publication is deferred. Require a reproducible export,
   disabled intake and a reviewed content diff before any future client preview update.
 
+## Field risk review · 2026-12-14
+
+- TD-030 P0 before any real photos. Memory quarantine, type checks, WebP normalization
+  and authenticated private reads reduce risk but cannot detect every malicious file.
+  Engineering must isolate the decoder, add a fail-closed malware scanner, enforce
+  per-operator quotas and test quarantine outage, deletion and private restore.
+  Obtain B-07 retention, consent and evidence-removal rules. TD-027 still applies to CMS.
+- TD-031 P1 before field rollout. Review B-06/07, crew sharing, phone and directions,
+  stale screens after revocation, report rejection and partial visit rules. Require
+  owner approval of all eight checklists, real iOS/Android camera and keyboard testing,
+  assistive technology and connectivity drills. Offline storage remains disabled.
+- TD-032 P1 before live dispatch. Report history and bytes increase database size.
+  Benchmark lock contention, queue depth, pagination beyond 250 visits and large
+  galleries. Verify storage lifecycle and retry reconciliation under load. Investigate
+  the pg concurrent-query deprecation observed during local fixture setup before pg 9.
+  TD-018, TD-020, TD-022 and TD-023 remain open. Job envelopes have no consumer.
+- TD-033 P0 before hosted use. Local backup keys and sealed demo access share the host.
+  Require independently recoverable keys, isolated secret management, independent MFA
+  devices, expiry drills and offsite encrypted restore. Never copy the demo profile.
+
+The direct-completion bypass is closed in the local application. Regression tests
+reject generic completion even from a manager, verify three preserved submissions,
+and require a separate approval. Production assurance and all above items remain open.
+
 ## Effect override removal procedure
 
 The official advisory identifies ReDoS in Schema.TemplateLiteral. Installed

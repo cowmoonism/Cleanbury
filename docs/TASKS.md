@@ -48,7 +48,8 @@ milestone checks. Architecture migration is blocked until A-01 approval.
 | N-02 | One approved synthetic group delivery verified. Keep production alerts blocked on TD-020 | R-06 | 0.8, B-08; no production-channel tests |
 | S-01 | Implement atomic schedule holds/conflict controls and explicit DST gap/fold handling | R-09 | 0.9, B-03 and duration/availability rules |
 | M-01 | Typed CMS draft/publish/revisions and catalog; issued line totals unchanged after catalog edit | R-10/11 | 0.10, publication and historical snapshot tests |
-| T-01 | Technician sees assigned jobs only; private uploads pass type/size/quarantine/access/revocation tests | R-12/16 | 0.11, I-01 |
+| T-01 | Technician sees assigned jobs only. Scope, private format limits, reassignment and revocation tested | R-12/16 | Local synthetic PASS. Production malware gate open TD-030 |
+| T-02 | Accept checklists, review workflow and mobile experience. Confirm field contact and retention policy | R-12/16 | Owner acceptance pending. See TECHNICIAN_PORTAL.md |
 | P-01 | Confirm taxes/numbering/payments/refunds; implement approved estimate/invoice versions and exact-money calculations | R-13 | 0.12, B-04 |
 | E-01 | Confirm compensation/reimbursement; implement separate expense approval and no-self-approval tests | R-14 | 0.13, B-05 |
 | R-01 | Approve real-record metric definitions and safe source/UTM collection; no PII to advertising tools | R-15/19 | 0.14, privacy decisions |

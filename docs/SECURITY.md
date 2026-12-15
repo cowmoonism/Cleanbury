@@ -1,5 +1,21 @@
 # Security requirements and verification plan
 
+## Technician Portal
+
+Use [OWASP ASVS 5](https://owasp.org/www-project-application-security-verification-standard/)
+and the [file upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
+as design references. No ASVS certification is claimed. Recheck session, MFA, role,
+active profile and current assignment under the shared lock. Reauthorize after
+image conversion. Audit board, detail, template and image reads with opaque IDs.
+Reject forged fields, asset IDs, foreign visits, stale versions and unapproved status
+changes. Store only private WebP. No credentials or customer information in URLs
+apart from the user-confirmed external navigation action. Never submit real photos.
+
+The reserved field-demo mailbox pattern expires at the staff session gate after
+72 hours. Local DPAPI access to the password and one-use recovery codes is for the
+synthetic Windows walkthrough only. Never carry this setup into staging or production.
+Retire the demo account after review. See [limits](TECH_DEBT.md) and [workflow](TECHNICIAN_PORTAL.md).
+
 ## Telegram and web origins
 
 Keep the [Windows test profile](TELEGRAM_INTEGRATION.md) and operation guard outside

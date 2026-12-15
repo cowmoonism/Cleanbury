@@ -1,5 +1,7 @@
 # Cleanbury Platform
 
+The [Technician Portal](docs/TECHNICIAN_PORTAL.md) is available for synthetic local review on the v0.11 branch.
+
 v0.9.0 shipped internally at 1495070 with [Scheduling and Dispatch](docs/SCHEDULING_DISPATCH.md).
 v0.10.0 adds the Owner-only [Website CMS](docs/WEBSITE_CMS.md).
 Python 3.11+ compiles reviewed layout inputs during build. Use the [local demo](docs/CRM_DEMO.md)

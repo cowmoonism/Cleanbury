@@ -12,9 +12,8 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
 - v0.8.0 shipped internally at 7f3a5f1. PR #9 integrated branding. PR #11 shipped
   website intake and MOCK delivery. A separately authorized synthetic Telegram group
   test succeeded. Production alerts and hosting remain blocked by TD-020 and TD-029.
-  Review [domain preparation](CUSTOM_DOMAIN.md) and accept the integration before
-  starting Technician Portal work.
-- v0.10.0 includes a role-gated website editor with revisions, drafts, preview,
+  See [domain preparation](CUSTOM_DOMAIN.md). The owner accepted the scoped integration.
+- v0.10.0 shipped internally at 57e61b6. It includes a role-gated website editor with revisions, drafts, preview,
   approval, page-level rollback, safe rendering and audit. Preserve URLs and visual
   regression baselines. Keep pricing, warranty terms and legal copy owner-controlled.
 - v0.9.0 shipped at 1495070. It includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.
@@ -22,9 +21,10 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
   overlapping assignments even under concurrent requests. Audit changes and cancellations.
   Test calendar keyboard access and assigned-job-only technician projections. Keep route
   optimization, customer messaging and payroll out of the first scheduling increment.
-- v0.11 should focus on an assigned-only Technician Portal. Recheck scope on every
-  read and field transition, test revocation and reassignment on mobile, and keep
-  offline PII and private attachments blocked pending B-07 and TD-027.
+- v0.11 adds the [Technician Portal](TECHNICIAN_PORTAL.md) for local acceptance.
+  Review the eight draft checklists, manager decisions, multi-visit jobs and crew scope.
+  Before field use resolve TD-019, TD-023 and TD-030 to TD-032. Keep offline storage,
+  commercial commitments, external notifications and customer photos disabled.
 - React layout extraction remains tracked through v0.15. Preserve public routes, approved
   pricing and visual/keyboard checks. No production acceptance until launch gates.
 
