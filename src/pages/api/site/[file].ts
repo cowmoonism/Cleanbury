@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import pg from "pg";
+import { localOrigins } from "../../../server/origins.ts";
 import { databaseUrl } from "../../../../prisma/settings.ts";
 import manifest from "../../../../docs/foundation-baseline.json";
 import { Website, activePage } from "../../../cms/public.tsx";
@@ -25,28 +26,30 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
     return res.status(404).end();
   const preview = Object.hasOwn(req.query, "preview");
   try {
-    const { APP_ENV, AUTH_BASE_URL: origin } = process.env;
-    if (!APP_ENV && !origin && !preview && file !== "sitemap") {
+    const { APP_ENV, AUTH_BASE_URL } = process.env;
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (
+      !APP_ENV &&
+      !AUTH_BASE_URL &&
+      !process.env.WEBSITE_BASE_URL &&
+      !process.env.CRM_BASE_URL &&
+      !preview &&
+      file !== "sitemap"
+    ) {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       return res.send(await readFile(file + ".html"));
     }
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
       "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
-    if (
-      !origin ||
-      !/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(origin) ||
-      !["development", "test"].includes(APP_ENV || "")
-    )
-      throw Error();
+    const { website: origin, crm } = localOrigins(process.env);
+    if (req.headers.host !== new URL(origin).host) return res.status(403).end();
     let site: Site;
     if (preview) {
-      if (req.headers.host !== new URL(origin).host || file === "sitemap")
-        return res.status(403).end();
-      const response = await fetch(origin + "/api/cms", {
+      if (file === "sitemap") return res.status(403).end();
+      const response = await fetch(crm + "/api/cms", {
         method: "POST",
         headers: {
           origin,

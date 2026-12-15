@@ -1,4 +1,5 @@
 import "server-only";
+import { localOrigins } from "../origins.ts";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -41,16 +42,14 @@ export interface Delivery {
 }
 
 function setup() {
+  const { crm: origin } = localOrigins(process.env);
   const {
     APP_ENV,
-    AUTH_BASE_URL: origin,
     AUTH_KEYRING: serialized,
     AUTH_REPLAY_KEY: replay,
   } = process.env;
   if (
     !["development", "test"].includes(APP_ENV ?? "") ||
-    !origin ||
-    !/^https?:\/\/127\.0\.0\.1:\d{4,5}$/.test(origin) ||
     !serialized ||
     !replay ||
     replay.length < 43
@@ -163,6 +162,7 @@ function setup() {
     },
     advanced: {
       useSecureCookies: secure,
+      crossSubDomainCookies: { enabled: false },
       defaultCookieAttributes: { secure, httpOnly: true, sameSite: "lax" },
       ipAddress: { disableIpTracking: true },
     },

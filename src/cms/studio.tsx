@@ -34,6 +34,7 @@ type Data = {
   revisions: Revision[];
   content: Site;
   base: number;
+  website: string;
   sandbox: boolean;
 };
 type History = {
@@ -644,6 +645,12 @@ export function Studio({
                   }}
                 >
                   <h2>Edit draft</h2>
+                  {type === "Business Settings" && (
+                    <p>
+                      Website URL · <a href={data.website}>{data.website}</a> ·
+                      Managed by environment
+                    </p>
+                  )}
                   {type === "Pricing" && (
                     <p>
                       Current offer · {amount(site[selected])}. Prices take

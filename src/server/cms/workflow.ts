@@ -1,3 +1,4 @@
+import { localOrigins } from "../origins.ts";
 import type { Tx } from "../staff/runtime.ts";
 import {
   references,
@@ -60,6 +61,7 @@ export async function apply(tx: Tx, actor: string, b: Operation) {
       base: site.version,
       revisions,
       media: media.map((m) => ({ ...m, usage: references(content, m.id) })),
+      website: localOrigins(process.env).website,
       sandbox: process.env.APP_ENV === "test",
     };
   }
