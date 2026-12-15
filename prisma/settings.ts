@@ -51,6 +51,16 @@ export function databaseUrl(
         (stage === "development" && !url.password)
       )
         throw Error();
+    } else if (stage === "production" && env.RENDER === "true") {
+      if (
+        url.pathname !== "/cleanbury_production" ||
+        !/^dpg-[a-z0-9]{16,32}-[a-z]$/.test(url.hostname) ||
+        url.hostname !== env.PG_PRIVATE_HOST ||
+        url.password.length < 32 ||
+        (url.port && url.port !== "5432") ||
+        url.search !== "?sslmode=require&uselibpqcompat=true"
+      )
+        throw Error();
     } else if (
       url.pathname !== "/cleanbury_" + stage ||
       !url.password ||

@@ -1,0 +1,10 @@
+# Paid. Review separately, never sync to the preview.
+databases:
+  - name: cleanbury-live-db
+    region: virginia
+    plan: 0.1c-256mb
+    databaseName: cleanbury_production
+    user: cb_migrate
+    postgresMajorVersion: "17"
+    diskSizeGB: 5
+    ipAllowList: []

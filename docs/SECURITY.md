@@ -1,5 +1,9 @@
 # Security requirements and verification plan
 
+For the limited hosted exception see [ADR 0007](ADR/0007-limited-launch.md)
+and the [launch audit](PRODUCTION_LAUNCH.md). Legacy local-only constraints still
+apply outside this candidate. No live customer data or tokens in rehearsal or CI.
+
 ## Technician Portal
 
 Use [OWASP ASVS 5](https://owasp.org/www-project-application-security-verification-standard/)

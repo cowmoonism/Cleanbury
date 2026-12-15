@@ -77,6 +77,7 @@ function interval(t: Tech, d: string) {
         ].join(" · ");
 }
 export function Dispatch({
+  restricted = false,
   role,
   user,
   section,
@@ -87,6 +88,7 @@ export function Dispatch({
   user: string;
   section: string;
   focus: string;
+  restricted?: boolean;
   techId: string;
 }) {
   const field = role === "TECHNICIAN",
@@ -886,12 +888,15 @@ export function Dispatch({
                         </button>
                       </>
                     )}
-                    {(field ||
-                      ["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role)) && (
-                      <a href={"/admin/field?item=" + v.id}>
-                        {field ? "Open job" : "Field report"}
-                      </a>
-                    )}
+                    {!restricted &&
+                      (field ||
+                        ["OWNER", "ADMINISTRATOR", "MANAGER"].includes(
+                          role,
+                        )) && (
+                        <a href={"/admin/field?item=" + v.id}>
+                          {field ? "Open job" : "Field report"}
+                        </a>
+                      )}
                     {nextStages[v.stage]
                       .filter((s) => !field || fieldSteps.includes(s))
                       .map((s) => (

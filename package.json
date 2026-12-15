@@ -1,6 +1,6 @@
 {
   "name": "cleanbury-platform",
-  "version": "0.12.0",
+  "version": "0.12.1-dev.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,7 +17,7 @@
     "db:generate": "prisma generate",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node --conditions=react-server scripts/seed.ts",
-    "test:domain": "node --conditions=react-server --test tests/database/domain.test.ts tests/database/schedule.test.ts tests/database/telegram.test.ts tests/database/field.test.ts tests/database/finance.test.ts",
+    "test:domain": "node --conditions=react-server --test tests/database/domain.test.ts tests/database/schedule.test.ts tests/database/telegram.test.ts tests/database/field.test.ts tests/database/finance.test.ts tests/database/launch.test.ts",
     "test:database": "node --conditions=react-server tests/database/drill.ts",
     "test:site": "node --test tests/site.test.mjs",
     "lint": "eslint .",

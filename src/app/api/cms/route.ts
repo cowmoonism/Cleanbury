@@ -28,6 +28,8 @@ async function bounded(req: Request, max: number) {
   return Buffer.concat(chunks);
 }
 async function handler(req: Request) {
+  if (!["development", "test"].includes(process.env.APP_ENV || ""))
+    return new Response(null, { status: 404 });
   let actor = "",
     action = "access",
     item = "website",

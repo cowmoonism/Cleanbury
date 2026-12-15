@@ -1,0 +1,83 @@
+# Paid. Import only after database bootstrap, backup acceptance and verified main.
+services:
+  - type: web
+    name: cleanbury-live
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    branch: main
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    buildCommand: npm ci --include=dev --strict-peer-deps && npm run build
+    startCommand: node --max-old-space-size=300 node_modules/next/dist/bin/next start -H 0.0.0.0 -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "24.19.0"
+      - key: APP_ENV
+        value: "production"
+      - key: INTAKE_DESTINATION
+        value: "LIVE"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: PG_PRIVATE_HOST
+        sync: false
+      - key: CRM_BASE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_DATABASE_URL
+        sync: false
+      - key: CRM_DATABASE_URL
+        sync: false
+      - key: AUTH_BASE_URL
+        sync: false
+      - key: WEBSITE_BASE_URL
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: AUTH_KEYRING
+        sync: false
+      - key: AUTH_REPLAY_KEY
+        sync: false
+      - key: INTAKE_KEY
+        sync: false
+      - key: INTAKE_ENABLED
+        sync: false
+      - key: OWNER_CRM
+        sync: false
+      - key: PUBLIC_CONTENT_APPROVED
+        sync: false
+      - key: INDEX_PUBLIC
+        sync: false
+      - key: LAUNCH_MODE
+        sync: false
+  - type: worker
+    name: cleanbury-live-delivery
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev --strict-peer-deps
+    startCommand: node --max-old-space-size=128 --conditions=react-server scripts/worker.ts
+    envVars:
+      - key: NODE_VERSION
+        value: "24.19.0"
+      - key: APP_ENV
+        value: "production"
+      - key: INTAKE_DESTINATION
+        value: "LIVE"
+      - key: PG_PRIVATE_HOST
+        sync: false
+      - key: CRM_BASE_URL
+        sync: false
+      - key: WORKER_DATABASE_URL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_LEADS_CHAT_ID
+        sync: false
+      - key: TELEGRAM_NOTIFICATIONS_ENABLED
+        sync: false

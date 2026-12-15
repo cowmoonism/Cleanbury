@@ -73,12 +73,22 @@ document.addEventListener("keydown", (event) => {
 });
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (document.body.dataset.intake === "online") {
+    status.textContent =
+      "Online requests are temporarily unavailable. Please call Cleanbury.";
+    return;
+  }
   const values = new FormData(form);
   status.textContent = `Preview ready for ${values.get("name")}: ${values.get("service")} in ZIP ${values.get("zip")}. No data was sent.`;
 });
 
 // The standalone prototype and the Render export never enable the staff demo.
-if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
+const online =
+  document.body.dataset.intake === "online" && location.protocol === "https:";
+if (
+  online ||
+  (location.hostname === "127.0.0.1" && location.protocol === "http:")
+) {
   fetch("/api/leads", { credentials: "omit", cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
     .then((config) => {
@@ -104,10 +114,12 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
       const zip = form.elements.namedItem("zip");
       zip.required = false;
       const submit = form.querySelector('[type="submit"]');
+      submit.disabled = false;
       submit.textContent = "Send request";
       const notice = dialog.querySelector(".demo");
-      notice.textContent =
-        "Local demonstration. Use synthetic information only. This is a request, not a confirmed appointment or final estimate.";
+      notice.textContent = online
+        ? "Cleanbury uses your information to review and respond to this request. No appointment is booked."
+        : "Local demonstration. Use synthetic information only. This is a request, not a confirmed appointment or final estimate.";
       first.parentElement.insertAdjacentHTML(
         "afterend",
         '<label>Last name<input name="lastName" autocomplete="family-name" maxlength="80"></label>',
@@ -130,11 +142,15 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
       );
       submit.insertAdjacentHTML(
         "beforebegin",
-        '<label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label>',
+        online
+          ? '<label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label><p class="wide"><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms" target="_blank" rel="noopener">Service terms</a></p>'
+          : '<label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label>',
       );
       form.insertAdjacentHTML(
         "afterbegin",
-        '<p class="wide">* Required. Provide at least one phone number or email. Use synthetic details only.</p>',
+        online
+          ? '<p class="wide">* Required. Provide a phone number or email. Do not include sensitive information or access codes.</p>'
+          : '<p class="wide">* Required. Provide at least one phone number or email. Use synthetic details only.</p>',
       );
       status.tabIndex = -1;
       status.setAttribute("aria-live", "polite");
@@ -226,11 +242,16 @@ if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
               headers: {
                 "Content-Type": "application/json",
                 "Idempotency-Key": key,
+                ...(online ? { "X-Request-Proof": config.challenge } : {}),
               },
               body,
               signal: AbortSignal.timeout(15000),
             });
             if (!r.ok) {
+              if (r.status === 403)
+                return announce(
+                  "Please wait two seconds and retry. For an expired form, refresh the page.",
+                );
               if (r.status === 429)
                 return announce(
                   "Too many requests. Wait one minute and retry.",

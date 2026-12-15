@@ -125,12 +125,16 @@ export function Website({
   origin,
   layout,
   preview,
+  online = false,
+  index = false,
 }: {
   site: Site;
   slug: string;
   origin: string;
   layout: Block;
   preview: boolean;
+  online?: boolean;
+  index?: boolean;
 }) {
   const seo = site["SEO/" + slug],
     page = site["Pages/" + slug],
@@ -158,7 +162,17 @@ export function Website({
       .replaceAll("Mon – Sat: 9 AM – 6 PM", () => biz.shortHours);
   }
   function render(part: Part, index: number): ReactNode {
-    if (typeof part === "string") return text(part);
+    if (typeof part === "string")
+      return text(
+        online
+          ? part
+              .replace(", sanitizing (from {{sanitize}})", "")
+              .replace(
+                "Air Duct Sanitizing and Chimney Camera Inspection",
+                "Chimney Camera Inspection",
+              )
+          : part,
+      );
     if ("item" in part) {
       const value = text(site[part.item][part.field]);
       return part.original
@@ -166,6 +180,31 @@ export function Website({
         : value;
     }
     const { tag, props, slot, children, code, offer } = part;
+    if (online && tag === "main" && slug === "air-duct-sanitizing")
+      return (
+        <main key={index} className="wrap">
+          <h1>Air Duct Sanitizing</h1>
+          <p>
+            Antimicrobial treatment is currently unavailable. You can request{" "}
+            <a href="/air-duct-cleaning.html">duct cleaning</a> or{" "}
+            <a href="/air-duct-deodorizing.html">odor control</a>.
+          </p>
+        </main>
+      );
+    if (online && props.class === "treatment") return null;
+    if (online && props.class === "demo")
+      return (
+        <p className="demo" key={index}>
+          Online requests are unavailable until the form connects. Please call{" "}
+          {biz.phone} if needed.
+        </p>
+      );
+    if (online && props.type === "submit")
+      return (
+        <button type="submit" className="btn" key={index} disabled>
+          Send request
+        </button>
+      );
     const row = code ? site["Services/" + code] : undefined;
     if (row && !visible(row) && ["article", "a"].includes(tag)) return null;
     if (slot === promotion)
@@ -191,6 +230,13 @@ export function Website({
           .map((s) => <option key={s.page}>{s.name}</option>),
         <option key="other">Other service</option>,
       ];
+    if (online && tag === "footer")
+      nodes.push(
+        <p key="legal">
+          <a href="/privacy">Privacy policy</a> ·{" "}
+          <a href="/terms">Terms of service</a>
+        </p>,
+      );
     if (tag === "footer") nodes.push(<Contact key="contact" biz={biz} />);
     if (props.class === "areas")
       nodes = areas.map((k) => <Area key={k} row={site[k]} />);
@@ -268,7 +314,14 @@ export function Website({
         <base href={"/" + slug + ".html"} />
         <title>{title}</title>
         <meta name="description" content={description} />
-        <meta name="robots" content="noindex,nofollow" />
+        <meta
+          name="robots"
+          content={
+            index && seo.indexing === "yes"
+              ? "index,follow"
+              : "noindex,nofollow"
+          }
+        />
         <link rel="canonical" href={origin + seo.canonical} />
         <meta property="og:url" content={origin + seo.canonical} />
         <meta property="og:type" content="website" />
@@ -289,6 +342,12 @@ export function Website({
           property="og:description"
           content={seo.ogDescription || description}
         />
+        {online && !seo.ogImage && (
+          <meta
+            property="og:image"
+            content={origin + "/assets/cleanbury.webp"}
+          />
+        )}
         {seo.ogImage && (
           <meta property="og:image" content={origin + media(seo.ogImage)} />
         )}
@@ -302,7 +361,7 @@ export function Website({
           />
         ))}
       </head>
-      <body>
+      <body data-intake={online ? "online" : undefined}>
         {preview && (
           <div
             role="status"

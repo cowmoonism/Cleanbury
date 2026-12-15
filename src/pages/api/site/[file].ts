@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import pg from "pg";
-import { localOrigins } from "../../../server/origins.ts";
+import { appOrigins, launch, local } from "../../../server/launch.ts";
 import { databaseUrl } from "../../../../prisma/settings.ts";
 import manifest from "../../../../docs/foundation-baseline.json";
 import { Website, activePage } from "../../../cms/public.tsx";
@@ -30,6 +30,7 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     if (
       !APP_ENV &&
+      !process.env.RENDER &&
       !AUTH_BASE_URL &&
       !process.env.WEBSITE_BASE_URL &&
       !process.env.CRM_BASE_URL &&
@@ -44,7 +45,10 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
       "Content-Security-Policy",
       "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
-    const { website: origin, crm } = localOrigins(process.env);
+    const online = !local(process.env);
+    const index = online && launch(process.env).index;
+    if (online && preview) return res.status(404).end();
+    const { website: origin, crm } = appOrigins(process.env);
     if (req.headers.host !== new URL(origin).host) return res.status(403).end();
     let site: Site;
     if (preview) {
@@ -71,16 +75,43 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
           .send("Preview unavailable. Check your access or refresh the draft.");
       site = (await response.json()).content;
     } else {
-      pool ??= new pg.Pool({
-        connectionString: databaseUrl(process.env),
-        max: 4,
-        connectionTimeoutMillis: 2500,
-        statement_timeout: 3000,
-      });
+      if (!pool) {
+        pool = new pg.Pool({
+          connectionString: databaseUrl(process.env),
+          max: online ? 2 : 4,
+          connectionTimeoutMillis: 2500,
+          statement_timeout: 3000,
+        });
+        pool.on("error", () =>
+          console.error('{"event":"site.connection_error"}'),
+        );
+      }
       site = (
         await pool.query('SELECT content FROM "PublishedSite" WHERE id=1')
       ).rows[0].content;
     }
+    if (online) {
+      site["Services/sanitize"].active = "no";
+      for (const fields of Object.values(site))
+        for (const k of Object.keys(fields))
+          fields[k] = fields[k].replaceAll(
+            "Air Duct Sanitizing and Chimney Camera Inspection",
+            "Chimney Camera Inspection",
+          );
+      site["Services/deodorize"]["Conditions and exclusions 2"] =
+        "page explains why antimicrobial treatment is currently unavailable.";
+      site["SEO/air-duct-sanitizing"].title =
+        "Service availability | Cleanbury";
+      site["SEO/air-duct-sanitizing"].description =
+        "Antimicrobial treatment is not currently available.";
+      site["SEO/air-duct-sanitizing"].indexing = "no";
+      site["SEO/index"].canonical = "/";
+    }
+    if (
+      index &&
+      (file === "sitemap" || site["SEO/" + file]?.indexing === "yes")
+    )
+      res.removeHeader("X-Robots-Tag");
     if (file === "sitemap") {
       res.setHeader("Content-Type", "application/xml");
       return res.send(
@@ -91,18 +122,36 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
             )
             .map(
               (k) =>
-                "<url><loc>" + origin + "/" + k.slice(4) + ".html</loc></url>",
+                "<url><loc>" +
+                origin +
+                (online && k === "SEO/index"
+                  ? "/"
+                  : "/" + k.slice(4) + ".html") +
+                "</loc></url>",
             )
             .join("") +
           "</urlset>",
       );
     }
-    if (!preview && !activePage(site, file)) return res.status(404).end();
+    if (
+      !preview &&
+      !(online && file === "air-duct-sanitizing") &&
+      !activePage(site, file)
+    )
+      return res.status(404).end();
     const layout = JSON.parse(
       await readFile("generated/site/" + file + ".json", "utf8"),
     );
     const html = renderToStaticMarkup(
-      createElement(Website, { layout, site, slug: file, origin, preview }),
+      createElement(Website, {
+        layout,
+        site,
+        slug: file,
+        origin,
+        preview,
+        online,
+        index,
+      }),
     );
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.send("<!DOCTYPE html>" + html);

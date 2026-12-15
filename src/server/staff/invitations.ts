@@ -6,6 +6,14 @@ import type { StaffRole } from "../../../generated/prisma/client.ts";
 import { manages } from "./policy.ts";
 
 export function mailbox(email: string) {
+  if (process.env.APP_ENV === "production") {
+    if (
+      typeof email !== "string" ||
+      email.toLowerCase() !== process.env.OWNER_EMAIL
+    )
+      throw Error();
+    return email.toLowerCase();
+  }
   if (
     typeof email !== "string" ||
     !/^[a-z0-9._+-]{1,64}@example\.invalid$/i.test(email)
@@ -86,6 +94,11 @@ export async function accept(
       where,
       select: { role: true, id: true, issuer: true },
     });
+    if (
+      process.env.APP_ENV === "production" &&
+      (invite.issuer || invite.role !== "OWNER")
+    )
+      throw Error();
     if (invite.issuer) {
       const issuer = await tx.user.findFirstOrThrow({
         where: { id: invite.issuer, enabled: true },

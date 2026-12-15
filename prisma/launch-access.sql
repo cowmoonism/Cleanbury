@@ -1,0 +1,11 @@
+-- Apply last, after generic role grants. Only the launch runtime roles can log in.
+BEGIN;
+REVOKE ALL ON "FinanceDoc","FinanceEvent","PaymentEntry","ServiceReservation","FinanceTax","FieldPhoto","FieldTemplate" FROM cb_crm;
+REVOKE ALL ON FUNCTION public.observe_overdue() FROM cb_crm;
+REVOKE ALL ON "PublishedImage" FROM cb_runtime;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM cb_cms;
+REVOKE ALL ON FUNCTION public.claim_delivery(text) FROM cb_worker;
+REVOKE UPDATE, INSERT ON "StaffInvite" FROM cb_auth;
+GRANT UPDATE ("closedAt") ON "StaffInvite" TO cb_auth;
+GRANT EXECUTE ON FUNCTION public.delivery_status() TO cb_runtime;
+COMMIT;

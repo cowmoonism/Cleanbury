@@ -10,7 +10,7 @@ export function connect(
 ) {
   const adapter = new PrismaPg({
     connectionString: databaseUrl(env, user),
-    max: 5,
+    max: env.APP_ENV === "production" ? (user === "cb_auth" ? 3 : 2) : 5,
     connectionTimeoutMillis: 3000,
     idleTimeoutMillis: 30000,
     statement_timeout: 5000,

@@ -40,17 +40,34 @@ export function telegram(
     TELEGRAM_LEADS_CHAT_ID: chat,
     CRM_BASE_URL: base,
   } = env;
+  const live = env.APP_ENV === "production";
   if (
-    env.APP_ENV !== "development" ||
+    (!live && env.APP_ENV !== "development") ||
     env.TELEGRAM_NOTIFICATIONS_ENABLED !== "true" ||
     !token ||
     !/^\d{6,16}:[a-zA-Z0-9_-]{30,80}$/.test(token) ||
     !chat ||
     !/^-[1-9]\d{5,15}$/.test(chat) ||
     !base ||
-    env.INTAKE_DESTINATION !== "TEST" ||
-    base !== localOrigins(env).crm ||
-    base !== demoOrigin
+    (live
+      ? env.RENDER !== "true" ||
+        env.INTAKE_DESTINATION !== "LIVE" ||
+        env.MOCK_RESULT ||
+        env.CI ||
+        env.DATABASE_URL ||
+        env.AUTH_DATABASE_URL ||
+        env.MIGRATION_DATABASE_URL ||
+        env.CRM_DATABASE_URL ||
+        env.CMS_DATABASE_URL ||
+        env.AUTH_KEYRING ||
+        env.INTAKE_KEY ||
+        !(
+          base === "https://cleanburycleaning.com" ||
+          /^https:\/\/cleanbury-live(-[a-z0-9]+)?\.onrender\.com$/.test(base)
+        )
+      : env.INTAKE_DESTINATION !== "TEST" ||
+        base !== localOrigins(env).crm ||
+        base !== demoOrigin)
   )
     throw Error("Invalid local test destination");
   return async (job) => {
@@ -65,11 +82,14 @@ export function telegram(
     const service = /^[A-Za-z0-9 &()-]{1,120}$/.test(job.service)
       ? job.service
       : "See CRM";
-    const city =
-      job.city &&
-      /^[a-zA-Z]+(?:[ '-][a-zA-Z]+){0,4}$/.test(job.city) &&
-      job.city.length <= 64 &&
-      !/\b(street|road|lane|avenue|drive|suite|apt|blvd)\b/i.test(job.city)
+    const city = live
+      ? (["Glastonbury", "Springfield", "Providence", "Boston"].find(
+          (c) => c.toLowerCase() === job.city?.trim().toLowerCase(),
+        ) ?? (job.city ? "See CRM" : "Not provided"))
+      : job.city &&
+          /^[a-zA-Z]+(?:[ '-][a-zA-Z]+){0,4}$/.test(job.city) &&
+          job.city.length <= 64 &&
+          !/\b(street|road|lane|avenue|drive|suite|apt|blvd)\b/i.test(job.city)
         ? job.city
         : "Not provided";
     const region =
@@ -93,14 +113,18 @@ export function telegram(
       protect_content: true,
       link_preview_options: { is_disabled: true },
       text: [
-        "TEST ONLY · SYNTHETIC WEBSITE LEAD",
+        live
+          ? "Cleanbury · Website request"
+          : "TEST ONLY · SYNTHETIC WEBSITE LEAD",
         "Lead ID: " + job.ref,
         "Service: " + service,
         "City / State: " + city + ", " + region,
         "Source: Website",
         "Received: " + when + " (America/New_York)",
         "Status: " + job.status,
-        "CRM link requires staff sign-in on the demo computer.",
+        live
+          ? "Owner sign-in and MFA required."
+          : "CRM link requires staff sign-in on the demo computer.",
       ].join("\n"),
       reply_markup: {
         inline_keyboard: [
@@ -176,7 +200,7 @@ export function mock(mode: string): Transport {
 }
 export async function processOne(
   db: pg.Pool,
-  destination: "MOCK" | "TEST",
+  destination: "MOCK" | "TEST" | "LIVE",
   deliver: Transport,
   probe?: string,
   report?: (state: string, outcome: Result, wait: number) => void,

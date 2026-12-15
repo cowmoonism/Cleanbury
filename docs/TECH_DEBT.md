@@ -1,13 +1,15 @@
 # Technical debt register
 
-Updated 2026-12-14. P0 blocks the affected release; P1 must be resolved before
+Updated 2026-12-15. P0 blocks the affected release; P1 must be resolved before
 production use. The v0.5 milestone does not include accepting real leads. A scope
 boundary is not a waiver to launch missing functionality. No severity was reduced
 for release approval. Engineering owns remediation unless an owner decision is named.
 
 | ID / title | Root cause / component | Business impact | Security impact | Severity | Remediation and target | Status / decision |
 |---|---|---|---|---|---|---|
-| TD-001 Live intake | Website and worker enabled only on loopback | Public demo accepts no requests | No approved perimeter or privacy policy | P0 for lead launch | Approve B-07, edge controls, availability, monitoring and independent security review | Open for production. Local submission and MOCK verified |
+| TD-036 Hosted sizing and alarms | Local reproduction only | Delayed alerts or surprise charges | Outage could hide pending leads | P0 before opening | Test delivery alarm, uptime email, backup age, billing, edge limits and CPU against real provider | Open. Owner paused paid resources. See PRODUCTION_LAUNCH.md |
+| TD-037 Owner recovery and live routing | No hosted identity drill or provider verification | Lockout or inaccessible requests | Wrong recipient or exposure | P0 before opening | Verify independent key custody, loss of password, real delivery, proxy and MFA, permission review and retention decisions | Open. Local TOTP and recovery code confirmed |
+| TD-001 Live intake | Hosted perimeter, acceptance and alerting unverified | Public demo accepts no requests | No approved perimeter or privacy policy | P0 for lead launch | Approve B-07, edge controls, availability, monitoring and independent security review | Open. Resource-limited local rehearsal passed with simulated delivery |
 | TD-002 Repeated pricing | Prices duplicated in HTML | Inconsistent future estimates | Historical financial integrity risk | P1 | Typed catalog and immutable accepted lines, v0.10/0.12 | Partial. Local site now projects current amounts. Frozen prototype remains a regression fixture. Accepted financial documents deferred |
 | TD-003 Legacy HTML duplication | Temporary compatibility layer | Repeated changes increase maintenance cost | DOM drift can break controls | P2 | Start component migration with route/visual gates in the first public page slice after v0.4, complete by v0.10 | Partial. All 30 configured pages use server React. Replace remaining generated layout structures by family with DOM and screenshot gates before v0.15 |
 | TD-004 Missing h1 | Four content pages used h2 as page heading | Poor document navigation/SEO | Accessibility deficit, no data exposure | P2 | Semantic promotion with matching typography, v0.4 | Resolved; all 30 pages require exactly one h1 |
