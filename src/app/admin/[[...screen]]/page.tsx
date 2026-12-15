@@ -11,7 +11,8 @@ import { Action, Access } from "./controls.tsx";
 import "./staff.css";
 import { Studio } from "../../../cms/studio.tsx";
 import { Dispatch } from "../../../crm/dispatch.tsx";
-import { plans } from "../../../server/crm/schedule.ts";
+import { Portal } from "../../../crm/portal.tsx";
+import { plans, leadsTeam } from "../../../server/crm/schedule.ts";
 import { Workspace } from "../../../crm/workspace.tsx";
 import { allowed, isArea } from "../../../crm/shared.ts";
 
@@ -75,6 +76,21 @@ export default async function Screen({
   if (!me) redirect("/admin/login");
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
+  if (
+    path === "field" &&
+    (user.role === "TECHNICIAN" || leadsTeam(user.role))
+  ) {
+    const { item } = await searchParams;
+    return (
+      <Portal
+        user={user.name}
+        role={user.role}
+        focus={
+          typeof item === "string" && /^[a-f0-9-]{36}$/.test(item) ? item : ""
+        }
+      />
+    );
+  }
   if (path === "crm/website" && user.role === "OWNER") {
     const { tab, item } = await searchParams;
     return (
@@ -187,6 +203,11 @@ export default async function Screen({
           {user.role === "TECHNICIAN" && (
             <a href="/admin/crm/schedule">My schedule</a>
           )}
+          {(leadsTeam(user.role) || user.role === "TECHNICIAN") && (
+            <a href="/admin/field">
+              {user.role === "TECHNICIAN" ? "My work" : "Manager review"}
+            </a>
+          )}
           {allowed(user.role, "dashboard") && (
             <a href="/admin/crm/dashboard">CRM</a>
           )}
@@ -237,8 +258,8 @@ export default async function Screen({
                   Open CRM dashboard →
                 </a>
               ) : user.role === "TECHNICIAN" ? (
-                <a className="button" href="/admin/crm/schedule">
-                  Open my schedule
+                <a className="button" href="/admin/field">
+                  Open technician portal
                 </a>
               ) : (
                 "No additional tools available."
