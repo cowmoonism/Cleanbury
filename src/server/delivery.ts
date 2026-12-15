@@ -1,4 +1,7 @@
 import "server-only";
+import { demoOrigin, localOrigins } from "./origins.ts";
+import { endpoint } from "./telegram-channel.ts";
+import { validState } from "./lead.ts";
 import type pg from "pg";
 import type { Settings } from "../../prisma/settings.ts";
 export type Claim = {
@@ -8,6 +11,11 @@ export type Claim = {
   lead: string;
   ref: string;
   service: string;
+  city: string | null;
+  region: string | null;
+  source: string;
+  submitted: Date;
+  status: string;
 };
 type Result = {
   code:
@@ -40,8 +48,9 @@ export function telegram(
     !chat ||
     !/^-[1-9]\d{5,15}$/.test(chat) ||
     !base ||
-    base !== env.AUTH_BASE_URL ||
-    base !== "http://127.0.0.1:17849"
+    env.INTAKE_DESTINATION !== "TEST" ||
+    base !== localOrigins(env).crm ||
+    base !== demoOrigin
   )
     throw Error("Invalid local test destination");
   return async (job) => {
@@ -56,13 +65,43 @@ export function telegram(
     const service = /^[A-Za-z0-9 &()-]{1,120}$/.test(job.service)
       ? job.service
       : "See CRM";
+    const city =
+      job.city &&
+      /^[a-zA-Z]+(?:[ '-][a-zA-Z]+){0,4}$/.test(job.city) &&
+      job.city.length <= 64 &&
+      !/\b(street|road|lane|avenue|drive|suite|apt|blvd)\b/i.test(job.city)
+        ? job.city
+        : "Not provided";
+    const region =
+      job.region && validState(job.region) ? job.region : "Not provided";
+    if (
+      job.source !== "website" ||
+      !["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST"].includes(
+        job.status,
+      ) ||
+      !(job.submitted instanceof Date) ||
+      !Number.isFinite(+job.submitted)
+    )
+      return { code: "DENIED" };
+    const when = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      dateStyle: "medium",
+      timeStyle: "long",
+    }).format(job.submitted);
     const body = {
       chat_id: chat,
       protect_content: true,
       link_preview_options: { is_disabled: true },
-      text: ["NEW WEBSITE LEAD", job.ref, service, "Source: Website"].join(
-        "\n",
-      ),
+      text: [
+        "TEST ONLY · SYNTHETIC WEBSITE LEAD",
+        "Lead ID: " + job.ref,
+        "Service: " + service,
+        "City / State: " + city + ", " + region,
+        "Source: Website",
+        "Received: " + when + " (America/New_York)",
+        "Status: " + job.status,
+        "CRM link requires staff sign-in on the demo computer.",
+      ].join("\n"),
       reply_markup: {
         inline_keyboard: [
           [
@@ -76,20 +115,18 @@ export function telegram(
     };
     const signal = AbortSignal.timeout(timeout);
     try {
-      const r = await send(
-        "https://api.telegram.org/bot" + token + "/sendMessage",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal,
-          redirect: "error",
-        },
-      );
+      const r = await send(endpoint(token, "sendMessage"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+        redirect: "error",
+      });
       const data = await r.json().catch(() => null);
       if (
         r.ok &&
         data?.ok === true &&
+        String(data.result?.chat?.id) === chat &&
         Number.isSafeInteger(data.result?.message_id) &&
         data.result.message_id > 0
       )
@@ -141,10 +178,14 @@ export async function processOne(
   db: pg.Pool,
   destination: "MOCK" | "TEST",
   deliver: Transport,
+  probe?: string,
+  report?: (state: string, outcome: Result, wait: number) => void,
 ) {
+  if ((destination === "TEST") !== !!probe)
+    throw Error("Invalid delivery scope");
   const { rows } = await db.query<Claim>(
-    "SELECT * FROM public.claim_delivery($1)",
-    [destination],
+    "SELECT * FROM public.claim_delivery($1,$2::uuid)",
+    [destination, probe ?? null],
   );
   const job = rows[0];
   if (!job) return false;
@@ -170,5 +211,6 @@ export async function processOne(
       durationMs: Date.now() - began,
     }),
   );
+  report?.(result.rows[0].state, outcome, wait);
   return true;
 }

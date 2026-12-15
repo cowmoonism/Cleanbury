@@ -1,18 +1,17 @@
 import pg from "pg";
 import { setTimeout as delay } from "node:timers/promises";
 import { databaseUrl } from "../prisma/settings.ts";
-import { processOne, telegram, mock } from "../src/server/delivery.ts";
+import { processOne, mock } from "../src/server/delivery.ts";
 
 async function main() {
   const live = process.env.TELEGRAM_NOTIFICATIONS_ENABLED === "true";
   if (
     !["test", "development"].includes(process.env.APP_ENV ?? "") ||
-    process.env.INTAKE_DESTINATION !== (live ? "TEST" : "MOCK")
+    live ||
+    process.env.INTAKE_DESTINATION !== "MOCK"
   )
     throw Error();
-  const send = live
-    ? telegram(process.env)
-    : mock(process.env.MOCK_RESULT ?? "success");
+  const send = mock(process.env.MOCK_RESULT ?? "success");
   const db = new pg.Pool({
     connectionString: databaseUrl(process.env, "cb_worker"),
     max: 1,
@@ -29,12 +28,12 @@ async function main() {
   try {
     do {
       try {
-        const busy = await processOne(db, live ? "TEST" : "MOCK", send);
+        const busy = await processOne(db, "MOCK", send);
         if (Date.now() - beat > 30000) {
           console.info(
             JSON.stringify({
               event: "delivery.ready",
-              mode: live ? "TEST" : "MOCK",
+              mode: "MOCK",
               at: new Date(),
             }),
           );

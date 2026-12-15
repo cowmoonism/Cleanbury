@@ -4,6 +4,8 @@
 !.env.example
 *.pem
 *.key
+*.dpapi
+*.operation
 *.p12
 *.pfx
 credentials*.json

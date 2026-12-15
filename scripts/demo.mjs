@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
-import { parseEnv } from "node:util";
+import { demoOrigin } from "../src/server/origins.ts";
 const cmsFile = ".local/cms-dev.json";
 function provisionCms(id) {
   if (existsSync(cmsFile)) return;
@@ -237,13 +237,10 @@ async function main() {
     return;
   }
   const delivery = JSON.parse(readFileSync(deliveryFile, "utf8"));
-  const live = process.argv.includes("--telegram-test");
-  const origin = "http://127.0.0.1:17849";
-  const destination = live ? "TEST" : "MOCK";
+  if (process.argv.includes("--telegram-test")) throw Error();
+  const origin = demoOrigin;
+  const destination = "MOCK";
   if (command === "worker") {
-    const secrets = live
-      ? parseEnv(readFileSync(".local/telegram.env", "utf8"))
-      : {};
     const args = ["--conditions=react-server", "scripts/worker.ts"];
     if (process.argv.includes("--once")) args.push("--once");
     const child = spawn(process.execPath, args, {
@@ -254,9 +251,7 @@ async function main() {
         CRM_BASE_URL: origin,
         WORKER_DATABASE_URL: delivery.WORKER_DATABASE_URL,
         INTAKE_DESTINATION: destination,
-        TELEGRAM_NOTIFICATIONS_ENABLED: live ? "true" : "false",
-        TELEGRAM_BOT_TOKEN: secrets.TELEGRAM_BOT_TOKEN,
-        TELEGRAM_LEADS_CHAT_ID: secrets.TELEGRAM_LEADS_CHAT_ID,
+        TELEGRAM_NOTIFICATIONS_ENABLED: "false",
         MOCK_RESULT:
           process.argv.slice(3).find((x) => !x.startsWith("--")) || "success",
       },
@@ -273,7 +268,9 @@ async function main() {
     INTAKE_DESTINATION: destination,
     INTAKE_KEY: delivery.INTAKE_KEY,
     DATABASE_URL: delivery.DATABASE_URL,
-    AUTH_BASE_URL: "http://127.0.0.1:17849",
+    AUTH_BASE_URL: origin,
+    CRM_BASE_URL: origin,
+    WEBSITE_BASE_URL: origin,
   };
   if (command === "dispatch") {
     run("--conditions=react-server", ["scripts/dispatch-demo.ts"], {
