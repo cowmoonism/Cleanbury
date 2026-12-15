@@ -1,7 +1,7 @@
 # Cleanbury Platform
 
 v0.9.0 shipped internally at 1495070 with [Scheduling and Dispatch](docs/SCHEDULING_DISPATCH.md).
-The v0.10 development branch adds the Owner-only [Website CMS](docs/WEBSITE_CMS.md).
+v0.10.0 adds the Owner-only [Website CMS](docs/WEBSITE_CMS.md).
 Python 3.11+ compiles reviewed layout inputs during build. Use the [local demo](docs/CRM_DEMO.md)
 with synthetic staff, then inspect [operations](docs/RUNBOOK.md) and [test evidence](docs/TESTING.md).
 One approved synthetic Telegram probe succeeded. Normal delivery remains MOCK.

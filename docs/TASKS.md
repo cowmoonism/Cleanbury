@@ -1,6 +1,6 @@
 # Actionable tasks
 
-Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 released as v0.9.0 at 1495070. Website CMS approval is separate.
+Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 released as v0.9.0 at 1495070. Owner accepted Website CMS and the single Telegram probe for internal v0.10.0.
 
 | Work | Acceptance | State |
 |---|---|---|

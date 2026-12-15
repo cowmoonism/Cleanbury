@@ -14,7 +14,7 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
   test succeeded. Production alerts and hosting remain blocked by TD-020 and TD-029.
   Review [domain preparation](CUSTOM_DOMAIN.md) and accept the integration before
   starting Technician Portal work.
-- v0.10 development includes a role-gated website editor with revisions, drafts, preview,
+- v0.10.0 includes a role-gated website editor with revisions, drafts, preview,
   approval, page-level rollback, safe rendering and audit. Preserve URLs and visual
   regression baselines. Keep pricing, warranty terms and legal copy owner-controlled.
 - v0.9.0 shipped at 1495070. It includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.
