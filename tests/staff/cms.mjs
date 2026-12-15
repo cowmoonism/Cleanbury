@@ -235,6 +235,10 @@ export async function cms({
     await query('ALTER TABLE "PublishedSite" DROP CONSTRAINT simulate_failure');
   }
   await step(price, "publish");
+  const frozen = await query(
+    `SELECT total FROM "FinanceDoc" WHERE paid=14800 AND snapshot->'lines'->0->>'code'='duct'`,
+  );
+  assert.equal(frozen.rows[0].total, 19800);
   assert.match(await catalog(), /221.23/);
   for (const f of pages) {
     const expected = (

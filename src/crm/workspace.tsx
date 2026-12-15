@@ -1,4 +1,6 @@
 "use client";
+import { Ledger } from "./financial.tsx";
+import { access } from "./finance.ts";
 import { BrandImage } from "../brand/image.tsx";
 import {
   useState,
@@ -611,6 +613,7 @@ export function Workspace({
         </a>
         <nav aria-label="CRM">
           <a href="/admin/crm/dispatch">Dispatch Center</a>
+          {access(role) && <a href="/admin/finance">Finance</a>}
           {["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role) && (
             <a href="/admin/field">Manager review</a>
           )}
@@ -800,6 +803,17 @@ export function Workspace({
               )}
               {id && (
                 <div className="detail-layout">
+                  {access(role) && ["jobs", "customers"].includes(area) && (
+                    <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+                      <Ledger
+                        key={id}
+                        compact
+                        role={role}
+                        job={area === "jobs" ? id : ""}
+                        customer={area === "customers" ? id : ""}
+                      />
+                    </div>
+                  )}
                   <div>
                     <Card
                       title={

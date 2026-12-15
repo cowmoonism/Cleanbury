@@ -8,6 +8,7 @@ import { connect } from "../../src/server/database.ts";
 import { seed } from "../../scripts/dispatch-fixtures.ts";
 import { today, add } from "../../src/crm/time.ts";
 export async function scheduling({
+  password,
   restart,
   origin,
   owner,
@@ -334,6 +335,7 @@ export async function scheduling({
     "PASS calendar views, keyboard scheduling, assignment, conflict, move, job history and Tokyo mobile",
   );
   await races({
+    password,
     browser,
     origin,
     employee,
@@ -350,6 +352,7 @@ export async function scheduling({
   });
 }
 async function races({
+  password,
   browser,
   origin,
   employee,
@@ -485,6 +488,7 @@ async function races({
     team: b.id,
   };
   await fieldSuite({
+    password,
     browser,
     origin,
     owner,

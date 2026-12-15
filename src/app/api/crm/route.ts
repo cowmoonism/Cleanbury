@@ -1,3 +1,9 @@
+import { finance } from "../../../server/crm/finance.ts";
+import { pdf } from "../../../server/crm/pdf.ts";
+import { critical, access } from "../../../crm/finance.ts";
+import { limit } from "../../../server/staff/handler.ts";
+import { verifyPassword } from "better-auth/crypto";
+import { scan } from "../../../server/scan.ts";
 import { portal } from "../../../server/crm/portal.ts";
 import { sanitize, type Upload } from "../../../server/crm/field-storage.ts";
 import { randomUUID } from "node:crypto";
@@ -46,12 +52,14 @@ async function parse(req: Request) {
       /^[a-z][A-Za-z]*$/.test(key) &&
         typeof v === "string" &&
         v.length <=
-          (body.area === "field" && ["report", "items"].includes(key)
-            ? 100000
-            : 2000) &&
+          (body.area === "finance" && key === "lines"
+            ? 40000
+            : body.area === "field" && ["report", "items"].includes(key)
+              ? 100000
+              : 2000) &&
         !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v),
     );
-    body[key] = v.trim();
+    body[key] = key === "password" ? v : v.trim();
   }
   return body;
 }
@@ -84,11 +92,35 @@ export async function POST(req: Request) {
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
     if (
+      area !== "finance" &&
       area !== "field" &&
       area !== "dispatch" &&
       (!isArea(area) || !allowed(session.user.role, area))
     )
       throw Error();
+    if (area === "finance") {
+      if (!access(session.user.role)) throw Error();
+      if (action === "pdf" && !(await limit("pdf-" + actor, 12))) throw Error();
+      if (critical.includes(action)) {
+        if (
+          data.confirm !== "yes" ||
+          !data.password ||
+          !(await limit("finance-" + actor, 24))
+        )
+          throw Error();
+        const { password } = await staff().db.account.findFirstOrThrow({
+          where: { userId: session.user.id, providerId: "credential" },
+          select: { password: true },
+        });
+        if (
+          !password ||
+          !(await verifyPassword({ hash: password, password: data.password }))
+        )
+          throw Error();
+        delete data.password;
+        delete data.confirm;
+      }
+    }
     const db = (pool.crmPool ??= connect(process.env, "cb_crm"));
     const execute = (attempt: string, file?: Upload) =>
       db.$transaction(async (tx) => {
@@ -108,6 +140,8 @@ export async function POST(req: Request) {
           select: { user: { select: { role: true } } },
         });
         const role = live.user.role;
+        if (area === "finance")
+          return finance(tx, session.user.id, role, action, data);
         if (area === "field")
           return portal(
             tx,
@@ -158,6 +192,21 @@ export async function POST(req: Request) {
     }
     const result = await execute(action, file);
     if (
+      area === "finance" &&
+      ["pdf", "list", "options", "detail"].includes(action)
+    ) {
+      await audit(
+        staff().db,
+        "finance-" + action,
+        true,
+        actor,
+        target,
+        correlation,
+      );
+      if ("print" in result && result.print)
+        return pdf(result.print, result.payment);
+    }
+    if (
       area === "field" &&
       ["detail", "picture", "board", "templates"].includes(action)
     )
@@ -169,6 +218,7 @@ export async function POST(req: Request) {
         target,
         correlation,
       );
+    if (result instanceof Uint8Array) await scan(result);
     if (result instanceof Uint8Array)
       return new Response(result, {
         headers: {
