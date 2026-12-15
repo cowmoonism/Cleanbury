@@ -1,5 +1,21 @@
 # Security requirements and verification plan
 
+## Telegram and web origins
+
+Keep the [Windows test profile](TELEGRAM_INTEGRATION.md) and operation guard outside
+Git. Never put bot tokens in command arguments, shell history, application URLs,
+screenshots, tracing or CI. Telegram itself requires a token-bearing HTTPS path.
+Block redirects and sanitize errors before logging. Rotate any exposed token using
+BotFather and investigate access. DPAPI does not isolate processes under one account.
+Verify the bot identity and private destination before sending. Require group privacy
+and regular membership or channel posting rights only. Membership changes and human
+screenshots remain risks. Review recipients independently before production use.
+
+The [origin contract](CUSTOM_DOMAIN.md) keeps CRM cookies host-only, retains exact
+origin and host checks, and leaves production and staging runtime access disabled.
+No DNS change grants application access. Verify TLS and edge header handling before
+any future cutover. Keep the demo isolated and noindex.
+
 ## Scheduling security
 
 The CRM role uses selected scheduling grants. Revalidate current staff, check the

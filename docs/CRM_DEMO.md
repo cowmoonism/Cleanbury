@@ -1,5 +1,8 @@
 # Inspect CRM Core locally
 
+Keep this demo and the normal worker on MOCK. The [isolated Telegram test](TELEGRAM_INTEGRATION.md)
+has already run once. It does not forward demo submissions or grant CRM access.
+
 ## Review v0.9 locally
 
 Use branch feature/v0.9.0-scheduling-dispatch. For a prepared installation open

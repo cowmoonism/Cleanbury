@@ -1,5 +1,14 @@
 # Initial threat model
 
+## Destination and domain boundaries
+
+| Threat | Control | Remaining risk |
+| --- | --- | --- |
+| Forwarded command, public or linked group, bot with excess rights | Require one private chat, direct random command, API identity, membership and permissions. Refuse active webhooks | A compromised Windows session or Telegram member could disclose the marker. Review membership and rotate credentials |
+| Historical or double delivery | Dedicated keys, recent synthetic SQL scope, local exclusive operation file, lease and receipt checks | Local files are not a distributed lock. A lost acknowledgement requires manual reconciliation |
+| Customer data or token in messages and traces | Synthetic projection, plain text, constrained fields, official API only, no URL logging | Provider metadata, clipboard history and third-party tracing require operator review |
+| Malicious Host, sibling cookie or preview takeover | Fixed origins and CMS paths, host-only sessions, CSRF checks, private draft authorization and no preview DNS | Review edge forwarding, dangling DNS, email dependencies and TLS before launch |
+
 ## Scheduling threats and limits
 
 - Schedule and address enumeration, forged technician identities and role escalation

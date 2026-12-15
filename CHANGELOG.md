@@ -1,6 +1,11 @@
 # Changelog
 
-## [Unreleased] Website CMS
+## [Unreleased] Website CMS, Telegram and domain preparation
+
+- Verify a private destination with the official Telegram API and an encrypted local profile.
+- Restrict real delivery to a fresh synthetic transaction. Retain MOCK for intake and CI.
+- Validate site and CRM origins, emit escaped WebPage metadata and keep demos noindex.
+- Document GoDaddy records and a conditional hosting cutover without changing DNS.
 
 - Import the approved website once, preserve 30 URLs and render published revisions with React.
 - Add Owner editing, authenticated preview, review, publication, item restoration and audit.

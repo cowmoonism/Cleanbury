@@ -101,8 +101,8 @@ types are free must still be confirmed as requested by the brief.
 | B-05 | Confirm technician compensation, reimbursement and approval rules | Payroll/expenses |
 | B-06 | Confirm role grants, staff invitations and who reviews privileged changes | RBAC rollout |
 | B-07 | Approve privacy/terms, data retention, photo rights and warranty wording | Production lead collection/uploads |
-| B-08 | Supply dedicated Telegram test destination and later production configuration securely | Notification testing/production |
-| B-09 | Confirm domain, verified photos/reviews/credentials and asset rights | Public production content/SEO |
+| B-08 | Private group test accepted by Telegram. Confirm separate production configuration securely | Notification testing/production |
+| B-09 | Domain cleanburycleaning.com confirmed. Verify photos/reviews/credentials and asset rights | Public production content/SEO |
 | B-11 | Verify current container label, service naming, state product and business status, applicator credentials or exemptions and advertising requirements for CT, MA and RI | Commercial treatment publication and work |
 | B-12 | Approve reminder consent, frequency, channels, referral and loyalty rules | CRM automation, customer contact and rewards |
 | B-10 | Confirm uptime, recovery objectives and operating budget | Hosting/backup design and launch |

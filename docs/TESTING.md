@@ -1,5 +1,21 @@
 # Verification record and strategy
 
+## Telegram and domain verification on Windows, 2026-12-14
+
+- Restored the encrypted local dump separately. Compared row digests in 38 application
+  tables before and after the scoped delivery upgrade. Owner, credential and verified
+  MFA records remained intact. Backup keys on the same machine are not offsite recovery.
+- Isolated staff suite verified competing claims, exclusion of another TEST request,
+  replay prevention, failure handling and all 30 local canonical, OG and JSON-LD URLs.
+  Unit cases cover origin mix-ups, script escaping, wrong bot, excess privileges,
+  linked chats, competing commands and webhook rejection. CI uses fake transport only.
+- With owner approval, the official API accepted one synthetic message in the selected
+  private group. The event and sole completed attempt both recorded DELIVERED with
+  matching message receipt. The actual CRM path returned 307 to /admin/login without
+  exposing the lead anonymously. No read receipt, production HTTPS or production
+  notification test. Normal intake remained MOCK. Do not replay this test.
+- Compared 36 public preview files byte for byte. No deployment or DNS changes.
+
 ## Dispatch verification on Windows, 2026-12-13
 
 Node 24.19.0, PostgreSQL 17 in the isolated demo container and Chromium using an

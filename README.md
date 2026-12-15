@@ -4,7 +4,8 @@ v0.9.0 shipped internally at 1495070 with [Scheduling and Dispatch](docs/SCHEDUL
 The v0.10 development branch adds the Owner-only [Website CMS](docs/WEBSITE_CMS.md).
 Python 3.11+ compiles reviewed layout inputs during build. Use the [local demo](docs/CRM_DEMO.md)
 with synthetic staff, then inspect [operations](docs/RUNBOOK.md) and [test evidence](docs/TESTING.md).
-Real Telegram delivery is unverified. Production is blocked.
+One approved synthetic Telegram probe succeeded. Normal delivery remains MOCK.
+See [domain preparation](docs/CUSTOM_DOMAIN.md). Production is blocked.
 
 Commercial field service platform for Cleanbury Professional Cleaning Services.
 The v0.4 foundation serves the original public pages through Next.js. Static and unconfigured builds preview requests locally. The [v0.8 demo](docs/CRM_DEMO.md)
@@ -30,7 +31,7 @@ See the [database review](docs/DATABASE_FOUNDATION.md) and
 - [Audit and evidence](docs/AUDIT.md), [testing](docs/TESTING.md)
 - [Business facts and unresolved inputs](docs/BUSINESS.md), [requirements](docs/REQUIREMENTS.md)
 - [Architecture proposal](docs/ARCHITECTURE.md), [proposed decisions](docs/ADR/0001-platform-foundation.md)
-- [CRM and RBAC proposal](docs/CRM_SPECIFICATION.md), [Telegram proposal](docs/TELEGRAM_INTEGRATION.md)
+- [CRM and RBAC proposal](docs/CRM_SPECIFICATION.md), [Telegram test and recovery](docs/TELEGRAM_INTEGRATION.md)
 - [Security](docs/SECURITY.md), [threat model](docs/THREAT_MODEL.md), [technical debt](docs/TECH_DEBT.md)
 - [Roadmap](docs/ROADMAP.md), [actionable tasks](docs/TASKS.md)
 - [Repository setup](docs/REPOSITORY.md), [contribution workflow](CONTRIBUTING.md)

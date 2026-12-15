@@ -10,7 +10,7 @@ Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9
 | S-02 R-09 | Benchmark peak workloads and verify lock wait and long histories. Retry receipt tests added | Before live dispatch under TD-022 |
 | C-01 R-08 | Verify concurrent conversion, job snapshots, scoped dashboard, history and cross-customer constraints | Implemented in development. Owner workflow review pending |
 | L-01 R-04 | Before enabling intake, test consent, idempotent website acceptance, validation, throttling, abuse and browser feedback | Passed locally. Live launch blocked by TD-001 |
-| N-01 R-05 | Test isolated worker, attempt history, privacy, leases, bounded retries and dead letters against a fake destination | Verified with MOCK. Real Telegram test deferred by owner |
+| N-01 R-05 | Test isolated worker, attempt history, privacy, leases, bounded retries and dead letters against a fake destination | Verified with MOCK. One isolated group receipt verified separately |
 | W-02 R-21 | Review all 30 pages, prices, label boundaries and disclaimers. Verify approved preview separately | CONTENT_COVERAGE.md. B-11 open |
 | C-02 R-22 | Link recurring customer history to authorized properties. Record opt-in and withdrawal. Deduplicate and suppress cancelled reminders in synthetic tests | Backlog, B-07/12 |
 | C-03 R-22 | Record consented referral attribution, prevent duplicate credit, restrict access and audit offers. No automated payout or discount without approved rules | Backlog, B-12 |
@@ -44,7 +44,8 @@ milestone checks. Architecture migration is blocked until A-01 approval.
 | C-01 | Implement CRM lead/customer/property/job CRUD/state history with pagination and duplicate review | R-08 | 0.7, I-01 |
 | L-01 | Validate intake with limits; commit lead+outbox/idempotency atomically; accepted response only after commit | R-04/05 | 0.8, C-01; failure/replay/concurrency tests |
 | N-01 | Implement lease/token outbox worker, safe templates, retry-after/backoff and authorized history/requeue | R-06 | 0.8, L-01; mocked failure/race tests |
-| N-02 | Owner supplies dedicated test bot/destination securely; verify test-only notification with permission and no production data | R-06 | 0.8, B-08; no production-channel tests |
+| WEB-DNS | Verify full zone, provider targets, mail dependencies, TLS, redirects and rollback before any approved change | TD-029 | Prepared, no DNS changes |
+| N-02 | One approved synthetic group delivery verified. Keep production alerts blocked on TD-020 | R-06 | 0.8, B-08; no production-channel tests |
 | S-01 | Implement atomic schedule holds/conflict controls and explicit DST gap/fold handling | R-09 | 0.9, B-03 and duration/availability rules |
 | M-01 | Typed CMS draft/publish/revisions and catalog; issued line totals unchanged after catalog edit | R-10/11 | 0.10, publication and historical snapshot tests |
 | T-01 | Technician sees assigned jobs only; private uploads pass type/size/quarantine/access/revocation tests | R-12/16 | 0.11, I-01 |
