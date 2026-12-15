@@ -33,10 +33,10 @@ export function priceText(kind: string, cents: number | null) {
   const amount =
     cents === null
       ? ""
-      : new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: "USD",
-        }).format(cents / 100);
+      : "$" +
+        (BigInt(cents) / 100n).toLocaleString("en-US") +
+        "." +
+        (BigInt(cents) % 100n).toString().padStart(2, "0");
   switch (kind) {
     case "FIXED":
       return amount + " package";

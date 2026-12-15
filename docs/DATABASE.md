@@ -207,3 +207,16 @@ logs, queued payloads, exports and backups. Record minimal non-identifying proof
 respect holds and replay erasures after restore before access. Review the
 immutability trigger and pseudonymous digests in a versioned migration. No
 retention period or blanket deletion privilege is implied.
+
+## Website data and migration
+
+See the [ER model and update protocol](WEBSITE_CMS.md). Apply 20261213070000_website
+as cb_migrate after booking receipts. Provision cb_cms without role membership,
+schema creation, bypass or administration. Reapply access, staff, CRM and notification
+grants, then cms-access.sql. The last script grants cb_runtime read access to
+PublishedSite and PublishedImage only among CMS tables. cb_cms has limited session
+and role reads, insert-only history writes, published image replacement, private
+media status changes, limited Service updates and append-only price changes.
+cb_backup can read the full database. Protect dumps as private material.
+The reviewed local upgrade preserves the existing identity and operational tables.
+Follow RUNBOOK.md for restore and forward recovery.

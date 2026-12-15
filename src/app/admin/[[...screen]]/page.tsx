@@ -9,6 +9,7 @@ import {
 } from "../../../server/staff/policy.ts";
 import { Action, Access } from "./controls.tsx";
 import "./staff.css";
+import { Studio } from "../../../cms/studio.tsx";
 import { Dispatch } from "../../../crm/dispatch.tsx";
 import { plans } from "../../../server/crm/schedule.ts";
 import { Workspace } from "../../../crm/workspace.tsx";
@@ -35,7 +36,12 @@ export default async function Screen({
   params,
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; tech?: string }>;
+  searchParams: Promise<{
+    filter?: string;
+    tech?: string;
+    tab?: string;
+    item?: string;
+  }>;
   params: Promise<{ screen?: string[] }>;
 }) {
   const path = (await params).screen?.join("/") ?? "";
@@ -69,6 +75,15 @@ export default async function Screen({
   if (!me) redirect("/admin/login");
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
+  if (path === "crm/website" && user.role === "OWNER") {
+    const { tab, item } = await searchParams;
+    return (
+      <Studio
+        section={typeof tab === "string" ? tab : "Overview"}
+        selected={typeof item === "string" ? item : ""}
+      />
+    );
+  }
   if (path === "crm" || path.startsWith("crm/")) {
     const [, area = "dashboard", id = "", extra] = path.split("/");
     if (

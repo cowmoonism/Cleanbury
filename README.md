@@ -1,7 +1,8 @@
 # Cleanbury Platform
 
-v0.8.0 shipped internally at 7f3a5f1 with Telegram MOCK. The v0.9 development branch
-adds [Scheduling and Dispatch](docs/SCHEDULING_DISPATCH.md). Use the [local demo](docs/CRM_DEMO.md)
+v0.9.0 shipped internally at 1495070 with [Scheduling and Dispatch](docs/SCHEDULING_DISPATCH.md).
+The v0.10 development branch adds the Owner-only [Website CMS](docs/WEBSITE_CMS.md).
+Python 3.11+ compiles reviewed layout inputs during build. Use the [local demo](docs/CRM_DEMO.md)
 with synthetic staff, then inspect [operations](docs/RUNBOOK.md) and [test evidence](docs/TESTING.md).
 Real Telegram delivery is unverified. Production is blocked.
 

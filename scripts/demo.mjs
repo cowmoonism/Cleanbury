@@ -5,6 +5,41 @@ import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { parseEnv } from "node:util";
+const cmsFile = ".local/cms-dev.json";
+function provisionCms(id) {
+  if (existsSync(cmsFile)) return;
+  const password = fresh();
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      id,
+      "psql",
+      "-X",
+      "-U",
+      "postgres",
+      "-d",
+      "cleanbury_dev",
+      "-v",
+      "ON_ERROR_STOP=1",
+    ],
+    {
+      input: `BEGIN;
+ SET LOCAL log_statement='none';
+ SET LOCAL log_min_error_statement='panic';
+ CREATE ROLE cb_cms LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD '${password}';
+ GRANT CONNECT ON DATABASE cleanbury_dev TO cb_cms;
+ COMMIT;`,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  writeFileSync(
+    cmsFile,
+    JSON.stringify({ CMS_DATABASE_URL: url("cb_cms", password) }),
+    { mode: 0o600, flag: "wx" },
+  );
+}
 const deliveryFile = ".local/delivery-dev.json";
 function provision(id) {
   if (existsSync(deliveryFile)) return;
@@ -167,6 +202,7 @@ async function main() {
     "DATABASE_URL",
     "AUTH_DATABASE_URL",
     "CRM_DATABASE_URL",
+    "CMS_DATABASE_URL",
     "MIGRATION_DATABASE_URL",
   ])
     delete base[key];
@@ -179,6 +215,7 @@ async function main() {
       delete base[k];
   if (command === "init" || command === "upgrade") {
     provision(config.id);
+    provisionCms(config.id);
     const env = { ...base, MIGRATION_DATABASE_URL: config.migration };
     run("node_modules/prisma/build/index.js", ["migrate", "deploy"], env);
     const db = new pg.Client({ connectionString: config.migration });
@@ -189,6 +226,7 @@ async function main() {
         "staff-access",
         "crm-access",
         "notification-access",
+        "cms-access",
       ])
         await db.query(readFileSync("prisma/" + f + ".sql", "utf8"));
     } finally {
@@ -231,6 +269,7 @@ async function main() {
   const env = {
     ...base,
     ...config.app,
+    ...JSON.parse(readFileSync(cmsFile, "utf8")),
     INTAKE_DESTINATION: destination,
     INTAKE_KEY: delivery.INTAKE_KEY,
     DATABASE_URL: delivery.DATABASE_URL,

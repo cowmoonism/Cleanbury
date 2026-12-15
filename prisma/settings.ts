@@ -6,6 +6,7 @@ export function databaseUrl(
     | "cb_migrate"
     | "cb_auth"
     | "cb_crm"
+    | "cb_cms"
     | "cb_worker" = "cb_runtime",
 ) {
   try {
@@ -13,13 +14,15 @@ export function databaseUrl(
     const url = new URL(
       (user === "cb_worker"
         ? env.WORKER_DATABASE_URL
-        : user === "cb_crm"
-          ? env.CRM_DATABASE_URL
-          : user === "cb_auth"
-            ? env.AUTH_DATABASE_URL
-            : user === "cb_runtime"
-              ? env.DATABASE_URL
-              : env.MIGRATION_DATABASE_URL) ?? "",
+        : user === "cb_cms"
+          ? env.CMS_DATABASE_URL
+          : user === "cb_crm"
+            ? env.CRM_DATABASE_URL
+            : user === "cb_auth"
+              ? env.AUTH_DATABASE_URL
+              : user === "cb_runtime"
+                ? env.DATABASE_URL
+                : env.MIGRATION_DATABASE_URL) ?? "",
     );
     if (
       !stage ||

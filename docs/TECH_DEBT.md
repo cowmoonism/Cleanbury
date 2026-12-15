@@ -1,6 +1,6 @@
 # Technical debt register
 
-Updated 2026-12-12. P0 blocks the affected release; P1 must be resolved before
+Updated 2026-12-14. P0 blocks the affected release; P1 must be resolved before
 production use. The v0.5 milestone does not include accepting real leads. A scope
 boundary is not a waiver to launch missing functionality. No severity was reduced
 for release approval. Engineering owns remediation unless an owner decision is named.
@@ -8,8 +8,8 @@ for release approval. Engineering owns remediation unless an owner decision is n
 | ID / title | Root cause / component | Business impact | Security impact | Severity | Remediation and target | Status / decision |
 |---|---|---|---|---|---|---|
 | TD-001 Live intake | Website and worker enabled only on loopback | Public demo accepts no requests | No approved perimeter or privacy policy | P0 for lead launch | Approve B-07, edge controls, availability, monitoring and independent security review | Open for production. Local submission and MOCK verified |
-| TD-002 Repeated pricing | Prices duplicated in HTML | Inconsistent future estimates | Historical financial integrity risk | P1 | Typed catalog and immutable accepted lines, v0.10/0.12 | Partial. Database versions implemented. HTML still independent and accepted financial lines deferred |
-| TD-003 Legacy HTML duplication | Temporary compatibility layer | Repeated changes increase maintenance cost | DOM drift can break controls | P2 | Start component migration with route/visual gates in the first public page slice after v0.4, complete by v0.10 | Open. Sequence and exit in FOUNDATION.md |
+| TD-002 Repeated pricing | Prices duplicated in HTML | Inconsistent future estimates | Historical financial integrity risk | P1 | Typed catalog and immutable accepted lines, v0.10/0.12 | Partial. Local site now projects current amounts. Frozen prototype remains a regression fixture. Accepted financial documents deferred |
+| TD-003 Legacy HTML duplication | Temporary compatibility layer | Repeated changes increase maintenance cost | DOM drift can break controls | P2 | Start component migration with route/visual gates in the first public page slice after v0.4, complete by v0.10 | Partial. All 30 configured pages use server React. Replace remaining generated layout structures by family with DOM and screenshot gates before v0.15 |
 | TD-004 Missing h1 | Four content pages used h2 as page heading | Poor document navigation/SEO | Accessibility deficit, no data exposure | P2 | Semantic promotion with matching typography, v0.4 | Resolved; all 30 pages require exactly one h1 |
 | TD-005 Accessibility evidence | Inherited incomplete keyboard/screen-reader audit | Assistive usability risk | Exclusion of keyboard/assistive users | P1 | Complete screen-reader, zoom, touch and manual WCAG review before public launch, v0.15 | Partially resolved: named modal, focus cycle/restoration, skip link, textarea focus; browser and axe gates added |
 | TD-006 SEO/public presentation | No final domain/metadata; some empty Related services headings | Discovery/content quality | Future private routes must not leak through indexing | P2 | Domain/canonical/sitemap and conditional related-content rendering, v0.15 | Open; inherited empty bundle section observed in screenshots |
@@ -35,6 +35,20 @@ for release approval. Engineering owns remediation unless an owner decision is n
 The heading allowlist was removed. The original immutable v0.2 manifest was not
 rewritten; foundation-baseline.json documents intentional accessibility changes.
 No failing security check may be skipped, inverted or changed to continue-on-error.
+
+## Website publishing risks
+
+- TD-025, P1. Fixed imported field names can drift when templates change. Freeze approved
+  source files and require mapping, content diff and upgrade tests before the next layout
+  change. Keep campaign, legal copy and service availability under coordinated Owner review.
+  Before v0.15, project all repeated editorial variants and inactive links consistently.
+- TD-026, P1. Whole-site reads, shared writer lock and full editor metadata could become
+  slow. Measure concurrent publishing and large histories before real use. Add server paging
+  and review multi-item campaigns and future effective prices with the Owner.
+- TD-027, P0 before real uploads. No quarantine service, content scanning or rights
+  documentation store. Enforce B-07/09, storage separation and restore drills first.
+- TD-028, P1. Static export of a publication is deferred. Require a reproducible export,
+  disabled intake and a reviewed content diff before any future client preview update.
 
 ## Effect override removal procedure
 

@@ -145,3 +145,10 @@ a guard. The service is local only and requires the terminal to remain open.
 The [acceptance suite](TESTING.md) captures synthetic screens as the staff-ui
 artifact in GitHub Actions. Its extra records and prices are isolated test fixtures.
 Never use a demo database as the target of a destructive acceptance drill.
+
+## Website acceptance
+
+Open [Website CMS](http://127.0.0.1:17849/admin/crm/website) with the same
+Owner session. Follow the [draft and rollback exercise](WEBSITE_CMS.md).
+Use only synthetic images and content. Restore the earlier About revision after
+the exercise. Do not change real prices or connect the worker to Telegram.

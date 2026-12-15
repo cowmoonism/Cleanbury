@@ -107,3 +107,18 @@ lease expiry, latency and backup freshness, plus an on-call response plan. Add p
 object storage only when uploads are approved, with quarantine, scanning and expiring
 access. Benchmark sizing, validate recovery, review role scopes, MFA, service consent,
 retention and EnviroCON permissions. Require independent deployment approval.
+
+## Website upgrade and recovery
+
+Quiesce only Cleanbury writers. Verify container identity and record row counts
+and confidential row digests. Encrypt a custom-format database dump and verify
+decryption and a separate restricted restore. Keep keys outside Git. A same-device
+development copy cannot replace off-host recovery. Use [the CMS upgrade sequence](WEBSITE_CMS.md).
+Verify existing row digests, Owner credentials and MFA enrollment records before restart.
+Check the current public generation, catalog, intake and MOCK status after restart.
+
+For content errors restore a single published item through review. For a failed
+migration keep writes disabled and inspect migration state. Retain additive tables.
+Do not serve an obsolete static price list after a commercial update. Recover forward
+or verify an isolated restore and reconcile later writes before an approved cutover.
+No routine procedure drops or resets an existing development database.

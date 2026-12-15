@@ -138,3 +138,14 @@ process, preserve safe evidence, notify the owner, rotate exposed secrets secure
 data impact and restore from tested backups if needed. Exact notification/retention/legal
 obligations require qualified review; no policy is invented here. Security reports should
 use the owner's existing private communication channel; never publish exploit data or secrets.
+
+## Marketing media and website publishing
+
+Use Owner MFA for every operation. See [CMS controls](WEBSITE_CMS.md).
+Sharp 0.35.6 was already in the Next.js lockfile and is now pinned directly.
+The npm registry identifies Apache-2.0 and Node >=20.9.0. Runtime uses Node 24.
+Reviewed [project releases](https://github.com/lovell/sharp/releases),
+[security advisories](https://github.com/lovell/sharp/security/advisories)
+and [decoder limits](https://sharp.pixelplumbing.com/api-constructor/).
+npm audit reported zero findings locally. Keep the Prisma Effect override.
+Native decoder risks and content scanning remain under TD-027.

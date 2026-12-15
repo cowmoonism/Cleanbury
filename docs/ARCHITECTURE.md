@@ -278,3 +278,10 @@ Approve the single Next.js TypeScript modular monolith, PostgreSQL/Prisma 7 stab
 Better Auth evaluation, private S3 storage and database outbox direction. Confirm operating
 budget separately before provisioning. Resolve role policy and brief publication items
 before dependent features. Approval does not imply a production launch or paid services.
+
+## Website CMS boundary
+
+[ADR 0006](ADR/0006-website.md) defines a server-rendered public projection,
+a private Owner editor and a shared transaction boundary with catalog changes.
+The build imports fixed templates. Only the isolated static mode serves raw HTML.
+The standalone Render preview has no runtime dependency on any CMS component.

@@ -611,6 +611,7 @@ export function Workspace({
         </a>
         <nav aria-label="CRM">
           <a href="/admin/crm/dispatch">Dispatch Center</a>
+          {role === "OWNER" && <a href="/admin/crm/website">Website CMS</a>}
           <a href="/admin/crm/technicians">Technicians</a>
           {areas
             .filter((a) => allowed(role, a))

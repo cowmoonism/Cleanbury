@@ -14,3 +14,10 @@ The application branch has a different form. Never publish that tree as the stat
 Only explicitly allowlisted assets may ship. Never point the Blueprint at a staff
 branch, expose Next endpoints, set staff secrets in Render or enable form submission.
 No production deployment is authorized.
+
+## Isolation from v0.10
+
+Local publication updates PostgreSQL only. The existing Render static site
+continues to use the reviewed preview branch. No CMS login, database or automatic
+CMS publication is authorized there. See [controlled export evaluation](WEBSITE_CMS.md).
+Never publish the working tree, generated layout inputs or .local evidence.
