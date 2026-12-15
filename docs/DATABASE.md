@@ -1,5 +1,18 @@
 # Database model and integrity
 
+## Scoped delivery migration
+
+Before 20261214010000_scoped_delivery stop local writers, take an encrypted backup,
+restore separately and compare row digests. Apply migrations and notification-access.sql
+using the existing demo upgrade. The new worker function requires a fresh UUID for
+TEST, checks the synthetic fixture, and projects only delivery fields plus lease proof.
+Legacy signatures can claim MOCK only. No existing rows are rewritten by the migration.
+Compare the original rows and verify Owner/MFA, worker grants and separate destinations.
+For rollback stop the probe, reconcile outstanding attempts, keep the compatible SQL
+wrappers and return to the prior MOCK application. Never restore broad TEST claims,
+reset data, delete attempts or replay ambiguous sends. Repair via a reviewed forward
+migration if necessary.
+
 ## Booking receipt migration
 
 Deploy 20261213060000 after dispatch and reapply crm-access.sql.

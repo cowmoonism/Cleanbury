@@ -1,6 +1,8 @@
 import { mock, processOne, telegram } from "../../src/server/delivery.ts";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
+import { acceptLead } from "../../src/server/lead.ts";
+import { connect } from "../../src/server/database.ts";
 import pg from "pg";
 import { AxeBuilder } from "@axe-core/playwright";
 
@@ -8,6 +10,7 @@ async function transport() {
   const base = "http://127.0.0.1:17849";
   const env = {
     APP_ENV: "development",
+    INTAKE_DESTINATION: "TEST",
     TELEGRAM_NOTIFICATIONS_ENABLED: "true",
     TELEGRAM_BOT_TOKEN: "111111:" + randomBytes(32).toString("hex"),
     TELEGRAM_LEADS_CHAT_ID: "-10000000000",
@@ -20,16 +23,33 @@ async function transport() {
     ref: "CB-1234567890ABCDEF",
     lead: randomUUID(),
     service: "Fresh Home Bundle",
+    city: "Glastonbury",
+    region: "CT",
+    source: "website",
+    submitted: new Date("2026-12-14T01:20:00Z"),
+    status: "NEW",
     comments: "@private",
     email: "secret@example.invalid",
   };
   let captured;
   const send = telegram(env, async (_, req) => {
     captured = JSON.parse(req.body);
-    return Response.json({ ok: true, result: { message_id: 53 } });
+    return Response.json({
+      ok: true,
+      result: {
+        message_id: 53,
+        chat: { id: Number(env.TELEGRAM_LEADS_CHAT_ID) },
+      },
+    });
   });
   assert.equal((await send(job)).receipt, "53");
   assert.ok(captured.text.includes(job.service));
+  assert.match(captured.text, /TEST ONLY.*SYNTHETIC/);
+  assert.match(captured.text, /Glastonbury, CT/);
+  assert.match(captured.text, /Dec 13, 2026.*8:20:00 PM EST/);
+  assert.match(captured.text, /Status: NEW/);
+  assert.ok(!captured.allow_paid_broadcast);
+  assert.ok(captured.link_preview_options.is_disabled);
   assert.equal(
     captured.reply_markup.inline_keyboard[0][0].url,
     base + "/admin/crm/leads/" + job.lead,
@@ -40,6 +60,13 @@ async function transport() {
   );
   await send({ ...job, service: "@tag https://invalid.example" });
   assert.doesNotMatch(captured.text, /@|https/);
+  await send({
+    ...job,
+    city: "<b>Home</b>",
+    region: "CT\n@someone",
+    service: "[text](https://example.invalid)",
+  });
+  assert.doesNotMatch(captured.text, /Home|<b>|someone|example.invalid|\[/);
   for (const [http, expected] of [
     [400, "DENIED"],
     [401, "DENIED"],
@@ -386,6 +413,63 @@ export async function deliverySuite({
       fullPage: true,
     });
     assert.ok((await crm(owner, { filter: "AMBIGUOUS" })).total > 0);
+    const app = connect({ APP_ENV: "test", DATABASE_URL: url("cb_runtime") });
+    try {
+      const create = async (requestKey, page) =>
+        acceptLead(
+          app,
+          {
+            firstName: "Synthetic",
+            email: "telegram-test@example.invalid",
+            city: "Glastonbury",
+            state: "CT",
+            requestedCode: "duct",
+          },
+          {
+            requestKey,
+            source: "website",
+            consent: { version: "synthetic-test-v1", at: new Date() },
+            web: { page, destination: "TEST" },
+          },
+        );
+      const wrong = randomUUID(),
+        key = randomUUID();
+      assert.equal((await create(wrong, "index.html")).status, "accepted");
+      const accepted = await create(key, "telegram-test.html");
+      assert.equal(accepted.status, "accepted");
+      assert.equal(
+        (await db.query("SELECT * FROM public.claim_delivery('TEST')"))
+          .rowCount,
+        0,
+      );
+      let calls = 0;
+      const fake = async (job) => {
+        calls++;
+        assert.equal(job.ref, accepted.reference);
+        assert.equal(job.service, "Air Duct Cleaning");
+        assert.equal(job.status, "NEW");
+        assert.equal(job.region, "CT");
+        assert.equal(job.city, "Glastonbury");
+        assert.equal(job.source, "website");
+        assert.ok(job.submitted instanceof Date);
+        assert.ok(!("email" in job));
+        return { code: "DELIVERED", receipt: "53" };
+      };
+      await assert.rejects(processOne(db, "TEST", fake));
+      assert.equal(await processOne(db, "TEST", fake, wrong), false);
+      const run = () => processOne(db, "TEST", fake, key);
+      assert.equal(
+        (await Promise.all([run(), run()])).filter(Boolean).length,
+        1,
+      );
+      assert.equal(await run(), false);
+      assert.equal(calls, 1);
+      console.log(
+        "PASS scoped synthetic claim, concurrent workers, no historical or duplicate delivery",
+      );
+    } finally {
+      await app.$disconnect();
+    }
     console.log(
       "PASS mobile form required input, recoverable failure, progress, duplicate prevention and confirmation",
     );

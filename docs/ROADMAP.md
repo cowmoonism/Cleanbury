@@ -10,8 +10,11 @@ v0.6.0 shipped at ed817f0. v0.7.0 shipped at a81f908. Production deployment is s
 - Follow-up CRM work covers recurring customers, maintenance reminder preferences,
   referral management and returning customer offers after B-12 approval.
 - v0.8.0 shipped internally at 7f3a5f1. PR #9 integrated branding. PR #11 shipped
-  website intake and MOCK delivery. Live Telegram and live hosting remain blocked.
-- v0.10 development includes a role-gated website editor with revisions, drafts, preview,
+  website intake and MOCK delivery. A separately authorized synthetic Telegram group
+  test succeeded. Production alerts and hosting remain blocked by TD-020 and TD-029.
+  Review [domain preparation](CUSTOM_DOMAIN.md) and accept the integration before
+  starting Technician Portal work.
+- v0.10.0 includes a role-gated website editor with revisions, drafts, preview,
   approval, page-level rollback, safe rendering and audit. Preserve URLs and visual
   regression baselines. Keep pricing, warranty terms and legal copy owner-controlled.
 - v0.9.0 shipped at 1495070. It includes transactionally persisted booking receipts for safe retries. It implements technician availability and visit assignments in America/New_York.

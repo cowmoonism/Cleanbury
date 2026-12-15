@@ -1,7 +1,13 @@
 # Changelog
 
-## [Unreleased] Website CMS
+## [0.10.0] - 2026-12-14
 
+Internal Website CMS release with scoped Telegram verification and domain preparation.
+
+- Verify a private destination with the official Telegram API and an encrypted local profile.
+- Restrict real delivery to a fresh synthetic transaction. Retain MOCK for intake and CI.
+- Validate site and CRM origins, emit escaped WebPage metadata and keep demos noindex.
+- Document GoDaddy records and a conditional hosting cutover without changing DNS.
 - Import the approved website once, preserve 30 URLs and render published revisions with React.
 - Add Owner editing, authenticated preview, review, publication, item restoration and audit.
 - Separate private and published WebP data, CMS grants and operational pricing transactions.

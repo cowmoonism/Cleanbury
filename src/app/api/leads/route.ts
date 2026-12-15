@@ -1,3 +1,4 @@
+import { localOrigins } from "../../../server/origins.ts";
 import { createHmac } from "node:crypto";
 import { database } from "../../../server/database.ts";
 import { acceptLead, normalize, businessDate } from "../../../server/lead.ts";
@@ -5,22 +6,17 @@ import manifest from "../../../../docs/foundation-baseline.json";
 export const runtime = "nodejs";
 
 function settings() {
-  const { APP_ENV, AUTH_BASE_URL, INTAKE_KEY, INTAKE_DESTINATION } =
-    process.env;
-  if (
-    !["development", "test"].includes(APP_ENV ?? "") ||
-    !AUTH_BASE_URL ||
-    !/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(AUTH_BASE_URL) ||
-    !INTAKE_KEY ||
-    INTAKE_KEY.length < 43 ||
-    !(
-      INTAKE_DESTINATION === "MOCK" ||
-      (INTAKE_DESTINATION === "TEST" && APP_ENV === "development")
-    )
-  )
+  const { INTAKE_KEY, INTAKE_DESTINATION } = process.env;
+  let origin: string;
+  try {
+    origin = localOrigins(process.env).website;
+  } catch {
+    return;
+  }
+  if (!INTAKE_KEY || INTAKE_KEY.length < 43 || INTAKE_DESTINATION !== "MOCK")
     return;
   return {
-    origin: AUTH_BASE_URL,
+    origin,
     key: INTAKE_KEY,
     destination: INTAKE_DESTINATION,
   };

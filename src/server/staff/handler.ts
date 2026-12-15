@@ -249,6 +249,7 @@ export async function handle(req: Request, action: string) {
     if (
       !Object.hasOwn(fields, action) ||
       req.headers.get("origin") !== origin ||
+      req.headers.get("host") !== new URL(origin).host ||
       req.headers.get("content-type") !== "application/json" ||
       new URL(req.url).search ||
       Number(req.headers.get("content-length")) > 4096

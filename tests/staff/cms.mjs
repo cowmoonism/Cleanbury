@@ -81,6 +81,9 @@ export async function cms({
     assert.match(r.headers()["cache-control"], /no-store/);
     return r.text();
   };
+  const robots = await guest.get(origin + "/robots.txt");
+  assert.equal(robots.status(), 200);
+  assert.match(await robots.text(), /Disallow: \/\s*$/);
   const baseline = {};
   try {
     for (const f of pages) {
@@ -90,6 +93,21 @@ export async function cms({
       assert.equal(r.status(), 200, f);
       assert.equal(await copy(), original, f);
       baseline[f] = await r.text();
+      assert.match(r.headers()["x-robots-tag"], /noindex/);
+      assert.equal(
+        await publicPage
+          .locator('meta[property="og:url"]')
+          .getAttribute("content"),
+        origin + "/" + f,
+      );
+      assert.equal(
+        JSON.parse(
+          await publicPage
+            .locator('script[type="application/ld+json"]')
+            .textContent(),
+        ).url,
+        origin + "/" + f,
+      );
       assert.equal(
         await publicPage.locator("link[rel=canonical]").getAttribute("href"),
         origin + "/" + f,

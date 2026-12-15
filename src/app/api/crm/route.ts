@@ -57,6 +57,7 @@ export async function POST(req: Request) {
     const { origin } = staff();
     if (
       req.headers.get("origin") !== origin ||
+      req.headers.get("host") !== new URL(origin).host ||
       new URL(req.url).search ||
       req.headers.get("content-type") !== "application/json"
     )

@@ -1,3 +1,4 @@
+import { websiteMetadata } from "../server/origins.ts";
 import { createElement, Fragment, type ReactNode } from "react";
 import {
   keys,
@@ -269,6 +270,20 @@ export function Website({
         <meta name="description" content={description} />
         <meta name="robots" content="noindex,nofollow" />
         <link rel="canonical" href={origin + seo.canonical} />
+        <meta property="og:url" content={origin + seo.canonical} />
+        <meta property="og:type" content="website" />
+        {!preview && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: websiteMetadata(
+                origin + seo.canonical,
+                title,
+                description,
+              ),
+            }}
+          />
+        )}
         <meta property="og:title" content={seo.ogTitle || title} />
         <meta
           property="og:description"
