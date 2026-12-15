@@ -16,6 +16,20 @@ export async function imageData(raw: Buffer, headers: Headers) {
       /^[a-z0-9][a-z0-9 _-]{0,89}\.(png|jpg|jpeg|webp)$/i.test(filename),
     "Use a simple filename, alt text and a supported category.",
   );
+  return {
+    filename,
+    alt,
+    caption,
+    category,
+    ...(await decodeImage(raw, headers, filename)),
+  };
+}
+
+export async function decodeImage(
+  raw: Buffer,
+  headers: Headers,
+  filename: string,
+) {
   const type = filename
     .split(".")
     .pop()!
@@ -45,10 +59,6 @@ export async function imageData(raw: Buffer, headers: Headers) {
       .toBuffer({ resolveWithObject: true });
     ensure(data.length <= 4194304);
     return {
-      filename,
-      alt,
-      caption,
-      category,
       bytes: new Uint8Array(data),
       size: data.length,
       width: info.width,

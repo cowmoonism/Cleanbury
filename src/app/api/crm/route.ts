@@ -1,3 +1,5 @@
+import { portal } from "../../../server/crm/portal.ts";
+import { sanitize, type Upload } from "../../../server/crm/field-storage.ts";
 import { randomUUID } from "node:crypto";
 import { connect, type Database } from "../../../server/database.ts";
 import { current, staff, lock, audit } from "../../../server/staff/runtime.ts";
@@ -31,7 +33,7 @@ async function parse(req: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > 16384) {
+    if (size > 131072) {
       await reader.cancel();
       throw new Invalid("Request too large.");
     }
@@ -43,7 +45,10 @@ async function parse(req: Request) {
     check(
       /^[a-z][A-Za-z]*$/.test(key) &&
         typeof v === "string" &&
-        v.length <= 2000 &&
+        v.length <=
+          (body.area === "field" && ["report", "items"].includes(key)
+            ? 100000
+            : 2000) &&
         !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v),
     );
     body[key] = v.trim();
@@ -55,75 +60,125 @@ export async function POST(req: Request) {
   let actor: string | undefined, target: string | undefined;
   try {
     const { origin } = staff();
+    const image = req.headers.has("x-category");
     if (
       req.headers.get("origin") !== origin ||
       req.headers.get("host") !== new URL(origin).host ||
       new URL(req.url).search ||
-      req.headers.get("content-type") !== "application/json"
+      (!image && req.headers.get("content-type") !== "application/json")
     )
       throw Error();
     const session = await current(req.headers);
     actor = session?.user.id;
     if (!session?.verified) throw Error();
-    const { area, action, ...data } = await parse(req);
+    const { area, action, ...data }: Data = image
+      ? {
+          area: "field",
+          action: "photo",
+          id: req.headers.get("x-visit") || "",
+          version: req.headers.get("x-version") || "",
+          requestKey: req.headers.get("x-request-key") || "",
+        }
+      : await parse(req);
+    if (action === "preflight" || (!image && action === "photo")) throw Error();
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
     if (
+      area !== "field" &&
       area !== "dispatch" &&
       (!isArea(area) || !allowed(session.user.role, area))
     )
       throw Error();
     const db = (pool.crmPool ??= connect(process.env, "cb_crm"));
-    const result = await db.$transaction(async (tx) => {
-      // Serialize with staff revocation and conversion. Never use client role or actor fields.
-      await lock(tx);
-      const now = new Date();
-      const live = await tx.session.findFirstOrThrow({
-        where: {
-          id: session.id,
-          userId: session.user.id,
-          verifiedAt: { not: null },
-          expiresAt: { gt: now },
-          createdAt: { gt: new Date(now.getTime() - 28800000) },
-          seenAt: { gt: new Date(now.getTime() - 1800000) },
-          user: { enabled: true, twoFactorEnabled: true },
-        },
-        select: { user: { select: { role: true } } },
-      });
-      const role = live.user.role;
-      if (area === "dispatch") {
-        if (!plans(role) && role !== "TECHNICIAN") throw Error();
-        if (action === "read") return board(tx, session.user.id, role, data);
+    const execute = (attempt: string, file?: Upload) =>
+      db.$transaction(async (tx) => {
+        // Serialize with staff revocation and conversion. Never use client role or actor fields.
+        await lock(tx);
+        const now = new Date();
+        const live = await tx.session.findFirstOrThrow({
+          where: {
+            id: session.id,
+            userId: session.user.id,
+            verifiedAt: { not: null },
+            expiresAt: { gt: now },
+            createdAt: { gt: new Date(now.getTime() - 28800000) },
+            seenAt: { gt: new Date(now.getTime() - 1800000) },
+            user: { enabled: true, twoFactorEnabled: true },
+          },
+          select: { user: { select: { role: true } } },
+        });
+        const role = live.user.role;
+        if (area === "field")
+          return portal(
+            tx,
+            session.user.id,
+            session.id,
+            role,
+            attempt,
+            data,
+            file,
+          );
+        if (area === "dispatch") {
+          if (!plans(role) && role !== "TECHNICIAN") throw Error();
+          if (action === "read") return board(tx, session.user.id, role, data);
+          return {
+            id: await writeSchedule(
+              tx,
+              session.user.id,
+              role,
+              action,
+              data,
+              correlation,
+            ),
+          };
+        }
+        if (!allowed(role, area)) throw Error();
+        if (action === "read") return read(tx, role, area, data);
+        if (area === "notifications") {
+          if (action !== "retry" || role !== "OWNER") throw Error();
+          return { id: await retry(tx, session.user.id, data, correlation) };
+        }
+        if (area === "dashboard" || area === "catalog") throw Error();
         return {
-          id: await writeSchedule(
+          id: await mutate(
             tx,
             session.user.id,
             role,
+            area,
             action,
             data,
             correlation,
           ),
         };
-      }
-      if (!allowed(role, area)) throw Error();
-      if (action === "read") return read(tx, role, area, data);
-      if (area === "notifications") {
-        if (action !== "retry" || role !== "OWNER") throw Error();
-        return { id: await retry(tx, session.user.id, data, correlation) };
-      }
-      if (area === "dashboard" || area === "catalog") throw Error();
-      return {
-        id: await mutate(
-          tx,
-          session.user.id,
-          role,
-          area,
-          action,
-          data,
-          correlation,
-        ),
-      };
-    });
+      });
+    let file: Upload | undefined;
+    if (image) {
+      await execute("preflight");
+      file = await sanitize(req);
+    }
+    const result = await execute(action, file);
+    if (
+      area === "field" &&
+      ["detail", "picture", "board", "templates"].includes(action)
+    )
+      await audit(
+        staff().db,
+        "field-" + action,
+        true,
+        actor,
+        target,
+        correlation,
+      );
+    if (result instanceof Uint8Array)
+      return new Response(result, {
+        headers: {
+          "content-type": "image/webp",
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "cross-origin-resource-policy": "same-origin",
+          "content-disposition": "inline; filename=visit.webp",
+        },
+      });
     return reply(result);
   } catch (error) {
     try {
