@@ -99,6 +99,17 @@ export async function verifyChannel(env: Settings, send: typeof fetch = fetch) {
       );
     if (group && updates.some((u) => validType(u?.message?.chat?.type)))
       throw new ChannelError("Group updates received without matching command");
+    if (
+      group &&
+      updates.some(
+        (u) =>
+          u?.my_chat_member?.new_chat_member?.status === "member" &&
+          validType(u.my_chat_member.chat?.type),
+      )
+    )
+      throw new ChannelError(
+        "Group membership received. Resend the verification command.",
+      );
     throw new ChannelError("No matching private chat message");
   }
   const chat = [...matches][0];
