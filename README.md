@@ -1,5 +1,7 @@
 # Cleanbury Platform
 
+The [financial module](docs/FINANCIAL_MODULE.md) is released internally in v0.12.0. Start the [scanner](docs/SECURITY.md) before using the private media workflow. Financial delivery is disabled.
+
 The [Technician Portal](docs/TECHNICIAN_PORTAL.md) ships internally in v0.11.0 for synthetic local use. Checklist contents remain provisional.
 
 v0.9.0 shipped internally at 1495070 with [Scheduling and Dispatch](docs/SCHEDULING_DISPATCH.md).

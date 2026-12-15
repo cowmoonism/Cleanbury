@@ -1,0 +1,155 @@
+export const methods = [
+  "Cash",
+  "Check",
+  "Credit Card",
+  "Debit Card",
+  "ACH",
+  "Zelle",
+  "Other",
+];
+export const discounts = ["New customer", "Senior", "Military", "Veteran"];
+export const critical = [
+  "approve",
+  "sent",
+  "accept",
+  "decline",
+  "convert",
+  "issue",
+  "void",
+  "correct",
+  "pay",
+  "refund",
+  "reverse",
+  "tax",
+  "cancel",
+];
+export function access(role: string) {
+  return ["OWNER", "ACCOUNTANT", "MANAGER"].includes(role);
+}
+export function usd(value: number | string | bigint): string {
+  const n = BigInt(value);
+  if (n < 0n) return "-" + usd(-n);
+  return (
+    "$" +
+    (n / 100n).toLocaleString("en-US") +
+    "." +
+    (n % 100n).toString().padStart(2, "0")
+  );
+}
+export type Offer = {
+  code: string;
+  name: string;
+  kind: string;
+  cents: number | null;
+  effectiveFrom: string;
+};
+export type Scope = {
+  reference: string;
+  codes: string[];
+  offers: Offer[];
+  suggestions: { key: string; service: string }[];
+  region: string;
+  rules: { id: string; bps: number }[];
+};
+export type Line = Offer & {
+  unit: number;
+  qty: number;
+  amount: number;
+  description: string;
+  recommendation: string;
+};
+export type Snapshot = {
+  lines: Line[];
+  name: string;
+  contact: string;
+  address: string;
+  billing: string;
+  job: string;
+  currency: string;
+  subtotal: number;
+  discount: number;
+  policy: string;
+  fees: number;
+  feeNote: string;
+  tax: number;
+  rule: string;
+  bps: number | null;
+  total: number;
+  terms: string;
+  notes: string;
+};
+export type Payment = {
+  id: string;
+  number: string;
+  day: string;
+  method: string;
+  kind: string;
+  amount: number;
+  reference: string;
+  actor: string;
+  original: string | null;
+  note: string;
+  at: string;
+};
+export type DocumentView = {
+  id: string;
+  number: string;
+  kind: string;
+  jobId: string;
+  customerId: string;
+  state: string;
+  status: string;
+  created: string;
+  due: string;
+  issued: string | null;
+  version: number;
+  total: number;
+  paid: number;
+  snapshot: Snapshot;
+  payments: Payment[];
+  source: { id: string; number: string } | null;
+  derived: { id: string; number: string } | null;
+  entries: {
+    actor: string;
+    operation: string;
+    reason: string;
+    at: string;
+    version: number;
+    snapshot: { snapshot: Snapshot; state: string; paid: number; due: string };
+  }[];
+};
+export type Row = {
+  id: string;
+  number: string;
+  name: string;
+  job: string;
+  status: string;
+  day: string;
+  amount: number;
+  balance: number | null;
+};
+export type Report = {
+  rows: Row[];
+  metrics: Record<string, string>;
+  today: string;
+  more: boolean;
+};
+export function status(
+  d: { state: string; kind: string; total: number; paid: number; due: string },
+  today: string,
+) {
+  if (
+    d.kind === "ESTIMATE" &&
+    ["DRAFT", "PENDING", "APPROVED", "SENT"].includes(d.state) &&
+    d.due < today
+  )
+    return "EXPIRED";
+  if (d.state !== "ISSUED") return d.state;
+  return d.total === d.paid
+    ? "PAID"
+    : d.due < today
+      ? "OVERDUE"
+      : d.paid
+        ? "PARTIALLY PAID"
+        : "ISSUED";
+}

@@ -54,7 +54,7 @@ function reply(data: object, status = 200, cookies: string[] = []) {
   return result;
 }
 const deny = (status = 403) => reply({ ok: false }, status);
-async function limit(bucket: string, max: number) {
+export async function limit(bucket: string, max: number) {
   const { db, replay } = staff();
   const key = fingerprint(replay, bucket);
   const [row] = await db.$queryRaw<

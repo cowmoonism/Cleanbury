@@ -19,4 +19,7 @@ GRANT SELECT, INSERT, UPDATE (released) ON "Assignment" TO cb_crm;
 GRANT SELECT, INSERT, UPDATE ("start","end","before","after",stage,instructions,notes,arrived,finished,cancelled,"cancelledBy",reason,version,"updatedAt") ON "Visit" TO cb_crm;
 GRANT SELECT, INSERT (actor,"requestKey",digest,"visitId") ON "BookingReceipt" TO cb_crm;
 GRANT SELECT, INSERT ON "FieldEntry", "FieldPhoto", "FieldTemplate" TO cb_crm;
+GRANT SELECT, INSERT ON "FinanceDoc","FinanceEvent","PaymentEntry","ServiceReservation","FinanceTax" TO cb_crm;
+GRANT UPDATE(state,version,issued,paid,total,snapshot,due) ON "FinanceDoc" TO cb_crm;
+GRANT EXECUTE ON FUNCTION public.observe_overdue() TO cb_crm;
 COMMIT;

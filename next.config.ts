@@ -2,7 +2,11 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["better-auth", "@prisma/adapter-pg"],
+  serverExternalPackages: [
+    "better-auth",
+    "@prisma/adapter-pg",
+    "@playwright/test",
+  ],
   async headers() {
     const headers = [
       { key: "X-Robots-Tag", value: "noindex, nofollow" },

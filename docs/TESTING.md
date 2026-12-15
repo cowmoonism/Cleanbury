@@ -351,3 +351,28 @@ Intake has separate browser tests. Eight local Chromium comparisons without
 JavaScript had zero differing RGB samples on index, pricing, air-duct-cleaning
 and fresh-home-bundle at 1440 and 390 CSS pixels. These measurements are local,
 not load tests. Axe checks and responsive screenshots do not certify WCAG compliance.
+
+## Finance and scanner acceptance
+
+Run the static checks after staging. Use Node 24, the pinned ClamAV container from
+[security](SECURITY.md), Prisma generation, a build and Playwright Chromium.
+Run typecheck, lint, format:check, db:validate, test:domain and test:site via npm.
+CI uses isolated database roles and test:staff. Never point the fixtures at the demo
+or production. Use the separate backup drill for the demo.
+
+The dispatch fixture converts a synthetic lead to a customer, property and job.
+The finance suite quotes duct service at $220, records a reviewed $22 discount,
+runs field execution and manager review, and accepts a separate recommended quote.
+It races conversion, issue and payment, verifies $50 plus $148 on a $198 invoice,
+then records a $5 refund and a $45 reversal. It exercises expiry, cancellation,
+overdue, void, replacement, read permissions, forged fields, password confirmation,
+replay, immutable audit and payment rows, publication at a changed price and
+inactive outbox types. Mobile and desktop browser checks include axe and overflow.
+Review three generated PDF samples and the stress sample locally for page breaks,
+branding, amounts and terms. They are excluded from source control.
+
+The private media suite checks invalid, oversized and normalized images. Domain
+tests reject malformed, stale and non-clean replies. During the isolated local
+outage drill the stopped scanner blocked an otherwise valid synthetic image.
+A full system outage drill with concurrent requests, native exploit resistance,
+malware corpus validation and assistive technology certification remain open.

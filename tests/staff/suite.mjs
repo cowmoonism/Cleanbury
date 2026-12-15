@@ -363,6 +363,7 @@ try {
     browser,
   });
   await scheduling({
+    password,
     restart: async () => {
       await stop();
       await start();

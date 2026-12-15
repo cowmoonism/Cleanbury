@@ -1,8 +1,10 @@
+import { financeSuite } from "./finance.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { AxeBuilder } from "@axe-core/playwright";
 export async function fieldSuite({
+  password,
   browser,
   origin,
   tech,
@@ -18,6 +20,18 @@ export async function fieldSuite({
   moveBack,
 }) {
   const id = own.id;
+  const finishFinance = await financeSuite({
+    id,
+    password,
+    manager,
+    books,
+    dispatch,
+    owner,
+    tech,
+    browser,
+    query,
+    origin,
+  });
   const api = (ctx, action, data = {}) =>
     ctx.post(origin + "/api/crm", {
       headers: { origin },
@@ -236,7 +250,9 @@ export async function fieldSuite({
     .getByLabel("Technician comments")
     .fill("Synthetic visit complete.");
   await btn(page, "+ Add recommendation");
-  await page.getByLabel("Service", { exact: true }).fill("Dryer Vent Repair");
+  await page
+    .getByLabel("Service", { exact: true })
+    .fill("Dryer Vent Deep Cleaning");
   await page.getByLabel("Observed issue").fill("Synthetic observation");
   await page.getByLabel("Recommendation comment").fill("Review only");
   await page.getByLabel("Linked photo").selectOption(p.id);
@@ -291,6 +307,7 @@ export async function fieldSuite({
   await managerPage.getByText(/Report approved/).waitFor();
   const history = await act(manager, "detail", { id });
   assert.equal(history.stage, "COMPLETED");
+  await finishFinance();
   assert.equal(history.revisions.length, 3);
   assert.equal(history.revisions[0].report.notes, "Synthetic visit complete.");
   assert.equal((await detail()).address, "");

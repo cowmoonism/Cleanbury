@@ -344,18 +344,97 @@ enum JobStage {
   CANCELLED
 }
 
+model FinanceDoc {
+  id       String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number   String         @unique
+  kind     String
+  jobId    String         @db.Uuid
+  job      Job            @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceId String?        @unique @db.Uuid
+  source   FinanceDoc?    @relation("Source", fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  derived  FinanceDoc?    @relation("Source")
+  state    String
+  version  Int            @default(1)
+  created  DateTime       @default(now()) @db.Timestamptz(3)
+  due      String
+  issued   String?
+  total    Int
+  paid     Int            @default(0)
+  snapshot Json
+  entries  FinanceEvent[]
+  payments PaymentEntry[]
+
+  @@index([jobId, kind])
+}
+
+model FinanceEvent {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  docId      String     @db.Uuid
+  doc        FinanceDoc @relation(fields: [docId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor      String
+  operation  String
+  reason     String
+  at         DateTime   @default(now()) @db.Timestamptz(3)
+  version    Int
+  requestKey String     @db.Uuid
+  digest     String
+  snapshot   Json
+
+  @@unique([docId, version])
+  @@unique([actor, requestKey])
+}
+
+model PaymentEntry {
+  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number    String     @unique
+  docId     String     @db.Uuid
+  doc       FinanceDoc @relation(fields: [docId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor     String
+  day       String
+  amount    Int
+  kind      String
+  method    String
+  reference String     @unique
+  note      String
+  original  String?    @db.Uuid
+  at        DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([docId, at])
+}
+
+model ServiceReservation {
+  recommendation String? @unique
+  jobId          String  @db.Uuid
+  code           String
+  estimateId     String  @db.Uuid
+
+  @@id([jobId, code])
+}
+
+model FinanceTax {
+  requestKey String   @unique @db.Uuid
+  digest     String
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  region     String
+  bps        Int
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  actor      String
+  note       String
+}
+
 model Job {
+  finance    FinanceDoc[]
   visits     Visit[]
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reference  String    @unique @db.VarChar(24)
-  customerId String    @db.Uuid
-  propertyId String    @db.Uuid
-  property   Property  @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
-  leadId     String?   @unique @db.Uuid
-  lead       Lead?     @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  stage      JobStage  @default(dbgenerated("'OPEN'::\"JobStage\""))
-  createdAt  DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
-  updatedAt  DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference  String       @unique @db.VarChar(24)
+  customerId String       @db.Uuid
+  propertyId String       @db.Uuid
+  property   Property     @relation(fields: [customerId, propertyId], references: [customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  leadId     String?      @unique @db.Uuid
+  lead       Lead?        @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  stage      JobStage     @default(dbgenerated("'OPEN'::\"JobStage\""))
+  createdAt  DateTime     @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(3)
+  updatedAt  DateTime     @default(dbgenerated("CURRENT_TIMESTAMP")) @updatedAt @db.Timestamptz(3)
   items      JobLine[]
 
   @@index([customerId, propertyId])

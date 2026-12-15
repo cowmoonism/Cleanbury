@@ -1,3 +1,5 @@
+import { Finance } from "../../../crm/financial.tsx";
+import { access } from "../../../crm/finance.ts";
 import { BrandImage } from "../../../brand/image.tsx";
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
@@ -38,6 +40,7 @@ export default async function Screen({
   searchParams,
 }: {
   searchParams: Promise<{
+    job?: string;
     filter?: string;
     tech?: string;
     tab?: string;
@@ -76,6 +79,19 @@ export default async function Screen({
   if (!me) redirect("/admin/login");
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
+  if (path === "finance" && access(user.role)) {
+    const { item, job, tab } = await searchParams;
+    const valid = (s: unknown) =>
+      typeof s === "string" && /^[0-9a-f-]{36}$/.test(s) ? s : "";
+    return (
+      <Finance
+        role={user.role}
+        item={valid(item)}
+        job={user.role === "ACCOUNTANT" || item ? "" : valid(job)}
+        tab={typeof tab === "string" ? tab : ""}
+      />
+    );
+  }
   if (
     path === "field" &&
     (user.role === "TECHNICIAN" || leadsTeam(user.role))
@@ -200,6 +216,7 @@ export default async function Screen({
         <Brand />
         <nav>
           <a href={href}>Overview</a>
+          {access(user.role) && <a href="/admin/finance">Finance</a>}
           {user.role === "TECHNICIAN" && (
             <a href="/admin/crm/schedule">My schedule</a>
           )}
