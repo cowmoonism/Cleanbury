@@ -1,3 +1,4 @@
+import { scan } from "../../../server/scan.ts";
 import { current, lock, staff } from "../../../server/staff/runtime.ts";
 import { connect, type Database } from "../../../server/database.ts";
 import { apply, log, type Operation } from "../../../server/cms/workflow.ts";
@@ -88,6 +89,7 @@ async function handler(req: Request) {
           select: { bytes: true },
         });
         ensure(image, "Image unavailable.", 404);
+        await scan(image.bytes);
         return new Response(new Uint8Array(image.bytes), {
           headers: { ...headers, "Content-Type": "image/webp" },
         });

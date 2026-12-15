@@ -1,3 +1,4 @@
+import { scan } from "../../../../server/scan.ts";
 import { database } from "../../../../server/database.ts";
 import { uuid } from "../../../../server/cms/validation.ts";
 export async function GET(
@@ -14,6 +15,7 @@ export async function GET(
     const image =
       uuid(id) &&
       (await database().publishedImage.findUnique({ where: { id } }));
+    if (image) await scan(image.bytes);
     return image
       ? new Response(new Uint8Array(image.bytes), { headers })
       : new Response(null, { status: 404, headers });

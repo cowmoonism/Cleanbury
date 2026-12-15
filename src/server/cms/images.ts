@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import { quarantine, Blocked } from "../scan.ts";
 import { mediaCategories } from "../../cms/model.ts";
 import { ensure, plain, Rejected } from "./validation.ts";
 
@@ -45,26 +45,9 @@ export async function decodeImage(
           raw.subarray(8, 12).toString() === "WEBP";
   ensure(signature, "Invalid image content.");
   try {
-    const input = sharp(raw, { failOn: "warning", limitInputPixels: 12000000 });
-    const meta = await input.metadata();
-    ensure(
-      meta.format === type &&
-        meta.width <= 4096 &&
-        meta.height <= 4096 &&
-        (meta.pages ?? 1) === 1,
-    );
-    const { data, info } = await input
-      .rotate()
-      .webp({ quality: 86 })
-      .toBuffer({ resolveWithObject: true });
-    ensure(data.length <= 4194304);
-    return {
-      bytes: new Uint8Array(data),
-      size: data.length,
-      width: info.width,
-      height: info.height,
-    };
-  } catch {
+    return await quarantine(raw, type);
+  } catch (error) {
+    if (error instanceof Blocked) throw new Rejected(error.message, 503);
     throw new Rejected(
       "Choose a valid single-frame image up to 4096 px and 12 megapixels.",
     );
