@@ -1,4 +1,5 @@
 import { liveAreas, local } from "../../../server/launch.ts";
+import { earlyResponse } from "../../../server/request-budget.ts";
 import { finance } from "../../../server/crm/finance.ts";
 import { pdf } from "../../../server/crm/pdf.ts";
 import { critical, access } from "../../../crm/finance.ts";
@@ -65,6 +66,8 @@ async function parse(req: Request) {
   return body;
 }
 export async function POST(req: Request) {
+  const early = earlyResponse("crm", req);
+  if (early) return early;
   const correlation = randomUUID();
   let actor: string | undefined, target: string | undefined;
   try {

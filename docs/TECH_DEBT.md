@@ -1,6 +1,6 @@
 # Technical debt register
 
-2026-12-16, TD-036 and TD-037. An independent initial restore and the next overnight checksum passed. Investigate the disabled Windows health task and confirm alarm receipt. An offline workstation cannot provide continuous coverage. The private invitation procedure still requires actual enrollment, MFA, recovery and delivery verification. See PRODUCTION_LAUNCH.md.
+2026-12-16 update superseding the historical statuses below. TD-029 routing, TLS and redirects passed. TD-001 independent Codex read-only review of ec98c1a found no confirmed critical code defect. TD-021 early request limits are process-local. A shared route budget can still deny legitimate traffic under sustained abuse. TD-036 workstation monitoring resumed. Verify alert receipt independently from Telegram. TD-033 and TD-037 initial restore, overnight checksum, Owner enrollment, recovery code, TOTP and two private deliveries passed. Keep password loss and independent key custody separate from the recovery-code test. See PRODUCTION_LAUNCH.md.
 
 TD-036 update, 2026-12-15. Managed CPU, memory and disk graphs are visible, CPU limit 0.1. Independent alarms, backup verification and hosted enrollment remain open. Owner approved privacy, terms, consent and retention. Protect migration credentials inside the temporary private service and verify its removal.
 

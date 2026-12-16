@@ -1,6 +1,12 @@
 # Limited launch | 2026-12-16 | NO GO
 
-PRs 17 and 18 merged with green main CI. Web and delivery run 64e12dd4 on the approved $21.50 plan. The owner approved policy text, consent, retention and account setup. Keep intake and indexing closed until acceptance. The private 5 GB PostgreSQL 17 instance in Virginia has disk autoscaling off. No production cutover. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).
+Protected main ec98c1a passed CI after PR 20. The production apex and www have valid certificates. HTTP and www redirect permanently to the HTTPS apex with path and query preserved. The owner confirmed one Telegram receipt for each private test and access via the authenticated deep link, a recovery code and TOTP. Both events showed one successful attempt each. The temporary workers were removed. Keep intake and indexing closed until acceptance. The approved $21.50 configuration includes a private fixed 5 GB PostgreSQL 17 instance in Virginia. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).
+
+### Independent review and remaining controls
+
+The read-only Codex review covered intake, session assurance, MFA, RBAC, database access, Telegram minimization and public routes. This internal review does not certify perimeter controls. The availability finding concerns database work before durable rate checks. The proposed early limit uses four fixed token buckets per Web process. Service lookup and CRM allow 24 requests each initially and refill four per second each. Intake and staff start with 12 each and refill two and one per second respectively. These limits ignore forwarded client identity and precede database access, including database audit writes. Count load shedding via HTTP 429 metrics. Requests within budget retain existing body stream limits, durable throttles and audit rules. Limits reset during a restart and multiply with replicas. Reassess before scaling. Never stress production to test them.
+
+The local monitor is active again. Verify independent notification receipt, workstation availability, application key recovery and loss of the Owner password. Preserve the original account and audit history. No password reset by email, emergency MFA bypass or public access until all applicable checks pass. To revert this change close intake, retain noindex and redeploy the reviewed compatible revision ec98c1a. No schema rollback or data changes are required.
 
 ### Hosted verification and Owner reservation
 
