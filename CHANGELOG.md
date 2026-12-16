@@ -2,6 +2,8 @@
 
 ## [Unreleased] Limited commercial launch candidate
 
+- Restrict supervised request tests on both origins to synthetic submissions with a private proof while public intake remains closed.
+
 - Add a time-limited private Render procedure for the existing one-time Owner invitation. Keep intake closed through hosted verification.
 
 - Isolate the first managed database installation inside Render using a temporary worker and SCRAM role verifiers.

@@ -1,6 +1,11 @@
 import type { Settings } from "../../prisma/settings.ts";
 import { localOrigins, production, staticPreview } from "./origins.ts";
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 export function local(e: Settings) {
   return e.APP_ENV === "development" || e.APP_ENV === "test";
 }
@@ -102,6 +107,24 @@ export function validChallenge(value: string, key: string, now = Date.now()) {
   );
 }
 export const heldServices = ["sanitize"];
+// A deployment probe must not open intake to ordinary visitors.
+export function intakeMode(e: Settings, proof: string | null) {
+  if (local(e)) return "mock";
+  if (e.INTAKE_ENABLED === "true")
+    return e.LAUNCH_MODE === "verify" ? "synthetic" : "public";
+  const match = /^probe-([0-9a-f]{64})$/.exec(e.INTAKE_ENABLED ?? "");
+  if (
+    match &&
+    proof &&
+    /^[0-9a-f]{64}$/.test(proof) &&
+    timingSafeEqual(
+      Buffer.from(match[1], "hex"),
+      createHash("sha256").update(proof).digest(),
+    )
+  )
+    return "synthetic";
+  return "closed";
+}
 export function serviceFilter(e: Settings) {
   return e.APP_ENV === "production"
     ? { active: true, code: { notIn: heldServices } }
