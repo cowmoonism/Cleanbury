@@ -1,6 +1,6 @@
 # Development roadmap
 
-2026-12-16: Both production services run in closed verification mode. Complete Owner enrollment, alert verification and end-to-end acceptance before opening.
+2026-12-16: The canonical production origin is online with intake closed. Owner MFA and private delivery tests passed. Complete [operational acceptance](PRODUCTION_LAUNCH.md) before opening.
 
 2026-12-15 priority: v0.12.0 shipped internally in PR #16. Pause further business modules.
 Complete [limited launch acceptance](PRODUCTION_LAUNCH.md) before enabling real intake.

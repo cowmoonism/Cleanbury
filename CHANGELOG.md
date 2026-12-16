@@ -2,6 +2,8 @@
 
 ## [Unreleased] Limited commercial launch candidate
 
+- Bound hosted form, sign-in and CRM request bursts before database work. Preserve durable limits, consent, session checks and audit of admitted requests.
+
 - Restrict supervised request tests on both origins to synthetic submissions with a private proof while public intake remains closed.
 
 - Add a time-limited private Render procedure for the existing one-time Owner invitation. Keep intake closed through hosted verification.

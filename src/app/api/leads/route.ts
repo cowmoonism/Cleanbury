@@ -7,6 +7,7 @@ import {
   local,
 } from "../../../server/launch.ts";
 import { createHmac } from "node:crypto";
+import { earlyResponse } from "../../../server/request-budget.ts";
 import { database } from "../../../server/database.ts";
 import { acceptLead, normalize, businessDate } from "../../../server/lead.ts";
 import manifest from "../../../../docs/foundation-baseline.json";
@@ -55,6 +56,8 @@ export async function GET(req: Request) {
   const s = settings(req);
   if (!s || req.headers.get("host") !== new URL(s.origin).host)
     return reply(200, { services: [] });
+  const early = earlyResponse("services", req);
+  if (early) return early;
   try {
     const services = await database().service.findMany({
       where: { active: true },
@@ -101,6 +104,8 @@ async function allowed(bucket: string, max: number) {
 export async function POST(req: Request) {
   const s = settings(req);
   if (!s) return reply(404);
+  const early = earlyResponse("intake", req);
+  if (early) return early;
   if (
     req.headers.get("origin") !== s.origin ||
     req.headers.get("host") !== new URL(s.origin).host ||

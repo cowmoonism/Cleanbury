@@ -1,7 +1,6 @@
 # Actionable tasks
 
-Current priority (2026-12-15). Engineering completed PR #16 and local isolated launch rehearsal.
-PRs 17 and 18 merged. Owner authorized isolated account setup on December 16. Keep intake off. Resolve TD-001, TD-029, TD-033, TD-036 and TD-037
+Current priority (2026-12-16). PRs 17 through 20 merged. Both hosted private request tests, migration, domain cutover and MFA passed. Keep intake off. Verify the early limits and resolve remaining TD-001, TD-033, TD-036 and TD-037 items
 and review applicable earlier P1s before traffic. See [deployment sequence](PRODUCTION_LAUNCH.md)
 and [treatment register](TREATMENT_REVIEW.md). Do not connect the domain to preview.
 

@@ -14,6 +14,7 @@ import {
   staffActions,
 } from "../../src/server/launch.ts";
 import { telegram } from "../../src/server/delivery.ts";
+import { requestBudget } from "../../src/server/request-budget.ts";
 import { databaseUrl } from "../../prisma/settings.ts";
 const host = "https://cleanbury-live-bench.onrender.com";
 const env = {
@@ -27,6 +28,54 @@ const env = {
   PUBLIC_CONTENT_APPROVED: "yes",
 };
 const key = () => randomBytes(32).toString("base64url");
+test("pre-database limits isolate routes, cap bursts and refill gradually", () => {
+  let clock = 0;
+  const check = requestBudget(() => clock);
+  for (const [route, burst, bytes] of [
+    ["services", 24, 0],
+    ["intake", 12, 16384],
+    ["staff", 12, 4096],
+    ["crm", 24, 131072],
+  ] as const) {
+    assert.equal(
+      check(route, new Headers({ "content-length": String(bytes + 1) }))
+        ?.status,
+      413,
+    );
+    assert.equal(
+      check(route, new Headers({ "content-length": "invalid" }))?.status,
+      413,
+    );
+    for (let i = 2; i < burst; i++) {
+      assert.equal(
+        check(
+          route,
+          new Headers({
+            "content-length": String(bytes),
+            "x-forwarded-for": String(i),
+          }),
+        ),
+        undefined,
+      );
+    }
+    const busy = check(route, new Headers());
+    assert.equal(busy?.status, 429);
+    assert.equal(busy?.headers.get("retry-after"), "1");
+    assert.equal(busy?.headers.get("cache-control"), "no-store");
+  }
+  clock = 500;
+  assert.equal(check("staff", new Headers())?.status, 429);
+  assert.equal(check("intake", new Headers()), undefined);
+  assert.equal(check("intake", new Headers())?.status, 429);
+  clock = 1000;
+  assert.equal(check("staff", new Headers()), undefined);
+  clock = -1;
+  assert.equal(check("staff", new Headers())?.status, 429);
+  clock = 3600000;
+  for (let i = 0; i < 12; i++)
+    assert.equal(check("staff", new Headers()), undefined);
+  assert.equal(check("staff", new Headers())?.status, 429);
+});
 test("only a private probe can test intake before opening either origin", () => {
   const proof = randomBytes(32).toString("hex");
   const digest = createHash("sha256").update(proof).digest("hex");
