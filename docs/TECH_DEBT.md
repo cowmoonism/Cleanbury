@@ -1,5 +1,7 @@
 # Technical debt register
 
+2026-12-16, TD-036 and TD-037. An independent initial restore and the next overnight checksum passed. Investigate the disabled Windows health task and confirm alarm receipt. An offline workstation cannot provide continuous coverage. The private invitation procedure still requires actual enrollment, MFA, recovery and delivery verification. See PRODUCTION_LAUNCH.md.
+
 TD-036 update, 2026-12-15. Managed CPU, memory and disk graphs are visible, CPU limit 0.1. Independent alarms, backup verification and hosted enrollment remain open. Owner approved privacy, terms, consent and retention. Protect migration credentials inside the temporary private service and verify its removal.
 
 Updated 2026-12-15. P0 blocks the affected release; P1 must be resolved before

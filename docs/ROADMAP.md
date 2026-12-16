@@ -1,5 +1,7 @@
 # Development roadmap
 
+2026-12-16: Both production services run in closed verification mode. Complete Owner enrollment, alert verification and end-to-end acceptance before opening.
+
 2026-12-15 priority: v0.12.0 shipped internally in PR #16. Pause further business modules.
 Complete [limited launch acceptance](PRODUCTION_LAUNCH.md) before enabling real intake.
 Keep CMS, field, uploads, finance and staff expansion on separate future reviews.
