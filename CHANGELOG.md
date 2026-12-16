@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased] Limited commercial launch candidate
+## [Unreleased] Limited commercial launch
+
+- Open website inquiries and indexing on the verified HTTPS origin. Confirm one public synthetic receipt, one live Telegram delivery and Owner access to the CRM record. Keep the held treatment and internal modules out of scope.
 
 - Bound hosted form, sign-in and CRM request bursts before database work. Preserve durable limits, consent, session checks and audit of admitted requests.
 

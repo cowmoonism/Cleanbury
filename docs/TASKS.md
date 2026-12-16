@@ -1,8 +1,6 @@
 # Actionable tasks
 
-Current priority (2026-12-16). PRs 17 through 20 merged. Both hosted private request tests, migration, domain cutover and MFA passed. Keep intake off. Verify the early limits and resolve remaining TD-001, TD-033, TD-036 and TD-037 items
-and review applicable earlier P1s before traffic. See [deployment sequence](PRODUCTION_LAUNCH.md)
-and [treatment register](TREATMENT_REVIEW.md). Do not connect the domain to preview.
+Current priority (2026-12-16). The limited website intake launch passed at 3f06e89. Review notifications and active requests daily. Check backup freshness and operating cost weekly, and verify isolated recovery monthly. Keep unapproved modules disabled. See [acceptance and rollback](PRODUCTION_LAUNCH.md) and the [treatment register](TREATMENT_REVIEW.md).
 
 Content merged in PR #5. PR #6 shipped as v0.6.0. PR #8 shipped as v0.7.0. PR #9 and PR #11 merged. Internal v0.8.0 released with MOCK delivery. PR #12 released as v0.9.0 at 1495070. Owner accepted Website CMS and the single Telegram probe for internal v0.10.0.
 
