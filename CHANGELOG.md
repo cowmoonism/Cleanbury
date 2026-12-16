@@ -2,10 +2,12 @@
 
 ## [Unreleased] Limited commercial launch candidate
 
+- Add a time-limited private Render procedure for the existing one-time Owner invitation. Keep intake closed through hosted verification.
+
 - Isolate the first managed database installation inside Render using a temporary worker and SCRAM role verifiers.
 
 - Add explicit host, privacy, Owner and feature gates, live intake, delivery isolation and independent health probes.
-- Prepare manual Render provisioning, clean installation, private Owner onboarding and operational recovery. No hosted rollout.
+- Verify the initial closed Render deployment and an isolated encrypted database restore.
 - Preserve catalog and CMS history while withholding the unsupported duct sanitization offer during commercial verification.
 
 ## [0.12.0] - 2026-12-14

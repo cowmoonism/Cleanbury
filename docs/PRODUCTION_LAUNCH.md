@@ -1,6 +1,14 @@
-# Limited launch | 2026-12-15 | NO GO
+# Limited launch | 2026-12-16 | NO GO
 
-PR 17 merged at 0c8154f0054c66533777de0da0206df3f1fcba41 with green main CI. The owner approved the scoped $21.50 plan and the policy text including consent and retention. Account setup is deferred. Keep intake and indexing closed. The private 5 GB PostgreSQL 17 instance in Virginia is available with disk autoscaling off. No production cutover. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).
+PRs 17 and 18 merged with green main CI. Web and delivery run 64e12dd4 on the approved $21.50 plan. The owner approved policy text, consent, retention and account setup. Keep intake and indexing closed until acceptance. The private 5 GB PostgreSQL 17 instance in Virginia has disk autoscaling off. No production cutover. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).
+
+### Hosted verification and Owner reservation
+
+The first HTTP 502 was observed during initial deployment. Render reported readiness at 21:49 UTC on December 15. The next-day check returned 200 for readiness and 204 for delivery. All 30 pages returned 200 with canonical and noindex, 29 sitemap entries excluded the held offer, and closed intake and private routes rejected requests. The temporary installation worker was removed. The first encrypted export restored into isolated PostgreSQL 17 with the expected projection and no business activity. The next overnight copy passed its checksum. Recheck local monitoring after its interruption.
+
+For step 5 the owner authorized a separate single-use worker up to $0.10. Plan infra/render-owner.yaml on reviewed main with auto-sync off. Require exactly one new Starter worker and an existing database reference. Supply the private host, confirmed lowercase email, SHA-256 digest and OWNER_START_BEFORE (UTC epoch seconds ten minutes from approval) through manual variables. Never provide the invitation token to Render. The 15-minute maximum start window ends before invitation expiry. Existing account and open-invitation guards run under the same transaction lock. Never reuse the installer, attach the migration role to a permanent service, or open external database access.
+
+Verify the reservation event, delete only the temporary worker immediately and verify absence. On failure remove the worker, keep public intake closed and investigate without replaying an invitation. Let any unused link expire. Do not remove identity or audit records. Disable OWNER_CRM and redeploy the verified web revision if access verification fails. Leave the independent preview unchanged.
 
 ### Private installation path for this release
 
