@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   appOrigins,
+  intakeMode,
   launch,
   ownerOnly,
   liveAreas,
@@ -26,6 +27,28 @@ const env = {
   PUBLIC_CONTENT_APPROVED: "yes",
 };
 const key = () => randomBytes(32).toString("base64url");
+test("only a private probe can test intake before opening either origin", () => {
+  const proof = randomBytes(32).toString("hex");
+  const digest = createHash("sha256").update(proof).digest("hex");
+  for (const mode of ["verify", "public"]) {
+    const config = {
+      ...env,
+      LAUNCH_MODE: mode,
+      INTAKE_ENABLED: "probe-" + digest,
+    };
+    for (const invalid of [null, "", digest, proof + "0", "a".repeat(64)])
+      assert.equal(intakeMode(config, invalid), "closed");
+    assert.equal(intakeMode(config, proof), "synthetic");
+    assert.equal(
+      intakeMode({ ...config, INTAKE_ENABLED: "false" }, proof),
+      "closed",
+    );
+    assert.equal(
+      intakeMode({ ...config, INTAKE_ENABLED: "true" }, null),
+      mode === "verify" ? "synthetic" : "public",
+    );
+  }
+});
 test("only the configured live origin, only explicitly enabled owner routes", () => {
   assert.equal(launch({ ...env, INDEX_PUBLIC: "yes" }).index, false);
   const domain = "https://cleanburycleaning.com";

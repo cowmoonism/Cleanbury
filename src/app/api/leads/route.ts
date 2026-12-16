@@ -3,6 +3,7 @@ import {
   challenge,
   validChallenge,
   heldServices,
+  intakeMode,
   local,
 } from "../../../server/launch.ts";
 import { createHmac } from "node:crypto";
@@ -11,7 +12,7 @@ import { acceptLead, normalize, businessDate } from "../../../server/lead.ts";
 import manifest from "../../../../docs/foundation-baseline.json";
 export const runtime = "nodejs";
 
-function settings() {
+function settings(req: Request) {
   const { INTAKE_KEY, INTAKE_DESTINATION } = process.env;
   let origin: string;
   try {
@@ -20,16 +21,17 @@ function settings() {
     return;
   }
   const live = !local(process.env);
+  const mode = intakeMode(process.env, req.headers.get("x-cleanbury-probe"));
   if (
     !INTAKE_KEY ||
     INTAKE_KEY.length < 43 ||
-    (live
-      ? INTAKE_DESTINATION !== "LIVE" || process.env.INTAKE_ENABLED !== "true"
-      : INTAKE_DESTINATION !== "MOCK")
+    mode === "closed" ||
+    (live ? INTAKE_DESTINATION !== "LIVE" : INTAKE_DESTINATION !== "MOCK")
   )
     return;
   return {
     origin,
+    mode,
     live,
     key: INTAKE_KEY,
     destination: INTAKE_DESTINATION,
@@ -50,7 +52,7 @@ function reply(
   });
 }
 export async function GET(req: Request) {
-  const s = settings();
+  const s = settings(req);
   if (!s || req.headers.get("host") !== new URL(s.origin).host)
     return reply(200, { services: [] });
   try {
@@ -97,7 +99,7 @@ async function allowed(bucket: string, max: number) {
   return result.ok;
 }
 export async function POST(req: Request) {
-  const s = settings();
+  const s = settings(req);
   if (!s) return reply(404);
   if (
     req.headers.get("origin") !== s.origin ||
@@ -165,8 +167,7 @@ export async function POST(req: Request) {
     const data = normalize(input, ctx);
     if (
       !data ||
-      (s.live &&
-        process.env.LAUNCH_MODE === "verify" &&
+      (s.mode === "synthetic" &&
         (data.firstName !== "Synthetic" ||
           !data.email?.endsWith("@example.invalid") ||
           data.phone ||
