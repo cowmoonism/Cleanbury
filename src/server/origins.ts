@@ -51,11 +51,13 @@ export function websiteMetadata(
   website: string,
   title: string,
   description: string,
+  mainEntity?: Record<string, unknown>,
 ) {
   return JSON.stringify({
     "@context": "https://schema.org",
     "@type": "WebPage",
     name: title,
+    mainEntity,
     description,
     url: website,
   })

@@ -17,6 +17,7 @@ type Block = {
   slot?: string;
   code?: string;
   offer?: string;
+  illustration?: Block;
 };
 type Part = string | Block | { item: string; field: string; original?: string };
 const attr: Fields = {
@@ -182,14 +183,85 @@ export function Website({
     const { tag, props, slot, children, code, offer } = part;
     if (online && tag === "main" && slug === "air-duct-sanitizing")
       return (
-        <main key={index} className="wrap">
-          <h1>Air Duct Sanitizing</h1>
-          <p>
-            Antimicrobial treatment is currently unavailable. You can request{" "}
-            <a href="/air-duct-cleaning.html">duct cleaning</a> or{" "}
-            <a href="/air-duct-deodorizing.html">odor control</a>.
-          </p>
+        <main key={index} id="home" tabIndex={-1}>
+          <section className="detail-hero availability">
+            <div className="wrap">
+              <div className="crumb">
+                <a href="/">Home</a> / <a href="/services.html">Services</a> /
+                Air Duct Sanitizing
+              </div>
+              <div className="detail-grid">
+                <div>
+                  <div className="eyebrow">Service availability</div>
+                  <h1>Air Duct Sanitizing</h1>
+                  <p className="lead">
+                    Sanitizing is an antimicrobial treatment. It is separate
+                    from cleaning the ductwork or addressing lingering odors.
+                  </p>
+                  <div className="notice">
+                    <strong>Temporarily unavailable</strong>
+                    <p>
+                      We are not accepting requests for antimicrobial treatment.
+                      If you need help with dust or odors, explore the options
+                      below.
+                    </p>
+                  </div>
+                </div>
+                {part.illustration && render(part.illustration, 0)}
+              </div>
+            </div>
+          </section>
+          <section className="detail-body">
+            <div className="wrap">
+              <h2>Other ways we can help</h2>
+              <div className="alternatives">
+                {["duct", "deodorize"].map((code) => {
+                  const option = site["Services/" + code];
+                  return (
+                    visible(option) && (
+                      <article className="detail-price" key={code}>
+                        <h3>
+                          <a href={"/" + option.page + ".html"}>
+                            {option.name}
+                          </a>
+                        </h3>
+                        <p>
+                          {code === "duct"
+                            ? "For dust and debris in supply and return vents and accessible ductwork."
+                            : "If odors persist after cleaning, ask whether deodorizing is appropriate for your system."}
+                        </p>
+                        <button
+                          className="btn quote"
+                          data-service={option.name}
+                          aria-label={"Request an estimate for " + option.name}
+                        >
+                          Request an estimate ↗
+                        </button>
+                      </article>
+                    )
+                  );
+                })}
+              </div>
+            </div>
+          </section>
         </main>
+      );
+    if (online && props.class === "copyright")
+      return (
+        <div className="copyright" key={index}>
+          <span>
+            ©{" "}
+            {new Intl.DateTimeFormat("en-US", {
+              year: "numeric",
+              timeZone: "America/New_York",
+            }).format(new Date())}{" "}
+            {biz.company}. All rights reserved.
+          </span>
+          <span className="footer-links">
+            <a href="/privacy">Privacy policy</a>
+            <a href="/terms">Terms of service</a>
+          </span>
+        </div>
       );
     if (online && props.class === "treatment") return null;
     if (online && props.class === "demo")
@@ -213,6 +285,21 @@ export function Website({
     if (preview && ["script", "dialog"].includes(tag)) return null;
     const p = properties(props, biz);
     p.key = index;
+    if (
+      online &&
+      tag === "button" &&
+      props.class?.split(" ").includes("quote") &&
+      !props["data-service"] &&
+      service &&
+      visible(service)
+    )
+      p["data-service"] = service.name;
+    if (
+      online &&
+      props.autocomplete &&
+      ["name", "email", "tel"].includes(props.autocomplete)
+    )
+      delete p.placeholder;
     if (offer && offer !== "other") {
       const current = site["Services/" + offer];
       p["data-service"] = current.name;
@@ -230,13 +317,6 @@ export function Website({
           .map((s) => <option key={s.page}>{s.name}</option>),
         <option key="other">Other service</option>,
       ];
-    if (online && tag === "footer")
-      nodes.push(
-        <p key="legal">
-          <a href="/privacy">Privacy policy</a> ·{" "}
-          <a href="/terms">Terms of service</a>
-        </p>,
-      );
     if (tag === "footer") nodes.push(<Contact key="contact" biz={biz} />);
     if (props.class === "areas")
       nodes = areas.map((k) => <Area key={k} row={site[k]} />);
@@ -249,7 +329,7 @@ export function Website({
       nodes = faq.map((k) => <FAQ key={k} row={site[k]} />);
     if (props.class === "catalog") {
       if (service)
-        nodes = service.related
+        nodes = (service.related || service.components || "")
           .split(",")
           .filter(Boolean)
           .map((c) => {
@@ -305,7 +385,40 @@ export function Website({
     return element;
   }
   const title = text(seo.title),
-    description = text(seo.description);
+    description =
+      online &&
+      service &&
+      seo.description ===
+        "Contact Cleanbury to discuss your system, access and service requirements."
+        ? service.name +
+          " in Connecticut, Massachusetts and Rhode Island. " +
+          text(seo.description)
+        : text(seo.description);
+  const businessId = origin + "/#business";
+  const entity = !online
+    ? undefined
+    : slug === "index"
+      ? {
+          "@type": "LocalBusiness",
+          "@id": businessId,
+          name: biz.company,
+          url: origin + "/",
+          telephone: biz.phone,
+          address: biz.street + ", " + biz.city,
+          image: origin + "/assets/cleanbury.webp",
+        }
+      : service && visible(service)
+        ? {
+            "@type": "Service",
+            name: service.name,
+            description,
+            provider: {
+              "@id": businessId,
+              name: biz.company,
+              "@type": "LocalBusiness",
+            },
+          }
+        : undefined;
   return (
     <html lang="en">
       <head>
@@ -324,6 +437,7 @@ export function Website({
         />
         <link rel="canonical" href={origin + seo.canonical} />
         <meta property="og:url" content={origin + seo.canonical} />
+        <meta property="og:url" content={origin + seo.canonical} />
         <meta property="og:type" content="website" />
         {!preview && (
           <script
@@ -333,6 +447,7 @@ export function Website({
                 origin + seo.canonical,
                 title,
                 description,
+                entity,
               ),
             }}
           />

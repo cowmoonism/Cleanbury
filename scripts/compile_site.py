@@ -120,6 +120,11 @@ def prices(text, slug, code):
     return re.sub(r"\$(\d+)",replace,text)
 
 
+# Reuse the reviewed illustration without importing any home page offers.
+first(pages["air-duct-sanitizing"], "main")["illustration"] = next(
+    n for n in elements(pages["index"]) if n.get("props", {}).get("class") == "hero-visual"
+)
+
 for slug, page in pages.items():
     body = first(page, "body")
     pages[slug] = body

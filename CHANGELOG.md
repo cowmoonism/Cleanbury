@@ -2,6 +2,9 @@
 
 ## [Unreleased] Limited commercial launch candidate
 
+- Fix estimate control sizing, keyboard viewport behavior and focus restoration. Preserve the service choice from detail pages.
+- Replace the legacy footer in the published projection, distinguish restricted treatment from available alternatives and restore bundle links. Add scoped business and service metadata and style the existing policy documents without editing their terms.
+
 - Bound hosted form, sign-in and CRM request bursts before database work. Preserve durable limits, consent, session checks and audit of admitted requests.
 
 - Restrict supervised request tests on both origins to synthetic submissions with a private proof while public intake remains closed.
