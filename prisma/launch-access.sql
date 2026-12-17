@@ -8,4 +8,6 @@ REVOKE ALL ON FUNCTION public.claim_delivery(text) FROM cb_worker;
 REVOKE UPDATE, INSERT ON "StaffInvite" FROM cb_auth;
 GRANT UPDATE ("closedAt") ON "StaffInvite" TO cb_auth;
 GRANT EXECUTE ON FUNCTION public.delivery_status() TO cb_runtime;
+-- Owner execution needs checklist definitions, never media or template writes.
+GRANT SELECT ON "FieldTemplate" TO cb_crm;
 COMMIT;

@@ -14,18 +14,17 @@ export const sample = {
 };
 
 export async function demonstration(owner: Database, app: Database) {
-  const customer = await owner.customer.create({
-    data: {
-      firstName: "DEMO",
-      email: "demo@example.invalid",
-      properties: {
-        create: [
-          { street: "1 Demo Lane", city: "Sample", state: "CT", zip: "06033" },
-          { street: "2 Demo Lane", city: "Sample", state: "CT", zip: "06033" },
-        ],
-      },
-    },
-    select: { id: true, properties: { select: { id: true } } },
+  // This fixture runs against the first migration before later columns exist.
+  const customer = await owner.$transaction(async (tx) => {
+    const person = await tx.customer.create({
+      data: { firstName: "DEMO", email: "demo@example.invalid" },
+      select: { id: true },
+    });
+    const properties = await tx.$queryRaw<
+      { id: string }[]
+    >`INSERT INTO "Property" ("customerId",street,city,state,zip,"updatedAt")
+   SELECT ${person.id}::uuid,n||' Demo Lane','Sample','CT','06033',now() FROM generate_series(1,2) n RETURNING id`;
+    return { ...person, properties };
   });
   const key = randomUUID();
   const result = await acceptLead(

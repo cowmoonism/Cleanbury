@@ -22,4 +22,7 @@ GRANT SELECT, INSERT ON "FieldEntry", "FieldPhoto", "FieldTemplate" TO cb_crm;
 GRANT SELECT, INSERT ON "FinanceDoc","FinanceEvent","PaymentEntry","ServiceReservation","FinanceTax" TO cb_crm;
 GRANT UPDATE(state,version,issued,paid,total,snapshot,due) ON "FinanceDoc" TO cb_crm;
 GRANT EXECUTE ON FUNCTION public.observe_overdue() TO cb_crm;
+GRANT INSERT (version,working), UPDATE (version,working) ON "LeadWork" TO cb_crm;
+GRANT INSERT (version,"addressVersion","confirmedVersion","confirmedBy","confirmedAt"), UPDATE (version,"addressVersion","confirmedVersion","confirmedBy","confirmedAt") ON "Property" TO cb_crm;
+GRANT INSERT ("createdBy","requestKey",digest) ON "Job" TO cb_crm;
 COMMIT;
