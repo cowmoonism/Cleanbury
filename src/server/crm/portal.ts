@@ -38,6 +38,7 @@ function fresh(ok: unknown): asserts ok {
 }
 const shape = {
   id: true,
+  closedSite: true,
   stage: true,
   version: true,
   start: true,
@@ -83,7 +84,8 @@ function summary(v: Row, field: boolean): Stop {
     address:
       field && ["COMPLETED", "CANCELLED", "NO_SHOW"].includes(v.stage)
         ? ""
-        : [p.street, p.unit, p.city, p.state, p.zip].filter(Boolean).join(", "),
+        : v.closedSite ||
+          [p.street, p.unit, p.city, p.state, p.zip].filter(Boolean).join(", "),
   };
 }
 export async function portal(
@@ -310,7 +312,8 @@ export async function portal(
         return {
           version: e.version,
           report: readReport(e),
-          templates: list,
+          templates: (e.payload as unknown as { templates: Template[] })
+            .templates,
           photos: pics.filter((p) =>
             (e.payload as { photos: string[] }).photos.includes(p.id),
           ),
@@ -322,9 +325,13 @@ export async function portal(
     const c = visit.job.property.customer;
     return {
       ...summary(visit, field),
+      ownSubmission: previous?.action === "submit" && previous.actor === actor,
       expires,
       photos: pics,
-      templates: list,
+      templates:
+        canRead && previous
+          ? (previous.payload as unknown as { templates: Template[] }).templates
+          : list,
       report: canRead && previous ? readReport(previous) : emptyReport(list),
       revisions: canRead ? revisions : [],
       instructions: canRead ? visit.instructions : "",

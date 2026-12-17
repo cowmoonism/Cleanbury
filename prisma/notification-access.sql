@@ -12,4 +12,5 @@ GRANT INSERT ("leadId",page,destination,property),SELECT ("leadId") ON "WebsiteS
 GRANT SELECT ON "WebsiteSubmission","DeliveryAttempt","DeliveryRetry" TO cb_crm;
 GRANT SELECT (id,"leadId",type,version,"createdAt",state,attempts,"availableAt","leaseUntil","completedAt","failureCode") ON "OutboxEvent" TO cb_crm;
 GRANT EXECUTE ON FUNCTION public.delivery_status() TO cb_worker;
+GRANT EXECUTE ON FUNCTION public.claim_callback() TO cb_worker;
 COMMIT;

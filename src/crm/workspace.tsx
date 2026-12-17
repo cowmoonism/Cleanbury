@@ -1,5 +1,11 @@
 "use client";
-import { Ledger } from "./financial.tsx";
+import { Closeout } from "./desk.tsx";
+import dynamic from "next/dynamic";
+// Both entry points must cross a client boundary for separate browser chunks.
+export const Finance = dynamic(() =>
+  import("./financial.tsx").then((m) => m.Finance),
+);
+const Ledger = dynamic(() => import("./financial.tsx").then((m) => m.Ledger));
 import { access } from "./finance.ts";
 import { BrandImage } from "../brand/image.tsx";
 import {
@@ -206,6 +212,13 @@ function Editor({
     if (busy) return;
     const form = new FormData(e.currentTarget);
     const body = Object.fromEntries(form) as Data;
+    if ((area === "leads" || area === "properties") && id)
+      body.version = initial.version;
+    if (job) {
+      const pending = "cleanbury.job.intent";
+      body.requestKey = sessionStorage.getItem(pending) || key;
+      sessionStorage.setItem(pending, body.requestKey);
+    }
     if (job) body.codes = form.getAll("codes").join(",");
     if (area === "leads" && mode === "create") body.requestKey = key;
     if (id) body.id = id;
@@ -213,6 +226,7 @@ function Editor({
     setError("");
     try {
       const r = await request({ ...body, area, action: mode });
+      if (job) sessionStorage.removeItem("cleanbury.job.intent");
       done(r.id!);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -329,7 +343,24 @@ function Editor({
               onChange={setProperty}
             />
           )}
-          {area === "leads" && !convert && (
+          {mode === "edit" && area === "properties" && (
+            <p role="note">
+              Changing the service address will require new confirmation for
+              scheduled visits. Check the calendar before travel.
+            </p>
+          )}
+          {area === "leads" && mode === "edit" && (
+            <>
+              <p>
+                Update working details. The original request stays unchanged.
+              </p>
+              {input("firstName", "First name", "text", true)}
+              {input("lastName", "Last name")}
+              {input("phone", "Phone", "tel", false, 32)}
+              {input("email", "Email", "email", false, 254)}
+            </>
+          )}
+          {area === "leads" && mode === "create" && (
             <>
               <Select
                 name="requestedCode"
@@ -393,7 +424,7 @@ function Editor({
               )}
             </fieldset>
           )}
-          {area === "leads" && !convert && (
+          {area === "leads" && mode === "create" && (
             <>
               {input("preferredDate", "Preferred date (Eastern)", "date")}
               <div className="pair">
@@ -438,11 +469,30 @@ function Editor({
                   required
                   value="yes"
                 />
-                I confirmed the customer and service address.
+                {property
+                  ? "I checked this customer and property. Verify the address on the property before dispatch."
+                  : "Confirm Service Address — I checked the customer, location and applicable unit."}
               </label>
             </>
           )}
           {error && <p role="alert">{error}</p>}
+          {job && error && (
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  confirm(
+                    "Check Jobs for a saved order first. Start a separate request?",
+                  )
+                ) {
+                  sessionStorage.removeItem("cleanbury.job.intent");
+                  close();
+                }
+              }}
+            >
+              Start a separate request
+            </button>
+          )}
           <div className="buttons">
             <button disabled={busy}>
               {busy
@@ -476,6 +526,7 @@ function Card({ children, title }: { children: ReactNode; title: string }) {
   );
 }
 export function Workspace({
+  modern = false,
   restricted = false,
   area,
   id,
@@ -487,6 +538,7 @@ export function Workspace({
   id: string;
   role: string;
   user: string;
+  modern?: boolean;
   restricted?: boolean;
   filter: string;
 }) {
@@ -537,7 +589,14 @@ export function Workspace({
     setError("");
     setSuccess("");
     try {
-      await request({ ...data, area, id, action });
+      await request({
+        ...data,
+        area,
+        id,
+        action,
+        ...(action === "assign" ? { version: f.version } : {}),
+        ...(action === "status" && area === "jobs" ? { from: f.status } : {}),
+      });
       saved(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -582,7 +641,7 @@ export function Workspace({
             {view.rows.map((r) => (
               <tr key={r.id}>
                 {r.cells.map((c, i) => (
-                  <td key={i}>
+                  <td key={i} data-label={view.columns?.[i]}>
                     {i === 0 && area !== "catalog" ? (
                       <a href={link(dashboard ? "leads" : area, r.id)}>{c}</a>
                     ) : (
@@ -590,7 +649,7 @@ export function Workspace({
                     )}
                   </td>
                 ))}
-                {r.status && <td>{status(r.status)}</td>}
+                {r.status && <td data-label="Status">{status(r.status)}</td>}
               </tr>
             ))}
           </tbody>
@@ -715,6 +774,7 @@ export function Workspace({
           {!view && !error && <p role="status">Loading workspace…</p>}
           {view && (
             <>
+              {modern && area === "jobs" && id && <Closeout id={id} />}
               {dashboard && (
                 <>
                   <div className="metrics">
@@ -822,6 +882,53 @@ export function Workspace({
                       </div>
                     )}
                   <div>
+                    {area === "leads" && (
+                      <Card title="Working details">
+                        <p>{[f.phone, f.email].filter(Boolean).join(" · ")}</p>
+                        <p>
+                          {[f.street, f.unit, f.city, f.state, f.zip]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                        <p>
+                          {f.addressState} · Confirm the property before
+                          dispatch.
+                        </p>
+                        {["NEW", "CONTACTED", "QUALIFIED"].includes(
+                          f.status,
+                        ) && (
+                          <button onClick={() => setMode("edit")}>
+                            Edit Lead
+                          </button>
+                        )}
+                      </Card>
+                    )}
+                    {area === "properties" &&
+                      f.status === "ACTIVE" &&
+                      f.addressState !== "Address confirmed" && (
+                        <Card title={f.addressState}>
+                          {f.addressState === "Address provided" ? (
+                            <button
+                              onClick={() =>
+                                act(
+                                  "confirmSite",
+                                  {
+                                    customerId: f.customerId,
+                                    version: f.version,
+                                  },
+                                  "Confirm the complete service address, including unit and manually verified ZIP, with the customer?",
+                                )
+                              }
+                            >
+                              Confirm Service Address
+                            </button>
+                          ) : (
+                            <button onClick={() => setMode("edit")}>
+                              Complete Address
+                            </button>
+                          )}
+                        </Card>
+                      )}
                     <Card
                       title={
                         area === "leads"
@@ -911,57 +1018,58 @@ export function Workspace({
                     )}
                   </div>
                   <div>
-                    {(transitions[f.status]?.length > 0 ||
-                      (area === "leads" &&
-                        f.status === "CONVERTED" &&
-                        canJob &&
-                        !view.related?.some((r) => r.area === "jobs"))) && (
-                      <Card title="Next steps">
-                        <div className="buttons">
-                          {transitions[f.status]?.map((next) => (
-                            <button
-                              className={
-                                next === "LOST" || next === "CANCELLED"
-                                  ? "plain"
-                                  : ""
-                              }
-                              key={next}
-                              disabled={busy}
-                              onClick={() =>
-                                act(
-                                  "status",
-                                  { status: next },
-                                  "Change status to " + text(next) + "?",
-                                )
-                              }
-                            >
-                              Mark {text(next)}
-                            </button>
-                          ))}
-                          {area === "leads" && f.status === "QUALIFIED" && (
-                            <button onClick={() => setMode("convert")}>
-                              Convert lead
-                            </button>
-                          )}
-                          {area === "leads" &&
-                            f.status === "CONVERTED" &&
-                            canJob && (
+                    {!(modern && area === "jobs") &&
+                      (transitions[f.status]?.length > 0 ||
+                        (area === "leads" &&
+                          f.status === "CONVERTED" &&
+                          canJob &&
+                          !view.related?.some((r) => r.area === "jobs"))) && (
+                        <Card title="Next steps">
+                          <div className="buttons">
+                            {transitions[f.status]?.map((next) => (
                               <button
+                                className={
+                                  next === "LOST" || next === "CANCELLED"
+                                    ? "plain"
+                                    : ""
+                                }
+                                key={next}
                                 disabled={busy}
                                 onClick={() =>
                                   act(
-                                    "createJob",
-                                    {},
-                                    "Create a job for the original service at the current catalog price?",
+                                    "status",
+                                    { status: next },
+                                    "Change status to " + text(next) + "?",
                                   )
                                 }
                               >
-                                Create linked job
+                                Mark {text(next)}
+                              </button>
+                            ))}
+                            {area === "leads" && f.status === "QUALIFIED" && (
+                              <button onClick={() => setMode("convert")}>
+                                Convert lead
                               </button>
                             )}
-                        </div>
-                      </Card>
-                    )}
+                            {area === "leads" &&
+                              f.status === "CONVERTED" &&
+                              canJob && (
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    act(
+                                      "createJob",
+                                      {},
+                                      "Create a job for the original service at the current catalog price?",
+                                    )
+                                  }
+                                >
+                                  Create linked job
+                                </button>
+                              )}
+                          </div>
+                        </Card>
+                      )}
                     {area === "leads" &&
                       ["NEW", "CONTACTED", "QUALIFIED"].includes(f.status) && (
                         <Card title="Follow-up">

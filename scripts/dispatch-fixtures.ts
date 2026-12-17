@@ -66,6 +66,7 @@ export async function seed(tx: Tx) {
       ...contact,
       ...address,
       confirmed: "yes",
+      version: "0",
       makeJob: "yes",
     });
     jobs.push(

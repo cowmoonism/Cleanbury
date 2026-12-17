@@ -78,8 +78,28 @@ export const liveAreas = [
   "notifications",
   "dispatch",
 ];
-export function portalAllowed(path: string) {
+// An isolated test can exercise the same restricted routes without hosted credentials.
+export function deskEnabled(e: Settings) {
+  if (e.CRM_V2 !== "enabled") return false;
+  const limitedTest = e.APP_ENV === "test" && e.TEST_OWNER_SCOPE === "yes";
+  if (local(e) && !limitedTest) return true;
+  if (e.OWNER_OPERATOR !== "enabled" || e.OWNER_DESK_SCOPE !== "manual")
+    return false;
+  if (limitedTest) return true;
+  if (e.LAUNCH_MODE !== "public") return false;
+  try {
+    return ownerOnly(e);
+  } catch {
+    return false;
+  }
+}
+export function portalAllowed(path: string, desk = false) {
   return (
+    (desk &&
+      (path === "crm/day" ||
+        /^crm\/booking\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(
+          path,
+        ))) ||
     ["", "login", "mfa", "invite", "settings/security"].includes(path) ||
     /^crm(?:\/(?:leads|customers|properties|jobs|dashboard|catalog|notifications|dispatch|technicians)(?:\/[0-9a-f-]{36})?)?$/.test(
       path,

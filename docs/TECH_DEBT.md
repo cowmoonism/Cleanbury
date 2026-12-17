@@ -1,5 +1,12 @@
 # Technical debt register
 
+## CRM 2.0 release gates
+
+The [current risk matrix](CRM2_READINESS.md#residual-acceptance-register) supersedes the candidate-only disposition for deployment planning. The limited Owner switch, compatibility grants and recovery were exercised in isolation. Keep effective live ACLs, key custody, cutover, operational policy and alerting as gates. Until separately approved, callback delivery, staff expansion and finance are out of scope.
+
+Engineering owns the [RC2 risk and release register](CRM2_RC2.md#production-prerequisites). Rehearsal passed on synthetic records. Hosted grants, recovery, retention, scope, callback policy and capacity still gate expansion.
+
+
 ## Current disposition · limited commercial release
 
 This table supersedes the historical milestones retained below. P0 and P1 gates on disabled capabilities remain binding for their own rollout. No unresolved P0 or intake-blocking P1 identified in the current scope. Each row supplements the root cause, impact and mitigation in the original entry. S, M and L mean local change, coordinated change and multi-system work. Cost is additional hosting in USD per month, excluding labor. A question mark requires a quote or a decision before spending. Engineering owns verification unless another dependency is named.

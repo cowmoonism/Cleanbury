@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium, request } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
-import { randomBytes, createHash, createHmac } from "node:crypto";
+import { randomBytes, randomUUID, createHash, createHmac } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { readFileSync, mkdirSync } from "node:fs";
 import { once } from "node:events";
@@ -12,6 +12,7 @@ import { initializeWebsite } from "../../scripts/website.ts";
 import { connect as websiteConnection } from "../../src/server/database.ts";
 import { cms } from "./cms.mjs";
 import { scheduling } from "./scheduling.mjs";
+import { operatorSuite } from "./operator.mjs";
 import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
@@ -350,6 +351,35 @@ try {
   ).rows[0].id;
   await post(tech, "revoke", { id: foreign }, 403);
   await pageStatus(owner, "/admin", 200);
+  await stop();
+  env.CRM_V2 = "enabled";
+  await start();
+  for (const c of [guest, tech])
+    for (const action of [
+      "overview",
+      "detail",
+      "book",
+      "contact",
+      "close",
+      "revise",
+      "perform",
+      "callback",
+    ]) {
+      const response = await c.post(origin + "/api/crm", {
+        headers: { origin },
+        data: { area: "operations", action },
+      });
+      assert.equal(response.status(), 403);
+    }
+  const foreignOrigin = await owner.post(origin + "/api/crm", {
+    headers: { origin: "https://foreign.invalid" },
+    data: { area: "operations", action: "overview" },
+  });
+  assert.equal(foreignOrigin.status(), 403);
+  await stop();
+  delete env.CRM_V2;
+  await start();
+  console.log("PASS v2 guest, technician and origin isolation");
   await crmSuite({ origin, url, owner, guest, tech, query, page, pageStatus });
   await deliverySuite({
     origin,
@@ -633,6 +663,131 @@ try {
     "PASS persistent audit, log redaction and recovery-code single use",
   );
   console.log("PASS recovery after key rotation and restart");
+  await stop();
+  env.OWNER_OPERATOR = "enabled";
+  env.TEST_OWNER_SCOPE = "yes";
+  await query(readFileSync("prisma/launch-access.sql", "utf8"));
+  await start();
+  const bookingPath =
+    "/admin/crm/booking/" +
+    (await query('SELECT id FROM "Lead" LIMIT 1')).rows[0].id;
+  for (const path of [bookingPath, "/admin/crm/day"])
+    await pageStatus(rotated, path, 404);
+  for (const action of ["overview", "revise", "perform", "callback"]) {
+    const response = await rotated.post(origin + "/api/crm", {
+      headers: { origin },
+      data: { area: "operations", action },
+    });
+    assert.equal(response.status(), 403);
+  }
+  const testUI = await browser.newContext({
+    storageState: await rotated.storageState(),
+  });
+  const testPage = await testUI.newPage();
+  testPage.setDefaultTimeout(12000);
+  await operatorSuite({
+    origin,
+    owner: rotated,
+    query,
+    page: testPage,
+    restart: async () => {
+      await stop();
+      await start();
+    },
+  });
+  await stop();
+  env.CRM_V2 = "enabled";
+  await start();
+  await pageStatus(rotated, "/admin/crm/day", 404);
+  const scoped = async (area, action, status, body = {}) => {
+    const response = await rotated.post(origin + "/api/crm", {
+      headers: { origin },
+      data: { area, action, ...body },
+    });
+    assert.equal(response.status(), status, area + "/" + action);
+    return response.json();
+  };
+  await scoped("operations", "overview", 403);
+  await stop();
+  await query(readFileSync("prisma/owner-compat-access.sql", "utf8"));
+  await query(readFileSync("prisma/owner-desk-access.sql", "utf8"));
+  env.OWNER_DESK_SCOPE = "manual";
+  await start();
+  for (const path of [bookingPath, "/admin/crm/day", "/admin/crm/dashboard"])
+    await pageStatus(rotated, path, 200);
+  await testPage.goto(origin + "/admin/crm/day");
+  await testPage.locator("#crm2 h1").first().waitFor();
+  for (const path of [
+    "/admin/field",
+    "/admin/finance",
+    "/admin/settings/users",
+    "/admin/crm/website",
+  ]) {
+    await pageStatus(rotated, path, 404);
+    assert.equal(await testPage.locator('a[href="' + path + '"]').count(), 0);
+  }
+  await scoped("operations", "overview", 200);
+  const { id: manualLead } = await scoped("leads", "create", 200, {
+    firstName: "Manual",
+    requestedCode: "dryer",
+    requestKey: randomUUID(),
+    email: "manual@example.invalid",
+  });
+  const manualDetail = await scoped("operations", "detail", 200, {
+    id: manualLead,
+  });
+  await scoped("operations", "contact", 200, {
+    id: manualLead,
+    version: manualDetail.view.fields.version,
+    requestKey: randomUUID(),
+    outcome: "No answer",
+    note: "Synthetic",
+    nextStep: "Call back",
+    day: new Date(Date.now() + 172800000).toISOString().slice(0, 10),
+    time: "09:30",
+  });
+  const manualQueue = await scoped("operations", "overview", 200);
+  assert.ok(
+    manualQueue.calls.some(
+      (c) => c.id === manualLead && c.text.includes("09:30 ET"),
+    ),
+  );
+  assert.deepEqual(
+    (
+      await query(
+        `SELECT state::text,attempts FROM "OutboxEvent" WHERE "leadId"=$1 AND type='lead.followup'`,
+        [manualLead],
+      )
+    ).rows,
+    [{ state: "PENDING", attempts: 0 }],
+  );
+  await scoped("field", "board", 403);
+  await scoped("finance", "detail", 403);
+  await stop();
+  delete env.CRM_V2;
+  await start();
+  await pageStatus(rotated, "/admin/crm/dashboard", 200);
+  await pageStatus(rotated, bookingPath, 404);
+  await scoped("operations", "overview", 403);
+  await stop();
+  console.log(
+    "PASS restricted Owner desk off, incomplete, manual and disabled again",
+  );
+  delete env.OWNER_DESK_SCOPE;
+  delete env.TEST_OWNER_SCOPE;
+  env.CRM_V2 = "enabled";
+  for (const file of ["crm", "notification", "cms"])
+    await query(readFileSync("prisma/" + file + "-access.sql", "utf8"));
+  await start();
+  const { operationsSuite } = await import("./operations.mjs");
+  await operationsSuite({
+    origin,
+    owner: rotated,
+    page: testPage,
+    query,
+    pid: server.pid,
+  });
+  await testUI.close();
   assert.ok(
     !log.includes(password) &&
       !log.includes(invite.token) &&

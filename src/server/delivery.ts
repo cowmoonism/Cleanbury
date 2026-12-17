@@ -156,14 +156,17 @@ export function telegram(
       )
         return { code: "DELIVERED", receipt: String(data.result.message_id) };
       if (r.status === 429 || data?.error_code === 429) {
-        const seconds = data?.parameters?.retry_after;
-        return {
-          code: "RATE_LIMIT",
-          seconds:
-            Number.isSafeInteger(seconds) && seconds > 0
-              ? Math.min(seconds, 86401)
-              : 60,
-        };
+        const parameter = data?.parameters?.retry_after;
+        const header = r.headers.get("retry-after")?.trim() ?? "";
+        const delay = /^\d+$/.test(header)
+          ? Number(header)
+          : Math.ceil((Date.parse(header) - Date.now()) / 1000);
+        const seconds = Math.max(
+          Number.isInteger(parameter) && parameter > 0 ? parameter : 0,
+          delay > 0 ? delay : 0,
+        );
+        // Above the database's one-day retry budget, require operator review.
+        return { code: "RATE_LIMIT", seconds: Math.min(seconds || 60, 86401) };
       }
       if (r.status === 408) return { code: "TIMEOUT" };
       if (r.status >= 400 && r.status < 500) return { code: "DENIED" };
@@ -211,30 +214,56 @@ export async function processOne(
     "SELECT * FROM public.claim_delivery($1,$2::uuid)",
     [destination, probe ?? null],
   );
-  const job = rows[0];
-  if (!job) return false;
+  const callback =
+    !rows[0] && destination === "MOCK" && process.env.CRM_V2 === "enabled";
+  if (!rows[0] && !callback) return false;
+  const client = callback ? await db.connect() : undefined;
+  let job = rows[0];
+  let outcome: Result, wait: number, state: string;
   const began = Date.now();
-  const outcome = await deliver(job);
-  const wait = Math.max(
-    outcome.seconds ?? 0,
-    Math.min(3600, 5 * 2 ** Math.min(10, job.attempt - 1)) +
-      Math.floor(Math.random() * 5),
-  );
-  const result = await db.query(
-    "SELECT public.finish_delivery($1,$2,$3,$4,$5) AS state",
-    [job.event, job.token, outcome.code, wait, outcome.receipt ?? null],
-  );
+  try {
+    if (client) {
+      // MOCK only. Keep the claim's callback row lock through the local result
+      // so cancellation or rescheduling cannot commit between claim and send.
+      // Website sends always use a committed lease before any network I/O.
+      await client.query("BEGIN");
+      job = (await client.query<Claim>("SELECT * FROM public.claim_callback()"))
+        .rows[0];
+      if (!job) {
+        // An expired claim can have been marked ambiguous without a new job.
+        await client.query("COMMIT");
+        return false;
+      }
+    }
+    outcome = await deliver(job);
+    wait = Math.max(
+      outcome.seconds ?? 0,
+      Math.min(3600, 5 * 2 ** Math.min(10, job.attempt - 1)) +
+        Math.floor(Math.random() * 5),
+    );
+    const result = await (client ?? db).query(
+      "SELECT public.finish_delivery($1,$2,$3,$4,$5) AS state",
+      [job.event, job.token, outcome.code, wait, outcome.receipt ?? null],
+    );
+    state = result.rows[0].state;
+    if (client) await client.query("COMMIT");
+  } catch (error) {
+    if (client) await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client?.release();
+  }
   console.info(
     JSON.stringify({
       event: "delivery.attempt",
       destination,
       id: job.event,
       attempt: job.attempt,
-      state: result.rows[0].state,
+      state,
       category: outcome.code,
       durationMs: Date.now() - began,
     }),
   );
-  report?.(result.rows[0].state, outcome, wait);
+  report?.(state, outcome, wait);
   return true;
 }

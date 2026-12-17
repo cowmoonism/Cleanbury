@@ -1,4 +1,5 @@
 "use client";
+import { dollars } from "./operations.ts";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import type { Board } from "../server/crm/board.ts";
 import { BrandImage } from "../brand/image.tsx";
@@ -13,6 +14,7 @@ import {
   fieldSteps,
   nextStages,
   validDay,
+  local,
 } from "./time.ts";
 import "./workspace.css";
 import "./dispatch.css";
@@ -25,6 +27,9 @@ type Edit = {
   visit?: Visit;
   job?: Job;
   history?: Board["events"];
+  checklist?: Board["checklist"];
+  report?: Board["report"];
+  correction?: Board["correction"];
   status?: string;
 };
 const modes = {
@@ -54,12 +59,21 @@ const dateText = (s: string, month = false) =>
     ...(month ? { year: "numeric" } : { weekday: "short", day: "numeric" }),
   });
 async function api(action: string, data: Data) {
-  const res = await fetch("/api/crm", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ area: "dispatch", action, ...data }),
-  });
-  const body = await res.json();
+  let res, body;
+  try {
+    res = await fetch("/api/crm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ area: "dispatch", action, ...data }),
+    });
+    body = await res.json();
+  } catch {
+    throw Error(
+      action === "read"
+        ? "Connection lost. Reload to check the schedule."
+        : "Connection lost. Your entries are here. Check the schedule before retrying.",
+    );
+  }
   if (!res.ok) throw Error(body.error || "Refresh and check access.");
   return body as Board;
 }
@@ -77,6 +91,9 @@ function interval(t: Tech, d: string) {
         ].join(" · ");
 }
 export function Dispatch({
+  modern = false,
+  initialDay = "",
+  selected = "",
   restricted = false,
   role,
   user,
@@ -89,16 +106,20 @@ export function Dispatch({
   section: string;
   focus: string;
   restricted?: boolean;
+  modern?: boolean;
+  initialDay?: string;
+  selected?: string;
   techId: string;
 }) {
   const field = role === "TECHNICIAN",
     people = section === "technicians",
     canManage = role !== "DISPATCHER" && !field;
   const [query, setQuery] = useState<Data>(() => ({
-    day: today(),
+    day: validDay(initialDay) ? initialDay : today(),
     mode: field ? "upcoming" : "day",
     ...(field ? {} : { focus, tech: techId }),
   }));
+  const [recent, setRecent] = useState("");
   const [data, setData] = useState<Board>(),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -110,13 +131,20 @@ export function Dispatch({
     setData(undefined);
     setError("");
     setNotice("");
+    setRecent("");
     setQuery({ ...query, page: "1", ...q });
   };
   useEffect(() => {
     let live = true;
     api("read", query)
       .then((r) => {
-        if (live) setData(r);
+        if (live) {
+          setData(r);
+          if (!revision && selected && query.day === initialDay) {
+            const found = r.visits.find((a) => a.id === selected);
+            if (found) void inspect(found);
+          }
+        }
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -130,7 +158,25 @@ export function Dispatch({
       dialog.current.showModal();
   }, [edit]);
   const bookingKey = useRef("");
+  const unsaved = useRef(false);
+  useEffect(() => {
+    function guard(e: BeforeUnloadEvent) {
+      if (unsaved.current) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, []);
+  function discard() {
+    if (unsaved.current && !confirm("Discard unsaved visit changes?"))
+      return false;
+    unsaved.current = false;
+    return true;
+  }
   function open(x: Edit) {
+    if (!discard()) return;
     bookingKey.current = "";
     setError("");
     setNotice("");
@@ -144,12 +190,16 @@ export function Dispatch({
         kind: "Visit details",
         visit: details.visits[0],
         history: details.events,
+        checklist: details.checklist,
+        report: details.report,
+        correction: details.correction,
       });
     } catch {
       setError("Could not open this visit. Refresh the schedule.");
     }
   }
   function close() {
+    if (!discard()) return;
     dialog.current?.close();
     setEdit(undefined);
     setError("");
@@ -160,6 +210,7 @@ export function Dispatch({
     setError("");
     try {
       await api(action, b);
+      unsaved.current = false;
       close();
       setData(undefined);
       setQuery((q) => ({
@@ -168,6 +219,7 @@ export function Dispatch({
         ...(field ? {} : { focus: "" }),
       }));
       reload((n) => n + 1);
+      setRecent(modern && edit?.visit ? edit.visit.id : "");
       setNotice("Changes saved.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Refresh and retry.");
@@ -230,6 +282,7 @@ export function Dispatch({
       <button
         className={"slot " + a.stage + (warning ? " issue" : "")}
         key={a.id}
+        data-selected={a.id === selected}
         onClick={() => inspect(a)}
       >
         <strong>
@@ -366,7 +419,9 @@ export function Dispatch({
                   ? "My schedule"
                   : people
                     ? "Technicians"
-                    : "Dispatch Center"}
+                    : modern
+                      ? "Calendar"
+                      : "Dispatch Center"}
               </h1>
             </div>
             <div className="buttons">
@@ -385,6 +440,27 @@ export function Dispatch({
               )}
             </div>
           </div>
+          {notice && (
+            <div className="buttons">
+              <p role="status">{notice}</p>
+              {recent && (
+                <>
+                  <button
+                    onClick={() =>
+                      void api("read", { id: recent })
+                        .then((r) => inspect(r.visits[0]))
+                        .catch(() =>
+                          setError("Refresh the schedule to check the visit."),
+                        )
+                    }
+                  >
+                    Reopen visit
+                  </button>
+                  <a href="/admin/crm/day">My Day</a>
+                </>
+              )}
+            </div>
+          )}
           <section className="sheet controls" aria-label="Calendar controls">
             <div className="buttons">
               <button
@@ -491,7 +567,7 @@ export function Dispatch({
             )}
           </section>
           {!edit && errorBox}
-          {notice && <p role="status">{notice}</p>}
+
           {!data && !error && <p role="status">Loading schedule…</p>}
           {data && (
             <>
@@ -683,6 +759,9 @@ export function Dispatch({
           {data && edit && (
             <dialog
               ref={dialog}
+              onChange={() => {
+                if (modern) unsaved.current = true;
+              }}
               aria-labelledby="edit-title"
               onCancel={(e) => {
                 e.preventDefault();
@@ -837,6 +916,37 @@ export function Dispatch({
                 <>
                   <span className={"state " + v.stage}>{pretty(v.stage)}</span>
                   <h3>{v.service}</h3>
+                  {modern && (
+                    <>
+                      <p>
+                        Manual travel buffers · no routing estimate{" "}
+                        {v.amount !== undefined
+                          ? " · Preliminary " + dollars(v.amount)
+                          : ""}
+                      </p>
+                      <div className="actions">
+                        {v.contact?.startsWith("+") && (
+                          <>
+                            <a href={"tel:" + v.contact}>Call</a>
+                            <a href={"sms:" + v.contact}>Text</a>
+                          </>
+                        )}
+                        <a
+                          target="_blank"
+                          rel="noreferrer"
+                          href={
+                            "https://www.google.com/maps/dir/?api=1&destination=" +
+                            encodeURIComponent(v.address)
+                          }
+                        >
+                          Directions
+                        </a>
+                        <a href={"/admin/crm/jobs/" + v.jobId}>
+                          Job &amp; additions
+                        </a>
+                      </div>
+                    </>
+                  )}
                   <p>
                     {v.day} · {v.time} - {v.end} ET · {v.duration} min
                   </p>
@@ -848,6 +958,19 @@ export function Dispatch({
                     <br />
                     {v.address}
                   </p>
+                  {!field &&
+                    !["COMPLETED", "NO_SHOW", "CANCELLED"].includes(
+                      v.stage,
+                    ) && (
+                      <p>
+                        <a href={"/admin/crm/properties/" + v.propertyId}>
+                          {v.confirmed
+                            ? "Address confirmed"
+                            : "Confirm Service Address"}
+                        </a>
+                        {!v.confirmed && " · Review before travel."}
+                      </p>
+                    )}
                   <p>{v.instructions}</p>
                   <p>{v.notes}</p>
                   {v.preference && <p>Customer preference · {v.preference}</p>}
@@ -871,6 +994,222 @@ export function Dispatch({
                       </a>
                     </p>
                   )}
+                  {v.own &&
+                  v.stage === "IN_PROGRESS" &&
+                  edit.checklist?.length ? (
+                    <form
+                      method="post"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const f = new FormData(e.currentTarget),
+                          list = edit.checklist!;
+                        const results = list
+                          .flatMap((t) => t.items)
+                          .map((_, i) => ({
+                            result: String(f.get("result" + i)),
+                            comment: String(f.get("comment" + i)),
+                            photo: "",
+                          }));
+                        const report = {
+                          results,
+                          services: f.getAll("done"),
+                          notes: f.get("notes"),
+                          incomplete: f.get("incomplete"),
+                          problems: f.get("problems") || "",
+                          suggestions: f.get("suggest")
+                            ? [
+                                {
+                                  service: f.get("suggest"),
+                                  issue: f.get("issue"),
+                                  comment: f.get("recommend"),
+                                  photo: "",
+                                },
+                              ]
+                            : [],
+                        };
+                        void save("submitWork", {
+                          ...version,
+                          templates: JSON.stringify(list.map((t) => t.version)),
+                          report: JSON.stringify(report),
+                        });
+                      }}
+                    >
+                      <h3>Complete Field Work</h3>
+                      {edit.checklist.map((t) => (
+                        <label key={t.code} className="crew">
+                          <input
+                            type="checkbox"
+                            value={t.code}
+                            name="done"
+                            defaultChecked={edit.correction?.services.includes(
+                              t.code,
+                            )}
+                          />
+                          {t.name} performed
+                        </label>
+                      ))}
+                      {edit.checklist
+                        .flatMap((t) => t.items)
+                        .map((item, i) => (
+                          <fieldset key={i}>
+                            <legend>{item.label}</legend>
+                            <label>
+                              Result
+                              <select
+                                name={"result" + i}
+                                defaultValue={
+                                  edit.correction?.results[i]?.result
+                                }
+                                required={item.required}
+                              >
+                                <option value="">Choose result</option>
+                                {["Done", "Not done", "Not applicable"].map(
+                                  (s) => (
+                                    <option key={s}>{s}</option>
+                                  ),
+                                )}
+                              </select>
+                            </label>
+                            <label>
+                              Comment for skipped or incomplete items
+                              <input
+                                name={"comment" + i}
+                                defaultValue={
+                                  edit.correction?.results[i]?.comment
+                                }
+                                maxLength={500}
+                              />
+                            </label>
+                          </fieldset>
+                        ))}
+                      <label>
+                        Work performed
+                        <textarea
+                          name="notes"
+                          defaultValue={edit.correction?.notes}
+                          required
+                          maxLength={1000}
+                        />
+                      </label>
+                      {modern && (
+                        <details>
+                          <summary>Problems &amp; recommendations</summary>
+                          <label>
+                            Problem
+                            <input
+                              name="problems"
+                              defaultValue={edit.correction?.problems}
+                              maxLength={500}
+                            />
+                          </label>
+                          <label>
+                            Recommended service
+                            <input
+                              name="suggest"
+                              defaultValue={
+                                edit.correction?.suggestions[0]?.service
+                              }
+                              maxLength={120}
+                            />
+                          </label>
+                          <label>
+                            Reason
+                            <input
+                              name="issue"
+                              defaultValue={
+                                edit.correction?.suggestions[0]?.issue
+                              }
+                              maxLength={240}
+                            />
+                          </label>
+                          <label>
+                            Recommendation
+                            <input
+                              name="recommend"
+                              defaultValue={
+                                edit.correction?.suggestions[0]?.comment
+                              }
+                              maxLength={240}
+                            />
+                          </label>
+                        </details>
+                      )}
+                      <label>
+                        Unable to complete / return visit required
+                        <textarea
+                          name="incomplete"
+                          defaultValue={edit.correction?.incomplete}
+                          maxLength={1000}
+                        />
+                      </label>
+                      <button disabled={busy}>Complete Field Work</button>
+                    </form>
+                  ) : null}
+                  {v.own && edit.report && (
+                    <form
+                      method="post"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void save("approveMyWork", {
+                          ...version,
+                          confirm: "yes",
+                        });
+                      }}
+                    >
+                      <h3>Review your work</h3>
+                      <p>{edit.report.notes}</p>
+                      <p>{edit.report.problems}</p>
+                      {edit.report.suggestions.map((r, i) => (
+                        <p key={i}>
+                          {r.service} · {r.issue} · {r.comment}
+                        </p>
+                      ))}
+                      <p>{edit.report.incomplete}</p>
+                      <p>
+                        Performed: {edit.report.services.join(", ") || "None"}
+                      </p>
+                      {edit.report.results.map((r, i) => (
+                        <p key={i}>
+                          {edit.checklist?.flatMap((t) => t.items)[i]?.label} ·{" "}
+                          {r.result || "Optional"} {r.comment}
+                        </p>
+                      ))}
+                      <label className="crew">
+                        <input type="checkbox" required />I reviewed my report.
+                        Complete this visit only. The job stays open.
+                      </label>
+                      <button disabled={busy}>Approve My Work</button>
+                    </form>
+                  )}
+                  {modern && v.own && edit.report && (
+                    <details>
+                      <summary>Correct my report before approval</summary>
+                      <form
+                        method="post"
+                        onSubmit={(e) => submit(e, "correctMyWork", version)}
+                      >
+                        <label>
+                          Reason for correction
+                          <textarea required name="reason" maxLength={500} />
+                        </label>
+                        <p>
+                          The submitted revision stays in history. Reopen the
+                          visit to edit and resubmit.
+                        </p>
+                        <button disabled={busy}>Return to field work</button>
+                      </form>
+                    </details>
+                  )}
+                  {restricted &&
+                    !v.own &&
+                    ["IN_PROGRESS", "PAUSED", "ARRIVED", "EN_ROUTE"].includes(
+                      v.stage,
+                    ) && (
+                      <p>
+                        Owner assignment required. Link your actual profile
+                        under Technicians and confirm the service address.
+                      </p>
+                    )}
                   <div className="buttons">
                     {!field && ["SCHEDULED", "CONFIRMED"].includes(v.stage) && (
                       <>
@@ -907,7 +1246,11 @@ export function Dispatch({
                             open({ kind: "Change status", visit: v, status: s })
                           }
                         >
-                          {s === "CANCELLED" ? "Cancel visit" : pretty(s)}
+                          {s === "IN_PROGRESS" && v.own && v.stage === "ARRIVED"
+                            ? "Start Visit"
+                            : s === "CANCELLED"
+                              ? "Cancel visit"
+                              : pretty(s)}
                         </button>
                       ))}
                   </div>
@@ -932,6 +1275,15 @@ export function Dispatch({
                   <p>
                     Change {v?.ref} to {pretty(edit.status!)}?
                   </p>
+                  {modern &&
+                    v &&
+                    ["ARRIVED", "IN_PROGRESS"].includes(edit.status!) &&
+                    v.day + " " + v.time > local(new Date()) && (
+                      <p role="status">
+                        This visit is scheduled for {v.time} ET. Confirm the
+                        customer is ready for an early start.
+                      </p>
+                    )}
                   {["CANCELLED", "NO_SHOW"].includes(edit.status!) && (
                     <label>
                       Reason
@@ -1024,6 +1376,13 @@ export function Dispatch({
                   </small>
                   <fieldset>
                     <legend>Technicians · leave blank for unassigned</legend>
+                    {data.operator && !data.ownerProfile && (
+                      <p>
+                        Link My Owner account to your profile under{" "}
+                        <a href="/admin/crm/technicians">Technicians</a> and set
+                        working hours to assign yourself.
+                      </p>
+                    )}
                     {data.team
                       .filter((x) => x.enabled)
                       .map((x) => (
@@ -1034,6 +1393,7 @@ export function Dispatch({
                             value={x.id}
                             defaultChecked={v?.crew.some((a) => a.id === x.id)}
                           />
+                          {x.id === data.ownerProfile ? "Assign to me · " : ""}
                           {x.name} · {x.regions}
                         </label>
                       ))}

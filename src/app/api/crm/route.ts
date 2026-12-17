@@ -1,13 +1,12 @@
-import { liveAreas, local } from "../../../server/launch.ts";
+import { operations, enabled } from "../../../server/crm/operations.ts";
+import { restrictedCRM } from "../../../server/crm/operator.ts";
+import { liveAreas } from "../../../server/launch.ts";
 import { earlyResponse } from "../../../server/request-budget.ts";
-import { finance } from "../../../server/crm/finance.ts";
-import { pdf } from "../../../server/crm/pdf.ts";
 import { critical, access } from "../../../crm/finance.ts";
 import { limit } from "../../../server/staff/handler.ts";
 import { verifyPassword } from "better-auth/crypto";
 import { scan } from "../../../server/scan.ts";
-import { portal } from "../../../server/crm/portal.ts";
-import { sanitize, type Upload } from "../../../server/crm/field-storage.ts";
+import type { Upload } from "../../../server/crm/field-storage.ts";
 import { randomUUID } from "node:crypto";
 import { connect, type Database } from "../../../server/database.ts";
 import { current, staff, lock, audit } from "../../../server/staff/runtime.ts";
@@ -15,6 +14,7 @@ import { board } from "../../../server/crm/board.ts";
 import {
   plans,
   writeSchedule,
+  SlotConflict,
   Conflict,
 } from "../../../server/crm/schedule.ts";
 import { retry } from "../../../server/crm/deliveries.ts";
@@ -56,7 +56,8 @@ async function parse(req: Request) {
         v.length <=
           (body.area === "finance" && key === "lines"
             ? 40000
-            : body.area === "field" && ["report", "items"].includes(key)
+            : (body.area === "field" || body.area === "dispatch") &&
+                ["report", "items"].includes(key)
               ? 100000
               : 2000) &&
         !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v),
@@ -96,6 +97,7 @@ export async function POST(req: Request) {
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
     if (
+      area !== "operations" &&
       area !== "finance" &&
       area !== "field" &&
       area !== "dispatch" &&
@@ -103,8 +105,10 @@ export async function POST(req: Request) {
     )
       throw Error();
     if (
-      !local(process.env) &&
-      (!liveAreas.includes(area) || image || session.user.role !== "OWNER")
+      restrictedCRM() &&
+      ((!liveAreas.includes(area) && !(area === "operations" && enabled())) ||
+        image ||
+        session.user.role !== "OWNER")
     )
       throw Error();
     if (area === "finance") {
@@ -149,11 +153,42 @@ export async function POST(req: Request) {
           select: { user: { select: { role: true } } },
         });
         const role = live.user.role;
-        if (!local(process.env) && role !== "OWNER") throw Error();
+        if (restrictedCRM() && role !== "OWNER") throw Error();
+        if (area === "operations")
+          return operations(tx, session.user.id, role, action, data);
+        if (
+          enabled() &&
+          area === "leads" &&
+          ["convert", "status"].includes(action)
+        )
+          throw new Invalid("Use contact history or Book job.");
+        if (
+          enabled() &&
+          ((area === "jobs" &&
+            action === "create" &&
+            data.codes
+              ?.split(",")
+              .some((c) => ["fresh-home", "deodorize"].includes(c))) ||
+            (area === "leads" && action === "createJob"))
+        )
+          throw new Invalid("Use Book job to review this service.");
+        if (
+          enabled() &&
+          area === "jobs" &&
+          action === "status" &&
+          data.status !== "IN_PROGRESS"
+        )
+          throw new Invalid("Use Owner job closeout.");
         if (area === "finance")
-          return finance(tx, session.user.id, role, action, data);
+          return (await import("../../../server/crm/finance.ts")).finance(
+            tx,
+            session.user.id,
+            role,
+            action,
+            data,
+          );
         if (area === "field")
-          return portal(
+          return (await import("../../../server/crm/portal.ts")).portal(
             tx,
             session.user.id,
             session.id,
@@ -198,7 +233,9 @@ export async function POST(req: Request) {
     let file: Upload | undefined;
     if (image) {
       await execute("preflight");
-      file = await sanitize(req);
+      file = await (
+        await import("../../../server/crm/field-storage.ts")
+      ).sanitize(req);
     }
     const result = await execute(action, file);
     if (
@@ -214,7 +251,14 @@ export async function POST(req: Request) {
         correlation,
       );
       if ("print" in result && result.print)
-        return pdf(result.print, result.payment);
+        return (await import("../../../server/crm/pdf.ts")).pdf(
+          result.print as Parameters<
+            typeof import("../../../server/crm/pdf.ts").pdf
+          >[0],
+          result.payment as Parameters<
+            typeof import("../../../server/crm/pdf.ts").pdf
+          >[1],
+        );
     }
     if (
       area === "field" &&
@@ -246,6 +290,16 @@ export async function POST(req: Request) {
     } catch {
       return reply({ error: "Service unavailable." }, 503);
     }
+    if (unavailable(error))
+      return reply(
+        {
+          error:
+            "Connection interrupted. Review the record and retry the same action.",
+        },
+        503,
+      );
+    if (error instanceof SlotConflict)
+      return reply({ error: error.message, conflict: "slot" }, 409);
     if (error instanceof Conflict) return reply({ error: error.message }, 409);
     if (error instanceof Invalid) return reply({ error: error.message }, 400);
     return reply(
@@ -256,6 +310,22 @@ export async function POST(req: Request) {
       403,
     );
   }
+}
+
+function unavailable(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  const e = error as Error & {
+    code?: string;
+    meta?: { driverAdapterError?: { cause?: { originalCode?: string } } };
+  };
+  if (e.name !== "PrismaClientKnownRequestError") return false;
+  if (["P1001", "P1002", "P1017", "P2024"].includes(e.code || "")) return true;
+  return (
+    e.code === "P2039" &&
+    ["57P01", "57P02", "57P03", "08003", "08006"].includes(
+      e.meta?.driverAdapterError?.cause?.originalCode || "",
+    )
+  );
 }
 
 export function GET() {

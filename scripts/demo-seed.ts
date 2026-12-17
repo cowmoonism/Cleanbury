@@ -61,6 +61,7 @@ try {
         ...contact,
         ...address,
         confirmed: "yes",
+        version: "0",
         makeJob: "yes",
       });
       if (i === 2) continue;
@@ -68,9 +69,17 @@ try {
         where: { leadId: id },
         select: { id: true },
       });
-      await save("jobs", "status", { id: job.id, status: "IN_PROGRESS" });
+      await save("jobs", "status", {
+        id: job.id,
+        from: "OPEN",
+        status: "IN_PROGRESS",
+      });
       if (i === 0)
-        await save("jobs", "status", { id: job.id, status: "COMPLETED" });
+        await save("jobs", "status", {
+          id: job.id,
+          from: "IN_PROGRESS",
+          status: "COMPLETED",
+        });
     }
     return true;
   });

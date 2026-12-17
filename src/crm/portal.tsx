@@ -1051,7 +1051,26 @@ export function Portal({
                     </>
                   )}
                 </article>
-                {!tech && v.stage === "SUBMITTED" && (
+                {!tech && v.stage === "SUBMITTED" && v.ownSubmission && (
+                  <article>
+                    <h2>Your field report</h2>
+                    <p>
+                      Manager review is for someone else’s work. Use your
+                      assigned visit to review your own report.
+                    </p>
+                    <a
+                      href={
+                        "/admin/crm/dispatch?day=" +
+                        v.start.slice(0, 10) +
+                        "&visit=" +
+                        v.id
+                      }
+                    >
+                      Review my visit
+                    </a>
+                  </article>
+                )}
+                {!tech && v.stage === "SUBMITTED" && !v.ownSubmission && (
                   <article>
                     <h2>Review decision</h2>
                     <label>

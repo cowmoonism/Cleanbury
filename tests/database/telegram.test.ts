@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { telegram, type Claim } from "../../src/server/delivery.ts";
 import { verifyChannel } from "../../src/server/telegram-channel.ts";
 import {
   demoOrigin,
@@ -10,6 +11,57 @@ import {
   staticPreview,
   websiteMetadata,
 } from "../../src/server/origins.ts";
+
+test("Telegram rejects internal callbacks and respects the longest 429 pause", async () => {
+  const env = {
+    APP_ENV: "development",
+    INTAKE_DESTINATION: "TEST",
+    AUTH_BASE_URL: demoOrigin,
+    CRM_BASE_URL: demoOrigin,
+    TELEGRAM_NOTIFICATIONS_ENABLED: "true",
+    TELEGRAM_BOT_TOKEN: "111111:" + randomBytes(32).toString("hex"),
+    TELEGRAM_LEADS_CHAT_ID: "-10000000000",
+  };
+  const job: Claim = {
+    event: randomUUID(),
+    token: randomUUID(),
+    attempt: 1,
+    lead: randomUUID(),
+    ref: "CB-1234567890ABCDEF",
+    service: "Staff callback",
+    city: null,
+    region: null,
+    source: "internal",
+    status: "CONTACTED",
+    submitted: new Date(),
+  };
+  let requests = 0;
+  const send = telegram(env, async () => {
+    requests++;
+    return new Response(null, {
+      status: 429,
+      headers: { "Retry-After": "120" },
+    });
+  });
+  assert.deepEqual(await send(job), { code: "DENIED" });
+  assert.equal(requests, 0);
+  const website = { ...job, source: "website", service: "Air Duct Cleaning" };
+  assert.deepEqual(await send(website), { code: "RATE_LIMIT", seconds: 120 });
+  for (const [body, header, seconds] of [
+    [5, 90, 90],
+    [125, 30, 125],
+    [0, 0, 60],
+    [86405, 20, 86401],
+  ]) {
+    const transport = telegram(env, async () =>
+      Response.json(
+        { ok: false, parameters: { retry_after: body } },
+        { status: 429, headers: { "Retry-After": String(header) } },
+      ),
+    );
+    assert.deepEqual(await transport(website), { code: "RATE_LIMIT", seconds });
+  }
+});
 
 test("explicit origins and safe structured data", () => {
   const env = { APP_ENV: "development", AUTH_BASE_URL: demoOrigin };

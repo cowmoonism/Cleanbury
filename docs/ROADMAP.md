@@ -1,5 +1,9 @@
 # Development roadmap
 
+## CRM 2.0 integration
+
+The [RC2](CRM2_RC2.md) limited Owner projection is under [release review](CRM2_READINESS.md). Retain manual callbacks. Activate only after the production gates, then review observed capacity. Finance and staff expansion remain separate.
+
 ## Commercial scope
 
 Current operations supersede the historical closed-launch entries. Prioritize workstation independence, regular recovery exercises, native devices and measured capacity. Marketing is a separate decision after those checks. Keep payroll, live finance, field media, expanded staffing and unapproved treatments outside this release.

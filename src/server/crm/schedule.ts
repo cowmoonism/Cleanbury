@@ -1,4 +1,13 @@
 import "server-only";
+import {
+  v2,
+  operatorEnabled,
+  ownerSubmission,
+  ownerWork,
+  restrictedCRM,
+} from "./operator.ts";
+import { verified, siteFields, complete } from "./site.ts";
+import { templates } from "./checklist.ts";
 import { record } from "./field-log.ts";
 import { createHash } from "node:crypto";
 import type { Tx } from "../staff/runtime.ts";
@@ -15,9 +24,9 @@ import {
   openStages,
   hours,
 } from "../../crm/time.ts";
-import { check, fields, id, Invalid } from "./mutations.ts";
+import { check, fields, id, Conflict } from "./mutations.ts";
 
-export class Conflict extends Invalid {}
+export { Conflict };
 function requireFree(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Conflict(message);
 }
@@ -45,7 +54,13 @@ export const employee = {
 };
 export const present = {
   active: true,
-  OR: [{ userId: null }, { user: employee }],
+  OR: [
+    { userId: null },
+    { user: employee },
+    ...(operatorEnabled()
+      ? [{ user: { ...employee, role: "OWNER" as const } }]
+      : []),
+  ],
 };
 export const rules = {
   where: { removed: null },
@@ -116,6 +131,10 @@ function slot(b: Data) {
     instructions: b.instructions || "",
   };
 }
+export class SlotConflict extends Conflict {}
+function requireSlot(ok: unknown, message: string) {
+  if (!ok) throw new SlotConflict(message);
+}
 async function available(
   tx: Tx,
   s: Slot,
@@ -128,12 +147,12 @@ async function available(
     where: { id: { in: crew }, ...present },
     include: { hours: rules },
   });
-  requireFree(
+  requireSlot(
     team.length === crew.length,
     "Choose active technicians with valid staff access.",
   );
   for (const t of team)
-    requireFree(
+    requireSlot(
       within(s, t.hours.map(civil)),
       t.name +
         " is outside working hours or unavailable. Check breaks and travel buffers.",
@@ -153,7 +172,7 @@ async function available(
   });
   for (const other of neighbors) {
     const [c, d] = buffered(other);
-    requireFree(
+    requireSlot(
       d <= a || b <= c,
       (jobId === other.jobId ? "This job" : "A technician") +
         " already has an overlapping visit or travel buffer at " +
@@ -192,6 +211,20 @@ export async function writeSchedule(
     });
     await tx.recordNote.create({ data: { activityId: a.id, body } });
   }
+  if (
+    action === "submitWork" ||
+    action === "approveMyWork" ||
+    (v2() && action === "correctMyWork")
+  ) {
+    const result = await ownerWork(tx, actor, role, action, b);
+    await audit(
+      "jobs",
+      result.jobId,
+      "visit_status",
+      result.id + " " + result.summary,
+    );
+    return result.id;
+  }
   if (action === "profile" || action === "hours") {
     const create = action === "profile" && !b.id;
     if (action === "profile") authorize(leadsTeam(role));
@@ -217,7 +250,13 @@ export async function writeSchedule(
             t?.userId === b.userId,
         );
         await tx.user.findFirstOrThrow({
-          where: { id: b.userId, ...employee },
+          where: {
+            id: b.userId,
+            ...employee,
+            ...(operatorEnabled() && actor === b.userId && role === "OWNER"
+              ? { role: "OWNER" }
+              : {}),
+          },
           select: { id: true },
         });
         requireFree(
@@ -430,7 +469,12 @@ export async function writeSchedule(
     where: { id: jobId },
     select: {
       stage: true,
-      property: { select: { customer: { select: { archivedAt: true } } } },
+      property: {
+        select: {
+          ...siteFields,
+          customer: { select: { archivedAt: true, phone: true, email: true } },
+        },
+      },
     },
   });
   requireFree(
@@ -448,6 +492,78 @@ export async function writeSchedule(
       "This status change is unavailable.",
     );
     if (field) authorize(fieldSteps.includes(b.status));
+    if (!["CANCELLED", "NO_SHOW", "PAUSED"].includes(b.status)) {
+      check(
+        complete(job.property) &&
+          !!(job.property.customer.email || job.property.customer.phone),
+        "Please enter the complete service address before confirming this appointment.",
+      );
+      check(
+        verified(job.property),
+        b.status === "CONFIRMED"
+          ? "Please confirm the service address before confirming this appointment."
+          : "Please confirm the service address before starting this visit.",
+      );
+    }
+    if (v2() && b.status === "CONFIRMED")
+      check(
+        old.start > now,
+        "Move this visit to a future time before confirming.",
+      );
+    if (b.status === "IN_PROGRESS") {
+      if (v2()) {
+        if (old.stage !== "PAUSED")
+          check(
+            local(old.start).slice(0, 10) === local(now).slice(0, 10),
+            "Start a visit on its scheduled Eastern date.",
+          );
+        requireFree(
+          !(await tx.visit.count({
+            where: {
+              stage: "IN_PROGRESS",
+              assignments: {
+                some: { released: null, technicianId: { in: previous } },
+              },
+            },
+          })),
+          "An assigned technician already has an active visit. Open My Day to resume or pause it.",
+        );
+      }
+      const assigned = await tx.technician.findMany({
+        where: { id: { in: previous } },
+        select: { userId: true, user: { select: { role: true } } },
+      });
+      const own =
+        role === "OWNER" &&
+        operatorEnabled() &&
+        assigned.length === 1 &&
+        assigned[0].userId === actor;
+      check(
+        own ||
+          (!restrictedCRM() &&
+            assigned.some((t) => t.user?.role === "TECHNICIAN")),
+        "Assign a linked technician or enable Owner-Operator and assign only yourself before starting.",
+      );
+      if (own) {
+        const prior =
+          v2() && old.stage === "PAUSED"
+            ? await ownerSubmission(tx, actor, old.id)
+            : undefined;
+        const list =
+          prior?.templates ??
+          (await templates(
+            tx,
+            await tx.jobLine.findMany({
+              where: { jobId },
+              select: { name: true, serviceCode: true },
+            }),
+          ));
+        check(
+          !list.some((t) => t.items.some((i) => i.photo)),
+          "A required photo cannot be collected in Owner mode. Review the checklist before starting.",
+        );
+      }
+    }
     check(
       previous.length || b.status === "CANCELLED",
       "Assign a technician first.",
@@ -492,6 +608,8 @@ export async function writeSchedule(
     "Select each technician once.",
   );
   const s = slot(b);
+  if (v2())
+    check(s.start > new Date(), "Choose a future visit time in Eastern time.");
   await available(tx, s, crew, jobId, old?.id);
   const changed = !old || +s.start !== +old.start || +s.end !== +old.end;
   const visit = old
@@ -499,7 +617,13 @@ export async function writeSchedule(
         where: { id: old.id, version: old.version },
         data: {
           ...s,
-          stage: changed || !crew.length ? "SCHEDULED" : old.stage,
+          stage:
+            changed ||
+            !crew.length ||
+            !verified(job.property) ||
+            previous.join() !== crew.join()
+              ? "SCHEDULED"
+              : old.stage,
           version: { increment: 1 },
         },
       })
