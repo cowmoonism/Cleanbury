@@ -220,3 +220,52 @@ test("narrow phones and tablets retain navigation and visible service links", as
     await expect(page).toHaveURL("/faq.html#warranty");
   }
 });
+
+test("estimate controls fit a narrow and shortened viewport and restore position", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  await expect(page.locator('meta[name="viewport"]')).not.toHaveAttribute(
+    "content",
+    /maximum-scale|user-scalable/,
+  );
+  await page.evaluate(() => window.scrollTo({ top: 390, behavior: "instant" }));
+  const trigger = page.locator(".mobilebar .quote");
+  await trigger.click();
+  const modal = page.locator("dialog");
+  for (const [width, height] of [
+    [320, 568],
+    [402, 350],
+    [844, 320],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(() =>
+        modal.evaluate((d) => {
+          const r = d.getBoundingClientRect();
+          return (
+            r.top >= 0 &&
+            r.bottom <= innerHeight + 1 &&
+            r.left >= 0 &&
+            r.right <= innerWidth + 1 &&
+            d.scrollWidth <= d.clientWidth &&
+            [...d.querySelectorAll("input,textarea,select")].every(
+              (c) =>
+                parseFloat(getComputedStyle(c).fontSize) >= 16 &&
+                c.getBoundingClientRect().right <= r.right + 1,
+            )
+          );
+        }),
+      )
+      .toBe(true);
+    const submit = modal.locator("[type=submit]");
+    await submit.focus();
+    await expect(submit).toBeInViewport();
+    await expect(modal.locator(".close")).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(390);
+});

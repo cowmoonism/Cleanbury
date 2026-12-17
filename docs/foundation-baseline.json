@@ -1,5 +1,5 @@
 {
-  "review_date": "2026-12-15",
+  "review_date": "2026-12-16",
   "original_baseline": "v0.2.0 (unchanged docs/baseline-manifest.json)",
   "intentional_changes": [
     "Four h2 page headings promoted to h1 with matching typography",
@@ -11,7 +11,8 @@
     "Reviewed client content, treatment boundaries, discount examples, service commitments and annual maintenance styles",
     "Approved public logo, application icons and responsive sizes",
     "Local opt-in website intake and accessible request fields",
-    "Explicit HTTPS intake marker, signed form challenge, service consent and policy links on the launch projection"
+    "Explicit HTTPS intake marker, signed form challenge, service consent and policy links on the launch projection",
+    "Responsive estimate fields, keyboard viewport, scroll restoration, service availability and live footer styling"
   ],
   "files": {
     "about.html": "9fa73e401e0770d09bcbaeaa36569600e9223170345016c8faeb232ffac1a3f9",
@@ -23,8 +24,8 @@
     "assets/cleanbury-48.png": "4d2a6fbf58a3d1038d9268b5420066cbc5a73f5a6e44efebba42e73999f9c343",
     "assets/cleanbury-512.png": "40b38c9a41f8a91ec50e95335442e9c5b9a163d50174cf06919b221ea525038e",
     "assets/cleanbury.webp": "860dc83238aa84a534d49b3d2cecccc3fadc9fd6cb4169101ab28d13a29a6927",
-    "assets/main.js": "fd5b884eee9a72e9ca8f2f0292c8002be432f38133c29aac20c00d79a619b28a",
-    "assets/styles.css": "45ca9862d955b99745b2bf9d8f27dcdc7f67698d32b279194305f3a278890cce",
+    "assets/main.js": "d958ded230fa9efed361218ced9804b2ff9eeb78370efcb5e4454d7a79f9e2ba",
+    "assets/styles.css": "392d2c591fb52f65a38b91c05f1464250826fc268633ee743f4f447c12b5d881",
     "blower-motor-cleaning.html": "03d86bdd2b3db6114dd1125967cfc917d6506ce013c85b2ae06d66c6733d9ed7",
     "chimney-camera-inspection.html": "1e88329709269457ad2d283a3bf6afc3d28abf4f9391e876c12b5883ddc94003",
     "chimney-cap-replacement.html": "0f80ce505475b0ca6698e9bd2772c94b836953c248273203a80cced1ac7ebe40",

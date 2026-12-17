@@ -4,27 +4,78 @@ const status = document.getElementById("form-status");
 const menu = document.querySelector(".menu");
 const nav = document.getElementById("nav");
 let quoteTrigger;
+let pageTop;
+const heading = document.createElement("div");
+heading.className = "quote-heading";
+const inner = dialog.querySelector(".modal-inner");
+inner.prepend(heading);
+heading.append(dialog.querySelector(".close"), dialog.querySelector("h2"));
+const viewport = globalThis.visualViewport;
+function fitDialog() {
+  if (!dialog.open || !viewport) return;
+  // Follow the keyboard, but leave pinch zoom entirely to the browser.
+  if (viewport.scale !== 1) {
+    dialog.style.removeProperty("--viewport-height");
+    dialog.style.removeProperty("--viewport-top");
+    return;
+  }
+  dialog.style.setProperty("--viewport-height", viewport.height + "px");
+  dialog.style.setProperty("--viewport-top", viewport.offsetTop + "px");
+  const field = document.activeElement;
+  if (!dialog.contains(field) || field === dialog || field.matches(".close"))
+    return;
+  const box = field.getBoundingClientRect();
+  const area = dialog.getBoundingClientRect();
+  const clearance = heading.offsetHeight + 10;
+  if (box.bottom > area.bottom - 12)
+    dialog.scrollTop += box.bottom - area.bottom + 12;
+  else if (box.top < area.top + clearance)
+    dialog.scrollTop -= area.top + clearance - box.top;
+}
+const updateDialog = () => globalThis.requestAnimationFrame(fitDialog);
+viewport?.addEventListener("resize", updateDialog);
+viewport?.addEventListener("scroll", updateDialog);
+dialog.addEventListener("focusin", updateDialog);
 document.querySelectorAll(".quote").forEach((button) => {
-  button.addEventListener("click", () => {
+  button.addEventListener("click", (event) => {
+    if (dialog.open) return;
+    closeMenu();
+    quoteTrigger = button;
+    pageTop = globalThis.scrollY;
+    document.body.style.setProperty("--page-offset", -pageTop + "px");
+    document.body.classList.add("quote-open");
     if (form.getAttribute("aria-busy") === "true") {
       dialog.showModal();
+      fitDialog();
       status.focus();
       return;
     }
     form.hidden = false;
     status.classList.remove("received");
-    quoteTrigger = button;
     status.textContent = "";
     document.getElementById("service-select").value =
       button.dataset.service || "";
     dialog.showModal();
-    form.elements.namedItem("name").focus();
+    dialog.scrollTop = 0;
+    fitDialog();
+    if (
+      event.detail === 0 ||
+      !globalThis.matchMedia("(pointer: coarse)").matches
+    )
+      form.elements.namedItem("name").focus({ preventScroll: true });
   });
 });
 document
   .querySelector(".close")
   .addEventListener("click", () => dialog.close());
-dialog.addEventListener("close", () => quoteTrigger?.focus());
+dialog.addEventListener("close", () => {
+  if (dialog.open) return;
+  document.body.classList.remove("quote-open");
+  document.body.style.removeProperty("--page-offset");
+  if (pageTop !== undefined)
+    globalThis.scrollTo({ top: pageTop, behavior: "instant" });
+  quoteTrigger?.focus({ preventScroll: true });
+});
 dialog.addEventListener("keydown", (event) => {
   if (event.key !== "Tab") return;
   const controls = [
@@ -95,7 +146,7 @@ if (
       if (!config?.services?.length) return;
       const services = document.getElementById("service-select");
       const lookup = new Map(config.services.map((s) => [s.name, s.code]));
-      lookup.set("Air Duct Sanitizing", "sanitize");
+      if (!online) lookup.set("Air Duct Sanitizing", "sanitize");
       const chosen = services.value;
       services.replaceChildren(
         new Option("Select a service", ""),
@@ -111,6 +162,12 @@ if (
       phone.required = false;
       phone.parentElement.firstChild.textContent = "Phone";
       phone.maxLength = 32;
+      if (online) {
+        const email = form.elements.namedItem("email");
+        email.parentElement.firstChild.textContent = "Email";
+        email.removeAttribute("placeholder");
+        phone.removeAttribute("placeholder");
+      }
       const zip = form.elements.namedItem("zip");
       zip.required = false;
       const submit = form.querySelector('[type="submit"]');
