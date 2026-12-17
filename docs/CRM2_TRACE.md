@@ -2,7 +2,7 @@
 
 This independent source review maps the two ID sets in [the business audit](CRM_BUSINESS_AUDIT.md) to executable assertions in commit `6d6dc4b` (PR #27). Line numbers refer to that commit. Use `git show 6d6dc4b:tests/staff/operator.mjs` to inspect the original source if the integration changes a test. Requirements covered include R-04, R-05, R-07 through R-09, R-11 through R-13 and R-17.
 
-**Execution status for this review is NOT VERIFIED for every row.** It is a source map. Check the candidate run log and database observations separately before assigning a runtime PASS. The private historical S replay in the audit was outside this review. A suite name alone does not prove a scenario. PARTIAL identifies a narrower assertion. NOT VERIFIED indicates missing evidence for the requested behavior. SIMULATED refers to isolated internal workflows only. No real messages, charges, changes to hosted data or credentials are needed.
+**The first two tables describe the historical baseline before integration. See candidate results below for actual execution.** Check the candidate run log and database observations separately before assigning a runtime PASS. The private historical S replay in the audit was outside this review. A suite name alone does not prove a scenario. PARTIAL identifies a narrower assertion. NOT VERIFIED indicates missing evidence for the requested behavior. SIMULATED refers to isolated internal workflows only. No real messages, charges, changes to hosted data or credentials are needed.
 
 ## Previous 35 cases
 
@@ -81,3 +81,87 @@ Keep the original reference and working values separate. Revalidate ownership, l
 Use Eastern civil dates with explicit DST validation. The legacy fixed 10 AM appointment on the current date can already be in the past. A deterministic isolated clock must preserve the live guard. Calendar availability and the ability to start work are different checks. Apply the active-worker invariant on first start, resume and a rejected report's return to field work.
 
 Only 907 single-state Census ZIP proxies are documented in [statewide coverage](STATEWIDE.md). A missing hint does not establish an out-of-area property. Distinguish incomplete, mismatch requiring review and explicitly confirmed. Verify leading zeros, a known mismatch and an unlisted but reviewed location. Never price travel from the lookup.
+
+## Candidate results
+
+Results refer to synthetic data. PASS indicates an observed assertion or workflow, PARTIAL records a narrower path, SIMULATED uses controlled time, financial or messaging inputs. BLOCKED marks a disabled capability. NOT VERIFIED indicates missing evidence. Results do not certify an operating deployment.
+
+| Prior case | Result | Candidate evidence beyond the historical map |
+|---|---|---|
+| 01 | PASS | web form without a street through job close |
+| 02 | PASS | email-only submission |
+| 03 | PARTIAL | phone-only manual intake and normalized storage |
+| 04 | PASS | No answer retained with a scheduled callback |
+| 05 | PASS | tomorrow 09:30 ET and snooze to 09:45 |
+| 06 | PASS | partial and final refusals require reasons |
+| 07 | PARTIAL | returning inquiry immediately, no month-long wait |
+| 08 | PASS | two properties with one customer and retained typed street |
+| 09 | PASS | two people deliberately sharing a phone |
+| 10 | PASS | original location retained on completed records |
+| 11 | SIMULATED | inbound call logged as a note |
+| 12 | SIMULATED | inbound SMS logged as a note |
+| 13 | PASS | preliminary amount before a financial record |
+| 14 | PASS | standard $279 package and commercial individual scope |
+| 15 | PARTIAL | multiple service lines in legacy test, separate duct and dryer totals need follow-up |
+| 16 | PASS | absent address and mismatched customer/property |
+| 17 | PASS | edited address invalidates confirmation |
+| 18 | PASS | single Owner with linked worker profile |
+| 19 | PASS | overlap rejected in mobile dialog and transaction |
+| 20 | PASS | manual buffers and adjacency in staff suite |
+| 21 | PASS | mobile move with reason, no field reset on conflict |
+| 22 | PASS | visit and job cancellation, linked requalification |
+| 23 | PASS | NO_SHOW retains reason |
+| 24 | PASS | staff recommendation review |
+| 25 | PASS | explicit approval then active visit performance and approval |
+| 26 | PASS | customer withdrawal with retained approval, synthetic declined finance proposal |
+| 27 | PARTIAL | rebooked return slot, second field approval not replayed |
+| 28 | PASS | job completed with no financial document |
+| 29 | SIMULATED | partial payment in test ledger |
+| 30 | SIMULATED | settlement in test ledger |
+| 31 | SIMULATED | linked reversal tests only |
+| 32 | PARTIAL | two future reminders including next year, no annual live visit |
+| 33 | PASS | repeated booking after committed response loss |
+| 34 | PARTIAL | forced failure and late booking rejection with unchanged counts, no infrastructure outage |
+| 35 | PASS | two independent pages, stale version rejected |
+
+### Owner workflow set
+
+The 25 rows above map directly by ID to the restricted operator suite and the integrated run. 01–19 PASS on the respective baseline assertions, including address invalidation and replay. 20 PASS for date filters and timed callbacks. 21 PASS for restart, SIMULATED across midnight. 22 PASS for forced rollback, NOT VERIFIED for a physical database outage. 23 PASS with zero finance records. 24 PASS with finance denied under restricted grants. 25 SIMULATED locally. The restricted test runs with the new desk disabled. These are not 25 separate human sessions.
+
+### Integrated workflows
+
+| Case | Status | Evidence |
+|---|---|---|
+| A | PASS | Actual browser intake without a street, contact, verified booking, Calendar, arrival, start, submit, approve and separate close. Appointment date advanced in the fixture. |
+| B | SIMULATED | Real rows and one MOCK delivery after advancing the due time, successful conversation logged. |
+| C | PASS | Existing customer, two sites. Entering the street before linking preserves it. |
+| D | PASS | Fresh Home Bundle for 950 sq ft, one HVAC system and a standard vent. |
+| E | PASS | Individual synthetic quote for 3,200 sq ft commercial property with three systems and no date. |
+| F | PASS | 409 conflict, entered time retained and later rescheduled. |
+| G | PASS | Cancellation preserved, new appointment ID, job cancelled and linked successor created. |
+| H | PASS | Proposal, consent, stale visit refusal, performance and approved report. Separate withdrawal before execution. Calendar total 31400 cents. |
+| I | PASS | Two pages tried to change the same job. The stale one was refused. |
+| J | PASS | Discarded successful HTTP response, retried same intent and checked one linked job and visit. |
+| K | PASS | Reload during active work, after callback and after close. |
+| L | PASS | Single Owner selectable and preassigned, with separate field approval. |
+| M | PARTIAL | Multiple staff schedules, crew database guard and concurrent planner tests. No live simultaneous crew trial. |
+| N | SIMULATED | Shifted an active fixture to yesterday, resumed via My Day and approved. No overnight wait. |
+| O | PARTIAL | Chromium workflow repeated at 320, 360, 375, 390, 393, 402, 414 and 430 px. Automated workday with isolated fixture and SQL checks. No physical keyboard or independent human workday. |
+
+### Revision 2 findings
+
+| Finding | Status | Boundary |
+|---|---|---|
+| CRM-01 | PASS | Exclusive crew trigger and common start service, continuation across dates. |
+| CRM-02 | PASS | Linking preserves a typed address. A deliberate site replacement needs confirmation. |
+| CRM-03 | PASS | Partial keeps callbacks, final cancels them, successor preserves closed record. |
+| CRM-04 | PASS | Past booking rejected after conversion steps and related counts unchanged. Create, move and confirmation share server time rules. |
+| CRM-05 | PARTIAL | Original, current and performed services separated. Replace an unstarted cancelled scope via linked inquiry. No destructive rewrite of accepted lines. |
+| CRM-06 | PASS | Undated job, explicit waiting state and subsequent scheduling. |
+| CRM-07 | PARTIAL | Cancellation, rebooking and linked requalification. No historical cohort analytics. |
+| CRM-08 | PARTIAL | Approved extras and preview totals verified. No live balance projection. |
+| CRM-09 | BLOCKED | Credit policy excluded. Existing synthetic invoice state tests retained. |
+| CRM-10 | SIMULATED | Internal ledger references and reversal tests. No external settlement. |
+| CRM-11 | PARTIAL | State checks, manual missing-code review in booking and individual pricing. Legacy property confirmation uses a combined prompt. |
+| CRM-12 | PARTIAL | Height and geometry measured. Legacy dialog parity and physical keyboard acceptance remain open. |
+| CRM-13 | PARTIAL | Real Eastern time, warnings on stale appointments and refresh on focus. No production demo clock. An unattended open page can age. |

@@ -1,5 +1,10 @@
 # Actionable tasks
 
+## Integration candidate
+
+Review [the scenario results](CRM2_TRACE.md#candidate-results) and rehearse the [migration and rollback](CRM2_RC.md#migration-and-rollback) in a separately approved environment. Preserve the active launch scope.
+
+
 The public launch has moved into [stabilization](RELEASE_READINESS.md). Keep individual device, recovery, finance and capacity gates in [the debt register](TECH_DEBT.md). Historical launch tasks below are not authorization to change production.
 
 ### Statewide website update · 2026-12-16

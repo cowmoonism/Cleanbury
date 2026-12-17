@@ -1,5 +1,9 @@
 # Changelog
 
+**Unreleased CRM 2.0 integration**
+
+Add the opt-in local Owner desk, atomic booking, callback outbox, active crew protection and audited service additions. See [acceptance](docs/CRM2_RC.md).
+
 ## [1.0.0] - 2026-12-17
 
 First stable scope for the public website, estimate requests, Owner CRM and internal Telegram delivery.

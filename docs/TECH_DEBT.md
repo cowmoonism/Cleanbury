@@ -1,5 +1,10 @@
 # Technical debt register
 
+## CRM 2.0 release gates
+
+Engineering owns the [candidate risk register](CRM2_RC.md#remaining-release-risks). Keep the desk local until the P1 hosted and capacity gates are closed. No change to the existing hosted scope.
+
+
 ## Current disposition · limited commercial release
 
 This table supersedes the historical milestones retained below. P0 and P1 gates on disabled capabilities remain binding for their own rollout. No unresolved P0 or intake-blocking P1 identified in the current scope. Each row supplements the root cause, impact and mitigation in the original entry. S, M and L mean local change, coordinated change and multi-system work. Cost is additional hosting in USD per month, excluding labor. A question mark requires a quote or a decision before spending. Engineering owns verification unless another dependency is named.

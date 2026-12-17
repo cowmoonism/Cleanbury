@@ -1,5 +1,10 @@
 # Development roadmap
 
+## CRM 2.0 integration
+
+Local candidate under review. Next gates are sustained constrained load, human device acceptance and separately approved access projection. Keep commercial Finance in the [separate backlog](CRM2_RC.md#data-and-control-boundaries).
+
+
 ## Commercial scope
 
 Current operations supersede the historical closed-launch entries. Prioritize workstation independence, regular recovery exercises, native devices and measured capacity. Marketing is a separate decision after those checks. Keep payroll, live finance, field media, expanded staffing and unapproved treatments outside this release.
