@@ -368,7 +368,7 @@ export function Website({
       nodes = faq.map((k) => <FAQ key={k} row={site[k]} />);
     if (props.class === "catalog") {
       if (service)
-        nodes = (service.related || service.components || "")
+        nodes = (service.related || (online && service.components) || "")
           .split(",")
           .filter(Boolean)
           .map((c) => {
