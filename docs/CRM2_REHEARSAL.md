@@ -2,24 +2,28 @@
 
 ## Scope
 
-The drill uses a disposable PostgreSQL 17.12 server, synthetic records, loopback HTTP, two prebuilt Next.js applications and one-shot MOCK Workers. The baseline is `28c7b89decefe8f93556e641a2e124a5b2738e62` (v1.0.0, 13 migrations). It represents the last reviewed compatible schema. The running hosted revision, data, infrastructure and backup service were outside this drill. The candidate is a pre-commit snapshot over `79528a9`. No production connection, real messages, charges or customer documents are required.
+The drill uses a disposable PostgreSQL 17.12 server, synthetic records, loopback HTTP, two prebuilt Next.js applications and one-shot MOCK Workers. The baseline is `28c7b89decefe8f93556e641a2e124a5b2738e62` (v1.0.0, 13 migrations). It represents the last reviewed compatible schema. The committed candidate is `32e88ef4bf4a56a990847f0a84cfaf534af1141d`. The running hosted revision, data, infrastructure and backup service were outside this drill. No production connection, real messages, charges or customer documents are required.
 
 The candidate adds six migrations. The first four implement the owner workflow, operations, work resolution and withdrawal. The last two, `20261218050000_delivery_pause` and `20261218060000_addition_checks`, correct destination pause handling and validate addition history. The migration ledger must end at 19 completed entries matching the filenames and SHA-256 checksums, with no unfinished entries. A second deploy must leave the same ledger.
 
 ## Observed local run · December 17, 2026
 
-The candidate build used the changed application and Prisma files from the working directory over the Git archive, including both new migrations and the rollback grant script. All 15 changed source and SQL files matched the working directory when the final run began. The second build included the corrected database failure response. These two observations exclude checkout, build and image retrieval. Other local activity was uncontrolled. They cannot isolate the effect of any individual change or predict hosted recovery times.
+The first two observations used working snapshots over `79528a9`, before and after correcting the response to a database interruption. The third used the committed runner and fresh Git archives of the baseline and `32e88ef`. All 21 changed application and Prisma files in the candidate archive matched the Git objects for that commit. Subsequent workspace changes were excluded. Next.js reported multiple lockfiles in the nested build directories. The runner verified byte-identical lockfiles before both builds, which passed with Node 24.19.0, Next.js 16.5.1 and Prisma 7.10.1.
 
-| Checkpoint | Before fix, s | Final run, s | Clock starts |
-|---|---:|---:|---|
-| In-memory dump, isolated restore, digest and foreign-key verification | 0.804 | 0.837 | Before dump |
-| Six migrations, ledger validation and permission refresh | 4.350 | 3.632 | Before deployment to the test database |
-| Old Web health response | 1.286 | 1.831 | Before candidate stop |
-| Website and authenticated reads, including new jobs and leads, verified against the snapshot | 5.283 | 10.168 | Before candidate stop |
-| Rejected writes, receipt replay and a newly accepted website inquiry visible in CRM | 5.497 | 10.478 | Before candidate stop |
-| Three pending website deliveries completed by the older MOCK Worker | 6.107 | 11.520 | Before candidate stop |
+Timings exclude checkout, build and image retrieval. Other local activity was uncontrolled. These observations cannot isolate the effect of any individual change or predict hosted recovery times.
+
+| Checkpoint | Before fix, s | After fix, s | Committed `32e88ef`, s | Clock starts |
+|---|---:|---:|---:|---|
+| In-memory dump, isolated restore, digest and foreign-key verification | 0.804 | 0.837 | 0.749 | Before dump |
+| Six migrations, ledger validation and permission refresh | 4.350 | 3.632 | 3.208 | Before deployment to the test database |
+| Old Web health response | 1.286 | 1.831 | 1.688 | Before candidate stop |
+| Website and authenticated reads, including new jobs and leads, verified against the snapshot | 5.283 | 10.168 | 5.334 | Before candidate stop |
+| Rejected writes, receipt replay and a newly accepted website inquiry visible in CRM | 5.497 | 10.478 | 5.545 | Before candidate stop |
+| Three pending website deliveries completed by the older MOCK Worker | 6.107 | 11.520 | 6.338 | Before candidate stop |
 
 The last four timings are cumulative. They include grant changes and local process starts. A separate fresh MFA login waited for the next TOTP step after these timings. There was no database restore on the rollback path.
+
+**Committed run passed.** Both reproduction commands exited successfully. The schema advanced from 13 to 19 migrations and the verified foreign-key count increased from 39 to 47. Both intentional connection interruptions returned HTTP 503. Unauthorized edits still returned HTTP 403. Replaying the interrupted operations produced no duplicate jobs or leads. The old application read the new records, the Owner completed a fresh MFA login and the re-enabled candidate processed the current due callback once in MOCK.
 
 ## Reproduction
 

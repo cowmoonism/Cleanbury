@@ -1,6 +1,10 @@
 "use client";
 import { Closeout } from "./desk.tsx";
 import dynamic from "next/dynamic";
+// Both entry points must cross a client boundary for separate browser chunks.
+export const Finance = dynamic(() =>
+  import("./financial.tsx").then((m) => m.Finance),
+);
 const Ledger = dynamic(() => import("./financial.tsx").then((m) => m.Ledger));
 import { access } from "./finance.ts";
 import { BrandImage } from "../brand/image.tsx";

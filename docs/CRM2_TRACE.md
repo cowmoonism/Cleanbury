@@ -84,6 +84,8 @@ Only 907 single-state Census ZIP proxies are documented in [statewide coverage](
 
 ## Candidate results
 
+Historical RC1. See [RC2 results](#rc2-results) below for the current assessment.
+
 Results refer to synthetic data. PASS indicates an observed assertion or workflow, PARTIAL records a narrower path, SIMULATED uses controlled time, financial or messaging inputs. BLOCKED marks a disabled capability. NOT VERIFIED indicates missing evidence. Results do not certify an operating deployment.
 
 | Prior case | Result | Candidate evidence beyond the historical map |
@@ -165,3 +167,98 @@ The 25 rows above map directly by ID to the restricted operator suite and the in
 | CRM-11 | PARTIAL | State checks, manual missing-code review in booking and individual pricing. Legacy property confirmation uses a combined prompt. |
 | CRM-12 | PARTIAL | Height and geometry measured. Legacy dialog parity and physical keyboard acceptance remain open. |
 | CRM-13 | PARTIAL | Real Eastern time, warnings on stale appointments and refresh on focus. No production demo clock. An unattended open page can age. |
+
+## RC2 results
+
+This matrix supersedes the original candidate outcomes for the stated assertions. Execution combines the integration suite, the migration rehearsal on `32e88ef` and independent local walkthroughs. [Scope and risk decisions](CRM2_RC2.md) apply. A check may cover several rows. SIMULATED marks intentionally artificial dates, delivery, scope or money. The calendar rollover in CRM-13 is synthetic. The tested clock behavior and time guards are real.
+
+| Case | Requirement | RC1 | RC2 | Observed boundary | Main evidence |
+|---|---|---|---|---|---|
+| Business 01 | Website request without street | PASS | PASS | web form without a street through job close | staff/operations |
+| Business 02 | Email only | PASS | PASS | email-only submission | staff/delivery |
+| Business 03 | Phone only | PARTIAL | PASS | Phone-only website POST persisted a normalized phone and no email, kept leading ZIP zeros and replayed the same receipt after rollback. | rc2-rehearsal |
+| Business 04 | No answer | PASS | PASS | No answer retained with a scheduled callback | staff/operations |
+| Business 05 | Tomorrow at a specific time | PASS | PASS | tomorrow 09:30 ET and snooze to 09:45 | operations + rc2-reminders |
+| Business 06 | Price refusal | PASS | PASS | partial and final refusals require reasons | staff/operations |
+| Business 07 | Return after a month | PARTIAL | SIMULATED | One-month-old converted fixture. Reused customer and Unit 3 in a new order, with explicit address verification. Calendar age was seeded. | rc2-rehearsal |
+| Business 08 | Two homes | PASS | PASS | two properties with one customer and retained typed street | staff/crm + operations |
+| Business 09 | Shared family phone | PASS | PASS | two people deliberately sharing a phone | staff/operations |
+| Business 10 | Move house | PASS | PASS | original location retained on completed records | staff/operator |
+| Business 11 | Inbound call | SIMULATED | SIMULATED | inbound call logged as a note | staff/operations |
+| Business 12 | Inbound SMS | SIMULATED | SIMULATED | inbound SMS logged as a note | staff/operations |
+| Business 13 | Preliminary quote before booking | PASS | PASS | preliminary amount before a financial record | staff/operations |
+| Business 14 | Fresh Home Bundle | PASS | PASS | standard $279 package and commercial individual scope | staff/operations |
+| Business 15 | Separate services | PARTIAL | PASS | Owner replaced the bundle with separate duct and dryer lines for $319. The old $279 snapshot, approval, customer and slot were checked. | staff/operations |
+| Business 16 | Missing or foreign property | PASS | PASS | absent address and mismatched customer/property | staff/crm + operator |
+| Business 17 | Unconfirmed appointment | PASS | PASS | edited address invalidates confirmation | staff/crm + operator |
+| Business 18 | Solo Owner | PASS | PASS | single Owner with linked worker profile | staff/crm + operator |
+| Business 19 | Overlapping visits | PASS | PASS | overlap rejected in mobile dialog and transaction | staff/scheduling |
+| Business 20 | Travel | PASS | PASS | manual buffers and adjacency in staff suite | staff/scheduling |
+| Business 21 | Move appointment | PASS | PASS | mobile move with reason, no field reset on conflict | staff/operations |
+| Business 22 | Cancel | PASS | PASS | visit and job cancellation, linked requalification | staff/operations |
+| Business 23 | Customer absent | PASS | PASS | NO_SHOW retains reason | staff/scheduling |
+| Business 24 | Recommend additional work | PASS | PASS | staff recommendation review | staff/field |
+| Business 25 | Accept additional work | PASS | PASS | explicit approval then active visit performance and approval | staff/operations |
+| Business 26 | Decline additional work | PASS | PASS | customer withdrawal with retained approval, synthetic declined finance proposal | staff/operations |
+| Business 27 | Return visit | PARTIAL | PASS | Restricted Owner suite checks two completed visits with independent report approvals on one open job and a separate cancelled slot. | staff/operator |
+| Business 28 | Work without payment | PASS | PASS | job completed with no financial document | staff/crm + operator |
+| Business 29 | Partial payment | SIMULATED | SIMULATED | partial payment in test ledger | staff/finance |
+| Business 30 | Settle | SIMULATED | SIMULATED | settlement in test ledger | staff/finance |
+| Business 31 | Refund | SIMULATED | SIMULATED | linked reversal tests only | staff/finance |
+| Business 32 | Next year | PARTIAL | SIMULATED | A separate inquiry reused a year-old synthetic identity and property. Future callbacks exercised. No automatic annual booking. | rc2-rehearsal |
+| Business 33 | Duplicate submit | PASS | PASS | repeated booking after committed response loss | staff/operations |
+| Business 34 | Database interruption | PARTIAL | PASS | Connection interrupted during conversion and on intake in a disposable database. HTTP 503, unchanged data, safe replay. | rc2-rehearsal |
+| Business 35 | Concurrent edit | PASS | PASS | two independent pages, stale version rejected | staff/operations |
+| v1.0.1 01 | Assign self | PASS | PASS | Owner profile linked, duplicate rejected, own appointment booked through API. | staff/operator |
+| v1.0.1 02 | Start own visit | PASS | PASS | ARRIVED then IN_PROGRESS. Direct completion rejected. | staff/operator |
+| v1.0.1 03 | Complete field work | PASS | PASS | Empty results rejected. Browser submits completed checklist with notes. | staff/operator |
+| v1.0.1 04 | Explicit approval | PASS | PASS | Early approval and missing confirmation denied. Actor, self-approval and stages checked in PostgreSQL. | staff/operator |
+| v1.0.1 05 | Single identity | PASS | PASS | Owner context reused through work and approval. | staff/operator |
+| v1.0.1 06 | Deny technician self-approval | PASS | PASS | Both field approval and dispatch self-approval forbidden. | staff/field |
+| v1.0.1 07 | Missing address | PASS | PASS | Website and manual inquiries can start without a street. | staff/operator |
+| v1.0.1 08 | Complete details later | PASS | PASS | Browser phone edit, partial and complete address via API. Original street remains null. | staff/operator |
+| v1.0.1 09 | Incomplete site | PASS | PASS | Conversion missing street rejected. | staff/operator |
+| v1.0.1 10 | Complete but unchecked | PASS | PASS | Complete address after material change cannot be confirmed without proof. | staff/operator |
+| v1.0.1 11 | Verified booking | PASS | PASS | Explicit new property proof, assignment and confirmation. | staff/operator |
+| v1.0.1 12 | Street edit | PASS | PASS | Material address edit resets visit and site proof and clears instructions. Whitespace edits preserve proof. | staff/operator |
+| v1.0.1 13 | Unit edit | PASS | PASS | Unit change removes confirmation. | staff/operator |
+| v1.0.1 14 | ZIP edit | PASS | PASS | Restricted operator fixture invalidates proof. V2 separately flags a CT ZIP entered for MA. No deliverability assertion. | staff/operator |
+| v1.0.1 15 | Reconfirmation | PASS | PASS | Same visit confirmed again after proof. | staff/operator |
+| v1.0.1 16 | Historical site | PASS | PASS | Old visit and job retain terminal address after later edit. | staff/operator |
+| v1.0.1 17 | Duplicate job | PASS | PASS | Concurrent calls return same ID. | staff/operator |
+| v1.0.1 18 | Lost response | PASS | PASS | Same-key replay, changed-body conflict, new intent and visit replay after restart. | staff/operator |
+| v1.0.1 19 | Stale phone and address | PASS | PASS | Older edit denied, normalized phone retained. | staff/operator |
+| v1.0.1 20 | Dated inquiry | PASS | PASS | Date filters and scheduled callbacks checked independently. | staff/operator |
+| v1.0.1 21 | Resume | PASS | PASS | Restart retains active work. The separate midnight check is simulated in N. | staff/operator |
+| v1.0.1 22 | Transaction failure | PASS | PASS | Forced failure, disconnected intake and interrupted booking. Digest checks and successful replay. Hosted failover NOT VERIFIED. | rc2-rehearsal |
+| v1.0.1 23 | No phantom payment | PASS | PASS | Job remains OPEN, zero FinanceDoc records. | staff/operator |
+| v1.0.1 24 | Finance disabled | PASS | PASS | Finance and field detail denied, Owner still completes via dispatch. | staff/operator |
+| v1.0.1 25 | Hosted scope simulation | SIMULATED | SIMULATED | Restricted local grants, Owner scope and test session. No claim about hosted access. | staff/suite |
+| A | Website to completed job | PASS | PASS | Website without street, booking, arrival, checklist, return for correction, second submission and approval, separate close. Fixture date advanced. | staff/operations |
+| B | Follow-up reminder | SIMULATED | SIMULATED | MOCK dispatch, due operation, locks, reschedule, suppression, downtime, retries and unknown outcomes. Real callback transport excluded. | operations + rc2-reminders |
+| C | Two properties | PASS | PASS | Existing customer, two sites. Entering the street before linking preserves it. | staff/operations |
+| D | Fresh Home Bundle | PASS | PASS | Fresh Home Bundle for 950 sq ft, one HVAC system and a standard vent. | staff/operations |
+| E | Individual quote | PASS | PASS | Individual synthetic quote for 3,200 sq ft commercial property with three systems and no date. | staff/operations |
+| F | Reschedule conflict | PASS | PASS | 409 conflict, entered time retained and later rescheduled. | staff/operations |
+| G | Cancel and rebook | PASS | PASS | Cancellation preserved, new appointment ID, job cancelled and linked successor created. | staff/operations |
+| H | Additional work | PASS | PASS | Proposal, consent, stale visit refusal, performance and approved report. Separate withdrawal before execution. Calendar total 31400 cents. | staff/operations |
+| I | Stale tab | PASS | PASS | Two pages tried to change the same job. The stale one was refused. | staff/operations |
+| J | Response loss | PASS | PASS | Discarded successful HTTP response, retried same intent and checked one linked job and visit. | staff/operations |
+| K | Reload | PASS | PASS | Reload during active work, after callback and after close. | staff/operations |
+| L | Assign to self | PASS | PASS | Single Owner selectable and preassigned, with separate field approval. | staff/operations |
+| M | Multiple technicians | PARTIAL | PARTIAL | Concurrent planner requests and crew guard tested. Two sessions share one Owner. A live crew shift is outside scope. | staff/scheduling |
+| N | Midnight | SIMULATED | SIMULATED | Shifted an active fixture to yesterday, resumed via My Day and approved. No overnight wait. | staff/operations |
+| O | Mobile workday | PARTIAL | PARTIAL | Independent Codex workday at 390 px and automated paths across eight widths. No physical keyboard or field shift. | operations + layout |
+| CRM-01 | Exclusive active crew | PASS | PASS | Exclusive crew trigger and common start service, continuation across dates. | staff/operations |
+| CRM-02 | Link site | PASS | PASS | Linking preserves a typed address. A deliberate site replacement needs confirmation. | staff/operations |
+| CRM-03 | Refusal scope | PASS | PASS | Partial keeps callbacks, final cancels them, successor preserves closed record. | staff/operations |
+| CRM-04 | Past booking | PASS | PASS | Past booking rejected after conversion steps and related counts unchanged. Create, move and confirmation share server time rules. | staff/operations |
+| CRM-05 | Service changes | PARTIAL | PASS | Unstarted booking replaced atomically with approval, history and slot. Stale or unapproved edits refused. Later scope uses additions or a separate order. | staff/operations |
+| CRM-06 | No date | PASS | PASS | Undated job, explicit waiting state and subsequent scheduling. | staff/operations |
+| CRM-07 | Rebooking | PARTIAL | PASS | Same job return, cancelled slot, successor, new booking with a known identity. No cohort reporting implied. | staff/operations |
+| CRM-08 | Totals | PARTIAL | PARTIAL | Explicit consent, withdrawal, performance and cents checked. Authorized additions included in preliminary total. No live financial balance. | staff/operations |
+| CRM-09 | Credit | BLOCKED | BLOCKED | Credit policy excluded. Existing synthetic invoice state tests retained. | staff/finance |
+| CRM-10 | Payments | SIMULATED | SIMULATED | Internal ledger references and reversal tests. No external settlement. | staff/finance |
+| CRM-11 | ZIP review | PARTIAL | PARTIAL | 907 single-state Census codes reconciled. Border, missing hints, address edits, unit, city variants and confirmation checked. USPS completeness NOT VERIFIED. | schedule.test + staff |
+| CRM-12 | Booking layout | PARTIAL | PARTIAL | Matched mobile comparison, interrupted submit, sticky actions, reduced height, zoom sizing and owner walkthrough. No physical device. | operations + layout |
+| CRM-13 | Current day | PARTIAL | PASS | Clock updates without background network activity, warns about aging data. Eastern rollover simulated. Server rejects past booking. Refresh for peer changes. | operations + layout |

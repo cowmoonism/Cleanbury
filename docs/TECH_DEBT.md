@@ -2,7 +2,7 @@
 
 ## CRM 2.0 release gates
 
-Engineering owns the [candidate risk register](CRM2_RC.md#remaining-release-risks). Keep the desk local until the P1 hosted and capacity gates are closed. No change to the existing hosted scope.
+Engineering owns the [RC2 risk and release register](CRM2_RC2.md#production-prerequisites). Rehearsal passed on synthetic records. Hosted grants, recovery, retention, scope, callback policy and capacity still gate expansion.
 
 
 ## Current disposition · limited commercial release

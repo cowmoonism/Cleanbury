@@ -1,9 +1,5 @@
 import { Shell, Home, Lead } from "../../../crm/desk.tsx";
 import { v2 } from "../../../server/crm/operator.ts";
-import dynamicComponent from "next/dynamic";
-const Finance = dynamicComponent(() =>
-  import("../../../crm/financial.tsx").then((m) => m.Finance),
-);
 import { access } from "../../../crm/finance.ts";
 import { local, portalAllowed, ownerOnly } from "../../../server/launch.ts";
 import { BrandImage } from "../../../brand/image.tsx";
@@ -21,7 +17,7 @@ import { Studio } from "../../../cms/studio.tsx";
 import { Dispatch } from "../../../crm/dispatch.tsx";
 import { Portal } from "../../../crm/portal.tsx";
 import { plans, leadsTeam } from "../../../server/crm/schedule.ts";
-import { Workspace } from "../../../crm/workspace.tsx";
+import { Finance, Workspace } from "../../../crm/workspace.tsx";
 import { allowed, isArea } from "../../../crm/shared.ts";
 
 export const dynamic = "force-dynamic";

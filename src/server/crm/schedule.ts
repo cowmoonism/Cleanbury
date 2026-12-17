@@ -131,6 +131,10 @@ function slot(b: Data) {
     instructions: b.instructions || "",
   };
 }
+export class SlotConflict extends Conflict {}
+function requireSlot(ok: unknown, message: string) {
+  if (!ok) throw new SlotConflict(message);
+}
 async function available(
   tx: Tx,
   s: Slot,
@@ -143,12 +147,12 @@ async function available(
     where: { id: { in: crew }, ...present },
     include: { hours: rules },
   });
-  requireFree(
+  requireSlot(
     team.length === crew.length,
     "Choose active technicians with valid staff access.",
   );
   for (const t of team)
-    requireFree(
+    requireSlot(
       within(s, t.hours.map(civil)),
       t.name +
         " is outside working hours or unavailable. Check breaks and travel buffers.",
@@ -168,7 +172,7 @@ async function available(
   });
   for (const other of neighbors) {
     const [c, d] = buffered(other);
-    requireFree(
+    requireSlot(
       d <= a || b <= c,
       (jobId === other.jobId ? "This job" : "A technician") +
         " already has an overlapping visit or travel buffer at " +

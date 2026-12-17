@@ -1,4 +1,6 @@
-# CRM 2.0 integration candidate
+# CRM 2.0 integration candidate · historical RC1
+
+**Superseded by [RC2](CRM2_RC2.md).** Use the [six-migration drill and restricted rollback grants](CRM2_REHEARSAL.md). Disabling the UI alone leaves unsafe writes available.
 
 **Decision · GO for isolated evaluation only. NO GO for hosted use.** No public pages, business rates, secrets, DNS, infrastructure, live requests or actual communications are part of this change. Baseline main and v1.0.0 identified the same commit 28c7b89. No attempt to infer a running Render SHA from that tag. Prior drafts #27 at 6d6dc4b and #28 at 1ad0bd8 remain independent. The integration adapts #27's location proof, job receipt, staff linkage, field checklist and explicit self-approval. #28 supplies interaction targets, not runtime data or a second authorization model.
 

@@ -213,6 +213,17 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   assert.deepEqual(await counts(), baseCounts);
   await input("day").fill(day);
   await page.getByLabel("I reviewed").check();
+  await input("time").fill("07:45");
+  await page.getByLabel("I reviewed").check();
+  await btn("Confirm booking").click();
+  const conflict = page
+    .locator("#crm2 [role=alert]")
+    .filter({ hasText: "outside working hours" });
+  await conflict.waitFor();
+  assert.deepEqual(await counts(), baseCounts);
+  await input("time").fill("12:00");
+  await conflict.waitFor({ state: "hidden" });
+  await page.getByLabel("I reviewed").check();
   let duplicate;
   await page.route("**/api/crm", async (route) => {
     const data = route.request().postDataJSON();

@@ -2,7 +2,7 @@
 
 **Unreleased CRM 2.0 integration**
 
-Add the opt-in local Owner desk, atomic booking, callback outbox, active crew protection and audited service additions. See [acceptance](docs/CRM2_RC.md).
+Harden the local Owner desk, quote replacement, approval history, corrected field reports, mobile booking, callback suppression, PostgreSQL constraints and rollback. Defer finance code. Keep hosted access disabled. See [RC2 review](docs/CRM2_RC2.md).
 
 ## [1.0.0] - 2026-12-17
 

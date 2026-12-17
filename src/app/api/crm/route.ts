@@ -14,6 +14,7 @@ import { board } from "../../../server/crm/board.ts";
 import {
   plans,
   writeSchedule,
+  SlotConflict,
   Conflict,
 } from "../../../server/crm/schedule.ts";
 import { retry } from "../../../server/crm/deliveries.ts";
@@ -295,6 +296,8 @@ export async function POST(req: Request) {
         },
         503,
       );
+    if (error instanceof SlotConflict)
+      return reply({ error: error.message, conflict: "slot" }, 409);
     if (error instanceof Conflict) return reply({ error: error.message }, 409);
     if (error instanceof Invalid) return reply({ error: error.message }, 400);
     return reply(

@@ -2,8 +2,7 @@
 
 ## CRM 2.0 integration
 
-Local candidate under review. Next gates are sustained constrained load, human device acceptance and separately approved access projection. Keep commercial Finance in the [separate backlog](CRM2_RC.md#data-and-control-boundaries).
-
+[RC2](CRM2_RC2.md) is local only. Next work requires an authorized hosted projection, capacity and recovery validation, field rules and a callback decision. Keep financial release separate.
 
 ## Commercial scope
 

@@ -169,7 +169,12 @@ async function api<T>(action: string, b: Data = {}): Promise<T> {
       "Connection lost. Your entries are here. Retry to check the original request.",
     );
   }
-  if (res.status === 400 && r.error) throw new InvalidInput(r.error);
+  if (
+    (res.status === 400 ||
+      (action === "book" && res.status === 409 && r.conflict === "slot")) &&
+    r.error
+  )
+    throw new InvalidInput(r.error);
   if (!res.ok) throw Error(r.error || "Refresh and check access.");
   return r;
 }
