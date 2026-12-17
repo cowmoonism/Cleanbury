@@ -105,9 +105,11 @@ export async function financeSuite({
     terms: "Synthetic scope and schedule review. ".repeat(43),
     notes: "Synthetic access note. ".repeat(45),
   });
+  const pdfStart = Date.now();
   const long = await send(owner, "pdf", stress);
   assert.equal(long.status(), 200);
   const binary = await long.body();
+  console.log("Multi-page PDF ms", Date.now() - pdfStart);
   assert.ok(
     (binary.toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length >= 2,
   );
@@ -305,8 +307,10 @@ export async function financeSuite({
     });
     const page = await ctx.newPage();
     async function shot(url, selector, name) {
+      const started = Date.now();
       await page.goto(origin + url);
       await page.locator(selector).first().waitFor({ timeout: 12000 });
+      console.log("Finance ready ms", name, Date.now() - started);
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= globalThis.innerWidth,

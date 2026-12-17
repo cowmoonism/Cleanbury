@@ -123,7 +123,9 @@ export async function crmSuite({
     lastName: "Sample",
     email: "ci-robin@example.invalid",
   };
+  const propertiesBefore = await count("Property");
   const second = await op("customers", "create", other);
+  assert.equal(await count("Property"), propertiesBefore);
   await op("customers", "create", other, 400);
   await op(
     "properties",
@@ -144,11 +146,13 @@ export async function crmSuite({
     confirmed: "yes",
   };
   await op("leads", "convert", { ...existing, customerId: second.id }, 403);
+  const lookupStart = Date.now();
   const choices = await op("leads", "read", {
     id: returning.id,
     options: "yes",
     q: lead.email,
   });
+  console.log("Customer lookup ms", Date.now() - lookupStart);
   assert.deepEqual(
     choices.people.map((p) => p.id),
     [customerId],
@@ -324,7 +328,9 @@ export async function crmSuite({
     property: "properties/" + propertyId,
     job: "jobs/" + jobId,
   })) {
+    const started = Date.now();
     await open(route);
+    console.log("CRM ready ms", label, Date.now() - started);
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
       .analyze();
@@ -352,4 +358,21 @@ export async function crmSuite({
     fullPage: true,
   });
   console.log("PASS CRM browser views and axe checks");
+  const later = await op("customers", "create", {
+    ...other,
+    email: "ci-later@example.invalid",
+  });
+  const previous = await count("Property");
+  await op("properties", "create", {
+    customerId: later.id,
+    ...address,
+    street: "300 Sample Lane",
+  });
+  assert.equal(await count("Property"), previous + 1);
+  const saved = await query(
+    'SELECT zip FROM "Property" WHERE "customerId"=$1',
+    [later.id],
+  );
+  assert.deepEqual(saved.rows, [{ zip: "06033" }]);
+  console.log("PASS address added later, no placeholder or ZIP conversion");
 }
