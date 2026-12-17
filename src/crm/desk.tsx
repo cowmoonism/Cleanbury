@@ -17,7 +17,7 @@ import {
   outcomes,
 } from "./operations.ts";
 import { discounts } from "./finance.ts";
-import { today, add } from "./time.ts";
+import { today, add, local, openStages } from "./time.ts";
 import type { Data } from "./shared.ts";
 import "./desk.css";
 
@@ -154,26 +154,28 @@ export function Shell({
     </div>
   );
 }
+class InvalidInput extends Error {}
 async function api<T>(action: string, b: Data = {}): Promise<T> {
-  let res;
+  let res, r;
   try {
     res = await fetch("/api/crm", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ area: "operations", action, ...b }),
     });
+    r = await res.json();
   } catch {
     throw Error(
       "Connection lost. Your entries are here. Retry to check the original request.",
     );
   }
-  const r = await res.json();
+  if (res.status === 400 && r.error) throw new InvalidInput(r.error);
   if (!res.ok) throw Error(r.error || "Refresh and check access.");
   return r;
 }
 function useRecord<T>(action: string, id = "") {
   const [value, set] = useState<T>(),
-    [error, fail] = useState(""),
+    [error, fail] = useState<string | InvalidInput>(""),
     [busy, lock] = useState(false),
     [notice, say] = useState("");
   const intent = useRef({ digest: "", key: "" }),
@@ -183,13 +185,28 @@ function useRecord<T>(action: string, id = "") {
     contacting = useRef(false);
   useEffect(() => {
     let live = true;
-    api<T>(action, id ? { id } : {})
-      .then((x) => {
-        if (live) set(x);
-      })
-      .catch((e) => {
-        if (live) fail(e.message);
-      });
+    let reading = false;
+    function read() {
+      if (reading) return;
+      reading = true;
+      api<T>(action, id ? { id } : {})
+        .then((x) => {
+          if (live) {
+            set(x);
+            fail("");
+          }
+        })
+        .catch((e) => {
+          if (live) {
+            set(undefined);
+            fail(e.message);
+          }
+        })
+        .finally(() => {
+          reading = false;
+        });
+    }
+    read();
     // Do not poll in the background and inadvertently renew the idle session.
     function refresh() {
       if (
@@ -197,19 +214,7 @@ function useRecord<T>(action: string, id = "") {
         live &&
         document.visibilityState === "visible"
       )
-        api<T>(action)
-          .then((x) => {
-            if (live) {
-              set(x);
-              fail("");
-            }
-          })
-          .catch(() => {
-            if (live) {
-              set(undefined);
-              fail("Reload and sign in again.");
-            }
-          });
+        read();
     }
     window.addEventListener("focus", refresh);
     function warn(e: BeforeUnloadEvent) {
@@ -261,7 +266,13 @@ function useRecord<T>(action: string, id = "") {
       intent.current.digest = "";
       return true;
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Unable to save. Retry.");
+      fail(
+        e instanceof InvalidInput
+          ? e
+          : e instanceof Error
+            ? e.message
+            : "Unable to save. Retry.",
+      );
     } finally {
       pending.current = false;
       lock(false);
@@ -273,10 +284,15 @@ function useRecord<T>(action: string, id = "") {
     busy,
     dirty,
     fail,
+    clearInvalidInput: () => {
+      if (error instanceof InvalidInput) fail("");
+    },
     working,
     contacting,
     message: error ? (
-      <p role="alert">{error}</p>
+      <p role="alert">
+        {error instanceof InvalidInput ? error.message : error}
+      </p>
     ) : notice ? (
       <p role="status">{notice}</p>
     ) : !value ? (
@@ -319,22 +335,77 @@ function Reach({
     </div>
   );
 }
+// Advance the Eastern snapshot without any timed request to the staff API.
+function useScheduleClock(snapshot?: Overview) {
+  const [tick, setTick] = useState({ snapshot, now: 0 });
+  useEffect(() => {
+    if (!snapshot) return;
+    const start = Date.now();
+    let timer: number;
+    function schedule(now: number) {
+      timer = window.setTimeout(
+        () => {
+          const time = snapshot!.asOf + Math.max(0, Date.now() - start);
+          setTick({ snapshot, now: time });
+          schedule(time);
+        },
+        60000 - (now % 60000),
+      );
+    }
+    schedule(snapshot.asOf);
+    return () => window.clearTimeout(timer);
+  }, [snapshot]);
+  return snapshot === tick.snapshot ? tick.now : snapshot?.asOf || 0;
+}
+const underway = ["IN_PROGRESS", "ARRIVED", "EN_ROUTE", "PAUSED"];
+const activeVisit = (stage: string) => underway.includes(stage);
+const visitRank = (stage: string) =>
+  activeVisit(stage)
+    ? underway.indexOf(stage)
+    : stage === "COMPLETED"
+      ? 6
+      : stage === "SUBMITTED"
+        ? 5
+        : 4;
+const visitLabel = (stage: string) => stage.replaceAll("_", " ").toLowerCase();
 export function Home({ day }: { day: boolean }) {
-  const { value: o, message } = useRecord<Overview>("overview"),
+  const { value: o, message } = useRecord<Overview>(
+      "overview",
+      day ? "mine" : "",
+    ),
+    now = useScheduleClock(o),
+    eastern = local(new Date(now)),
+    date = eastern.slice(0, 10),
     [selected, pick] = useState(0);
-  const visits = o?.visits || [],
-    mine = visits.filter(
-      (v) =>
-        v.own &&
-        (v.start.startsWith(o!.day) ||
-          ["IN_PROGRESS", "PAUSED"].includes(v.stage)),
-    );
-  const next = visits.filter(
+  const visits = (o?.visits || []).filter((v) => !day || v.own);
+  const ordered = [...visits].sort(
+    (a, b) =>
+      visitRank(a.stage) - visitRank(b.stage) || a.startsAt - b.startsAt,
+  );
+  const mine = ordered.filter(
     (v) =>
-      v.future &&
-      ["CONFIRMED", "SCHEDULED"].includes(v.stage) &&
-      (!day || v.own),
-  )[0];
+      v.start.startsWith(date) ||
+      activeVisit(v.stage) ||
+      v.stage === "SUBMITTED",
+  );
+  const current = ordered.find((v) => activeVisit(v.stage));
+  const planned = ordered.filter((v) =>
+    ["CONFIRMED", "SCHEDULED"].includes(v.stage),
+  );
+  const due = planned.find(
+    (v) => v.startsAt <= now && v.start.startsWith(date),
+  );
+  const next = planned.find((v) => v.startsAt > now);
+  const review = ordered.find((v) => v.stage === "SUBMITTED");
+  const featured = current || due || next || review;
+  const calls = (o?.calls || []).map((c) => ({
+    ...c,
+    today: local(new Date(c.dueAt)).startsWith(date),
+    overdue: c.dueAt <= now,
+  }));
+  const late = (v: (typeof visits)[number]) =>
+    v.startsAt <= now &&
+    ["SCHEDULED", "CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(v.stage);
   const rows = (
     list: { id: string; title: string; text: string }[],
     area = "leads",
@@ -348,8 +419,8 @@ export function Home({ day }: { day: boolean }) {
   const queues: [string, ReturnType<typeof slots>][] = o
     ? [
         ["New leads", rows(o.fresh)],
-        ["Overdue calls", rows(o.calls.filter((c) => c.overdue))],
-        ["Calls today", rows(o.calls.filter((c) => c.today && !c.overdue))],
+        ["Overdue calls", rows(calls.filter((c) => c.overdue))],
+        ["Calls today", rows(calls.filter((c) => c.today && !c.overdue))],
         [
           "Unscheduled jobs",
           rows(
@@ -359,14 +430,9 @@ export function Home({ day }: { day: boolean }) {
         ],
         [
           "Today’s visits",
-          slots(visits.filter((v) => v.start.startsWith(o.day))),
+          slots(visits.filter((v) => v.start.startsWith(date))),
         ],
-        [
-          "Active work",
-          slots(
-            visits.filter((v) => ["IN_PROGRESS", "PAUSED"].includes(v.stage)),
-          ),
-        ],
+        ["Active work", slots(ordered.filter((v) => activeVisit(v.stage)))],
         [
           "Awaiting review",
           slots(visits.filter((v) => v.stage === "SUBMITTED")),
@@ -375,7 +441,10 @@ export function Home({ day }: { day: boolean }) {
           "Delivery issues",
           o.alerts.map((e) => ({
             title: e.type,
-            text: "Delivery failed",
+            text:
+              e.type === "lead.created"
+                ? "Delivery failed"
+                : "Past attempt failed. Check the current callback before acting.",
             href:
               root +
               (e.type === "lead.created"
@@ -385,7 +454,11 @@ export function Home({ day }: { day: boolean }) {
         ],
         [
           "Check schedule",
-          slots(visits.filter((v) => v.issue && v.stage !== "COMPLETED")),
+          slots(
+            visits.filter(
+              (v) => (v.issue || late(v)) && v.stage !== "COMPLETED",
+            ),
+          ),
         ],
         [
           "Job closeout",
@@ -394,34 +467,64 @@ export function Home({ day }: { day: boolean }) {
             "jobs",
           ),
         ],
-        ["Upcoming calls", rows(o.calls.filter((c) => !c.today && !c.overdue))],
+        ["Upcoming calls", rows(calls.filter((c) => !c.today && !c.overdue))],
       ]
     : [];
   return (
     <main className="desk">
-      <div className="eyebrow">{o?.day} · Eastern time</div>
+      {o && <div className="eyebrow">{eastern} · Eastern time</div>}
       <h1>{day ? "My Day" : "Dashboard"}</h1>
-      <a href={root + (day ? "day" : "dashboard")}>Refresh schedule</a>
+      <p>
+        <a href={root + (day ? "day" : "dashboard")}>Refresh schedule</a>
+        {o && (
+          <small
+            className={
+              date !== o.day || now - o.asOf >= 300000 ? "caution" : ""
+            }
+          >
+            Last updated {local(new Date(o.asOf))} ET
+            {(date !== o.day || now - o.asOf >= 300000) &&
+              " · Refresh to check for changes."}
+          </small>
+        )}
+      </p>
       {message}
       {o && (
         <>
           <div className="highlight">
             <div>
-              <strong>Next visit</strong>
+              <strong>
+                {current
+                  ? "Current visit · " + visitLabel(current.stage)
+                  : due
+                    ? "Check start time"
+                    : next
+                      ? "Next visit"
+                      : review
+                        ? "Awaiting review"
+                        : "Schedule"}
+              </strong>
               <p>
-                {next
-                  ? next.start +
-                    " · " +
-                    next.title +
-                    " · " +
-                    next.text +
-                    " · " +
-                    (next.team || "Unassigned")
+                {featured
+                  ? [
+                      featured.start + " ET",
+                      featured.title,
+                      featured.text,
+                      featured.team || "Unassigned",
+                    ].join(" · ")
                   : "No upcoming visits"}
               </p>
+              {next && next !== featured && (
+                <p>
+                  Next ·{" "}
+                  <a href={dispatch(next)}>
+                    {next.start} ET · {next.title}
+                  </a>
+                </p>
+              )}
             </div>
-            <a href={next ? dispatch(next) : root + "dispatch"}>
-              {next ? "Open visit" : "View calendar"} →
+            <a href={featured ? dispatch(featured) : root + "dispatch"}>
+              {featured ? "Open visit" : "View calendar"} →
             </a>
           </div>
           {day ? (
@@ -429,24 +532,26 @@ export function Home({ day }: { day: boolean }) {
               {!mine.length && <p>No visits assigned to you today.</p>}
               {mine.map((v) => (
                 <section className="tile" key={v.id}>
-                  <span className="badge">{v.stage}</span>
+                  <span className="badge">{visitLabel(v.stage)}</span>
                   <h2>
-                    {v.start.slice(11)} – {v.end.slice(11)} · {v.title}
+                    {v.start.startsWith(date) ? v.start.slice(11) : v.start} –{" "}
+                    {v.end.slice(11)} ET · {v.title}
                   </h2>
+                  {late(v) && (
+                    <p className="caution">Past start time · Check schedule</p>
+                  )}
                   <p>
-                    {v.text} · {v.address}
+                    {v.text} · {v.team} · {v.address}
                   </p>
-                  <Reach phone={v.phone} address={v.address} />
                   <div className="actions">
                     <a className="primary" href={dispatch(v)}>
-                      {v.stage === "IN_PROGRESS"
-                        ? "Continue visit"
-                        : "Open visit"}
+                      {activeVisit(v.stage) ? "Continue visit" : "Open visit"}
                     </a>
                     <a href={root + "jobs/" + v.job}>
                       Job &amp; additional work
                     </a>
                   </div>
+                  <Reach phone={v.phone} address={v.address} />
                 </section>
               ))}
             </>
@@ -498,7 +603,20 @@ function Scope({ j }: { j: JobInfo }) {
         !j.visits.some(
           (v) => !["SCHEDULED", "NO_SHOW", "CANCELLED"].includes(v.stage),
         ) && <p>Awaiting scheduling or confirmation</p>}
-      <h3>Current services</h3>
+      {j.replacedBy && (
+        <a className="item" href={root + "jobs/" + j.replacedBy}>
+          View replacement job
+        </a>
+      )}
+      {q?.approval && <p>Customer approval · {q.approval}</p>}
+      {q?.previousJob && (
+        <a className="item" href={root + "jobs/" + q.previousJob}>
+          Previous job and quote
+        </a>
+      )}
+      <h3>
+        {j.stage === "CANCELLED" ? "Cancelled services" : "Current services"}
+      </h3>
       <p>
         {[
           ...j.items.map((i) => i.name),
@@ -540,6 +658,147 @@ function Scope({ j }: { j: JobInfo }) {
     </>
   );
 }
+function ReplaceScope({
+  j,
+  busy,
+  save,
+}: {
+  j: JobInfo;
+  busy: boolean;
+  save: (action: string, data: Data) => Promise<unknown>;
+}) {
+  const [codes, setCodes] = useState(j.items.map((x) => x.serviceCode));
+  const [input, edit] = useState<Data>({ policy: j.provisional?.policy || "" });
+  const slots = j.visits
+    .filter((v) => !["CANCELLED", "NO_SHOW"].includes(v.stage))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const q = j.provisional;
+  if (
+    !q ||
+    j.stage !== "OPEN" ||
+    slots.length > 1 ||
+    slots.some((v) => !["SCHEDULED", "CONFIRMED"].includes(v.stage))
+  )
+    return null;
+  const draft = {
+    ...q.scope,
+    ...input,
+    odor: input.odor || "",
+    codes: codes.join(","),
+  };
+  const p = preliminary(j.choices, draft);
+  return (
+    <details>
+      <summary>Change services before work</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (
+            !p.error &&
+            confirm(
+              "Replace this job and keep its history? Any appointment will be rebooked at the same time.",
+            )
+          ) {
+            void save("revise", {
+              ...input,
+              codes: draft.codes,
+              slots: JSON.stringify(slots.map((v) => [v.id, v.version])),
+              siteVersion: String(j.property.version),
+              version: String(j.revision),
+              quote: JSON.stringify(p.lines.map((l) => l.revision)),
+              total: String(p.total),
+              consent: "yes",
+            });
+          }
+        }}
+      >
+        <p>
+          The original job and quote stay in history. Confirm any change in
+          duration with the customer and adjust the appointment first.
+        </p>
+        {j.choices.map((x) => (
+          <label key={x.code}>
+            <input
+              type="checkbox"
+              checked={codes.includes(x.code)}
+              onChange={() =>
+                setCodes(
+                  codes.includes(x.code)
+                    ? codes.filter((c) => c !== x.code)
+                    : [...codes, x.code],
+                )
+              }
+            />{" "}
+            {x.name}
+          </label>
+        ))}
+        {codes.includes("deodorize") && (
+          <label>
+            <input
+              type="checkbox"
+              required
+              checked={input.odor === "yes"}
+              onChange={(e) =>
+                edit({ ...input, odor: e.target.checked ? "yes" : "" })
+              }
+            />{" "}
+            Permitted non-antimicrobial odor control only
+          </label>
+        )}
+        <label>
+          Discount
+          <select
+            value={input.policy}
+            onChange={(e) => edit({ ...input, policy: e.target.value })}
+          >
+            <option value="">No discount</option>
+            {discounts.map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
+        </label>
+        {p.manual && (
+          <>
+            <label>
+              Custom portion in USD
+              <input
+                inputMode="decimal"
+                required
+                onChange={(e) => edit({ ...input, custom: e.target.value })}
+              />
+            </label>
+            <label>
+              Reason for individual price
+              <input
+                maxLength={400}
+                required
+                onChange={(e) =>
+                  edit({ ...input, explanation: e.target.value })
+                }
+              />
+            </label>
+          </>
+        )}
+        <p role="status">
+          {p.error || "Revised preliminary price · " + dollars(p.total)}
+        </p>
+        <label>
+          Reason and approval details
+          <input
+            required
+            maxLength={400}
+            onChange={(e) => edit({ ...input, reason: e.target.value })}
+          />
+        </label>
+        <label key={JSON.stringify([codes, input])}>
+          <input type="checkbox" required /> Customer approved the revised
+          services, total and timing
+        </label>
+        <button disabled={busy || !!p.error}>Replace job</button>
+      </form>
+    </details>
+  );
+}
 export function Closeout({ id }: { id: string }) {
   const {
     value: j,
@@ -551,6 +810,16 @@ export function Closeout({ id }: { id: string }) {
   if (!j) return message;
   const open = ["IN_PROGRESS", "OPEN"].includes(j.stage),
     live = j.visits.find((v) => v.stage === "IN_PROGRESS");
+  const openVisit = j.visits.find((v) => openStages.includes(v.stage));
+  const approved = j.visits.filter((v) => v.stage === "COMPLETED");
+  const pendingWork = j.additions.some((x) => x.decision === "Proposed");
+  const unfinished = j.additions.some(
+    (x) =>
+      x.decision === "Approved" &&
+      !x.withdrawal &&
+      !approved.some((v) => v.id === x.performedVisit),
+  );
+  const remaining = j.completed.length !== j.items.length;
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
       await save(a, {
@@ -572,11 +841,13 @@ export function Closeout({ id }: { id: string }) {
     >
       <h2>Job progress</h2>
       <Scope j={j} />
+      <ReplaceScope key={j.revision} j={j} busy={busy} save={save} />
       <h3>Additional work</h3>
       {j.additions.map((x) => (
         <div key={x.id}>
           <p>
-            {x.body} · {dollars(x.cents)} · {x.decision} {x.evidence}
+            {x.body} · {dollars(x.cents)} · {x.decision} {x.evidence} · Proposed{" "}
+            {local(new Date(x.createdAt))} ET
           </p>
           {x.withdrawal ? (
             <p>Withdrawn · {x.withdrawal}</p>
@@ -679,36 +950,67 @@ export function Closeout({ id }: { id: string }) {
             <button disabled={busy}>Propose work</button>
           </form>
           <hr />
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const status = (
-                e.nativeEvent as SubmitEvent
-              ).submitter!.getAttribute("value")!;
-              if (
-                confirm(
-                  "Change this job to " +
-                    status +
-                    "? No payment will be recorded.",
+          <h3>Job closeout</h3>
+          {openVisit ? (
+            <p>
+              {openVisit.stage === "SUBMITTED"
+                ? "Review the submitted field report before closing the job."
+                : "Resolve all open visits before closing the job."}{" "}
+              <a href={dispatch(openVisit)}>
+                Open visit · {visitLabel(openVisit.stage)}
+              </a>
+            </p>
+          ) : pendingWork ? (
+            <p>Resolve proposed work before closing the job.</p>
+          ) : unfinished ? (
+            <p>
+              Approved additions need a record of work performed on an approved
+              visit. Schedule a return if needed.
+            </p>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const status = (
+                  e.nativeEvent as SubmitEvent
+                ).submitter!.getAttribute("value")!;
+                if (
+                  confirm(
+                    "Change this job to " +
+                      status +
+                      "? No payment will be recorded.",
+                  )
                 )
-              )
-                void send(e.currentTarget, "close", { status });
-            }}
-          >
-            <label>
-              Cancellation reason or decision on remaining services
-              <input name="body" maxLength={500} />
-            </label>
-            <div className="actions">
-              <button disabled={busy} value="COMPLETED">
-                Complete job
-              </button>
-              <button disabled={busy} value="CANCELLED">
-                Cancel job
-              </button>
-              <a href={root + "dispatch?filter=" + id}>Schedule / rebook</a>
-            </div>
-          </form>
+                  void send(e.currentTarget, "close", { status });
+              }}
+            >
+              {!approved.length && (
+                <p>Complete and approve a visit before completing this job.</p>
+              )}
+              {(!approved.length || remaining) && (
+                <label>
+                  {approved.length
+                    ? "Customer decision on remaining services"
+                    : "Cancellation reason"}
+                  <input name="body" required maxLength={500} />
+                </label>
+              )}
+              <div className="actions">
+                {approved.length ? (
+                  <button disabled={busy} value="COMPLETED">
+                    Complete job
+                  </button>
+                ) : (
+                  <button disabled={busy} value="CANCELLED">
+                    Cancel job
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+          <div className="actions">
+            <a href={root + "dispatch?filter=" + id}>Schedule / rebook</a>
+          </div>
         </>
       )}
       {message}
@@ -716,7 +1018,16 @@ export function Closeout({ id }: { id: string }) {
   );
 }
 type Store = ReturnType<typeof useRecord<Detail>>;
-function Contact({ d, s }: { d: Detail; s: Store }) {
+function Contact({
+  d,
+  s,
+  booking,
+}: {
+  d: Detail;
+  s: Store;
+  booking: ReactNode;
+}) {
+  const actions = useRef<HTMLDivElement>(null);
   const [day, setDay] = useState(""),
     [time, setTime] = useState(""),
     [outcome, choose] = useState(outcomes[0]);
@@ -759,6 +1070,9 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
               setTime("");
               choose(outcomes[0]);
               decide("");
+              requestAnimationFrame(() =>
+                actions.current?.scrollIntoView({ block: "center" }),
+              );
             }
           }}
         >
@@ -827,9 +1141,12 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
               </div>
             </>
           )}
-          <button className="primary" disabled={s.busy}>
-            {lost ? "Close lead" : "Log contact"}
-          </button>
+          <div className="actions contact-actions" ref={actions}>
+            <button className="primary" disabled={s.busy}>
+              {lost ? "Close lead" : "Log contact"}
+            </button>
+            {!lost && booking}
+          </div>
         </form>
       )}
       {d.calls.map((c) => (
@@ -845,22 +1162,35 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
             <>
               <small>For rescheduling, use the date and time above.</small>
               <div className="actions">
-                {["Snooze", "Reschedule", "Complete"].map((mode) => (
+                {["Snooze", "Reschedule", "Complete", "Cancel"].map((mode) => (
                   <button
                     disabled={s.busy}
                     key={mode}
-                    onClick={() =>
-                      s.save("callback", {
+                    onClick={() => {
+                      if (
+                        mode === "Cancel" &&
+                        !confirm(
+                          "Cancel the callback for " +
+                            c.due +
+                            " ET? Other callbacks will stay scheduled.",
+                        )
+                      )
+                        return;
+                      void s.save("callback", {
                         version,
                         callback: c.id,
                         revision: String(c.version),
                         mode,
                         day,
                         time,
-                      })
-                    }
+                      });
+                    }}
                   >
-                    {mode === "Snooze" ? "Snooze 15 min" : mode}
+                    {mode === "Snooze"
+                      ? "Snooze 15 min"
+                      : mode === "Cancel"
+                        ? "Cancel callback"
+                        : mode}
                   </button>
                 ))}
               </div>
@@ -882,6 +1212,7 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
 }
 function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
   const f = d.view.fields!;
+  const submission = useRef<HTMLButtonElement>(null);
   const [b, set] = useState<Data>(() => ({
     ...selectData(f, details + " assigneeId"),
     phone: mask(f.phone),
@@ -918,12 +1249,19 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
     };
   }, [q, b.phone, b.email, book, s.fail]);
   function change(k: string, v: string) {
+    if (book) s.clearInvalidInput();
     s.working.current = true;
     set((old) => ({
       ...old,
       review: "",
       ...("street unit city state zip".split(" ").includes(k)
-        ? { confirmed: "", checked: "", siteVersion: "", propertyId: "" }
+        ? {
+            confirmed: "",
+            checked: "",
+            siteVersion: "",
+            propertyId: "",
+            access: "",
+          }
         : {}),
       ...(["phone", "email"].includes(k) ? { reviewed: "" } : {}),
       [k]: v,
@@ -936,6 +1274,18 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
         <input
           type={type}
           name={k}
+          inputMode={
+            k === "custom"
+              ? "decimal"
+              : type === "number"
+                ? "numeric"
+                : undefined
+          }
+          autoCapitalize={
+            ["street", "city", "firstName", "lastName"].includes(k)
+              ? "words"
+              : undefined
+          }
           required={required}
           value={b[k] || ""}
           onChange={(e) => change(k, e.target.value)}
@@ -978,20 +1328,96 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
   }
   const warning = b.zip ? postal(b.zip, b.state) : "",
     price = preliminary(d.catalog, b),
-    codes = b.codes.split(",").filter(Boolean);
+    codes = b.codes.split(",").filter(Boolean),
+    services = price.lines.map((l) => l.name).join(" · "),
+    technician = d.crew.find((x) => x.id === b.team)?.name || "Unassigned",
+    when =
+      b.day && b.time
+        ? b.day + " " + b.time + " ET"
+        : b.day || b.time
+          ? "Finish date and time"
+          : "Set date & time";
+  function jump(id: string) {
+    const target = document.getElementById(id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }
   return (
     <form
-      className="editor"
+      className={book ? "editor booking" : "editor"}
+      autoComplete="off"
+      inert={s.busy}
+      onFocusCapture={(e) => {
+        const field = e.target;
+        if (!book || field.closest(".shortcuts")) return;
+        const rect = field.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        if (
+          [rect.top + 1, rect.bottom - 1].some((y) =>
+            document.elementFromPoint(x, y)?.closest(".shortcuts, .bottom"),
+          )
+        )
+          field.scrollIntoView({ block: "center" });
+      }}
+      onInvalidCapture={(e) => {
+        if (!(e.target instanceof Element)) return;
+        const panel = e.target.closest("details");
+        if (panel) panel.open = true;
+      }}
+      onKeyDown={(e) => {
+        if (
+          book &&
+          e.key === "Enter" &&
+          e.target instanceof HTMLInputElement &&
+          !["date", "time", "checkbox"].includes(e.target.type) &&
+          !e.nativeEvent.isComposing
+        ) {
+          e.preventDefault();
+          e.target.blur();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
-        void s.save(book ? "book" : "save", {
-          ...b,
-          version: f.version,
-          total: String(price.total),
-          quote: JSON.stringify(price.lines.map((l) => l.revision)),
-        });
+        if (book && price.error) {
+          jump("pricing-issue");
+          return;
+        }
+        void s
+          .save(book ? "book" : "save", {
+            ...b,
+            version: f.version,
+            total: String(price.total),
+            quote: JSON.stringify(price.lines.map((l) => l.revision)),
+          })
+          .then(() => {
+            if (book)
+              requestAnimationFrame(() =>
+                submission.current?.scrollIntoView({ block: "center" }),
+              );
+          });
       }}
     >
+      {book && (
+        <div className="shortcuts" role="group" aria-label="Booking shortcuts">
+          <button type="button" onClick={() => jump("services")}>
+            <span>{services || "Choose services"}</span>
+            <strong>
+              {price.error ? "Check scope" : "Est. " + dollars(price.total)}
+            </strong>
+          </button>
+          <button type="button" onClick={() => jump("visit")}>
+            <span>{when}</span>
+            <strong>{technician}</strong>
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => jump("review")}
+          >
+            Review
+          </button>
+        </div>
+      )}
       <section className="tile">
         <h2>{book ? "Customer" : "Working details"}</h2>
         <details open={!book}>
@@ -1024,7 +1450,7 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
           </label>
         </details>
         {book && (
-          <details open={!!results.length || !!person}>
+          <details open={!!results.length || !!person || !!q}>
             <summary>
               Find existing customer{" "}
               {results.length && !q ? "· Possible duplicate" : ""}
@@ -1050,12 +1476,16 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                     )
                   )
                     return;
+                  s.working.current = true;
+                  s.clearInvalidInput();
                   link(c);
                   set({
                     ...b,
                     customerId: c.id,
                     customerVersion: c.updatedAt,
                     propertyId: "",
+                    siteVersion: "",
+                    checked: "",
                     review: "",
                     confirmed: "",
                   });
@@ -1080,11 +1510,17 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                       )
                     )
                       return;
+                    s.working.current = true;
+                    s.clearInvalidInput();
                     link(undefined);
                     set({
                       ...b,
                       customerId: "",
+                      customerVersion: "",
                       propertyId: "",
+                      siteVersion: "",
+                      checked: "",
+                      reviewed: "",
                       confirmed: "",
                       review: "",
                     });
@@ -1101,7 +1537,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                         confirm(
                           "Replace the displayed address with this existing property?",
                         )
-                      )
+                      ) {
+                        s.working.current = true;
+                        s.clearInvalidInput();
                         set({
                           ...b,
                           ...selectData(
@@ -1115,6 +1553,7 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                           review: "",
                           checked: "",
                         });
+                      }
                     }}
                   >
                     Use {p.label}
@@ -1147,7 +1586,14 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
         {book &&
           warning.startsWith("Verify") &&
           check("checked", "ZIP verified manually")}
-        {input("access", "Access notes")}
+        {book ? (
+          <details open={!!f.access}>
+            <summary>Access notes{b.access ? " · Added" : ""}</summary>
+            {input("access", "Access notes")}
+          </details>
+        ) : (
+          input("access", "Access notes")
+        )}
         {book &&
           check(
             "confirmed",
@@ -1175,7 +1621,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
       {book && (
         <>
           <section className="tile">
-            <h2>Services</h2>
+            <h2 id="services" tabIndex={-1}>
+              Services
+            </h2>
             {price.lines.map((l) => (
               <p key={l.code}>
                 {l.name} ·{" "}
@@ -1222,7 +1670,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
               select("policy", "Eligible discount · 10%", discounts)
             )}
             {price.error ? (
-              <p className="caution">{price.error}</p>
+              <p className="caution" id="pricing-issue" tabIndex={-1}>
+                {price.error}
+              </p>
             ) : (
               <p>
                 Base {dollars(price.subtotal)} + individual{" "}
@@ -1232,7 +1682,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
             )}
           </section>
           <section className="tile">
-            <h2>Visit</h2>
+            <h2 id="visit" tabIndex={-1}>
+              Visit
+            </h2>
             <label>
               Technician
               <select
@@ -1273,7 +1725,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
             )}
           </section>
           <section className="tile">
-            <h2>Review booking</h2>
+            <h2 id="review" tabIndex={-1}>
+              Review booking
+            </h2>
             <p>
               {person
                 ? person.firstName + " " + person.lastName
@@ -1284,13 +1738,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                 .join(", ")}
             </p>
             <p>
-              {price.lines.map((l) => l.name).join(" · ")} ·{" "}
-              {b.day
-                ? b.day +
-                  " " +
-                  b.time +
-                  " ET · " +
-                  (d.crew.find((x) => x.id === b.team)?.name || "Unassigned")
+              {services} ·{" "}
+              {b.day || b.time
+                ? when + " · " + technician + " · " + b.duration + " min"
                 : "No visit yet"}
             </p>
             <strong>
@@ -1302,7 +1752,8 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
           </section>
         </>
       )}
-      <button className="primary" disabled={s.busy}>
+      {book && s.message}
+      <button ref={submission} className="primary" disabled={s.busy}>
         {book ? "Confirm booking" : "Save working details"}
       </button>
     </form>
@@ -1314,6 +1765,32 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
     f = d?.view.fields;
   if (!d || !f) return <main className="desk">{s.message}</main>;
   const active = !["CONVERTED", "LOST"].includes(f.status);
+  const conversation = d.contacts.some((c) =>
+    ["Reached customer", "Interested", "Declined service · Partial"].includes(
+      c.outcome,
+    ),
+  );
+  const booking = (label: string) =>
+    conversation ? (
+      <a
+        className="primary"
+        href={root + "booking/" + id}
+        onClick={(e) => {
+          if (s.working.current) {
+            e.preventDefault();
+            s.fail("Save working details before booking.");
+            document.querySelector(".editor")?.scrollIntoView();
+          }
+        }}
+      >
+        {label}
+      </a>
+    ) : (
+      <small>
+        Booking requires a conversation. After you speak with the customer, log
+        the result here.
+      </small>
+    );
   return (
     <main className="desk">
       <a href={root + "leads" + (book ? "/" + id : "")}>
@@ -1345,32 +1822,7 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
                 <a className="primary" href="#contact">
                   Log a contact
                 </a>
-                {d.contacts.some((c) =>
-                  [
-                    "Reached customer",
-                    "Interested",
-                    "Declined service · Partial",
-                  ].includes(c.outcome),
-                ) ? (
-                  <a
-                    className="primary"
-                    href={root + "booking/" + id}
-                    onClick={(e) => {
-                      if (s.working.current) {
-                        e.preventDefault();
-                        s.fail("Save working details before booking.");
-                        document.querySelector(".editor")?.scrollIntoView();
-                      }
-                    }}
-                  >
-                    Book job
-                  </a>
-                ) : null}
-                <span>
-                  {d.contacts.length
-                    ? "Review address and services"
-                    : "Record a conversation first"}
-                </span>
+                {booking("Book job")}
               </div>
             )}
             {d.view.related?.map((r) => (
@@ -1384,7 +1836,7 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
                 Open returning inquiry
               </a>
             ) : (
-              (f.status === "LOST" || d.job?.stage === "CANCELLED") && (
+              (f.status === "LOST" || d.job?.canReturn) && (
                 <button
                   disabled={s.busy}
                   onClick={() => {
@@ -1416,7 +1868,7 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
               {active && <Editor s={s} d={d} book={false} />}
             </div>
             <div>
-              <Contact s={s} d={d} />
+              <Contact s={s} d={d} booking={booking("Continue to booking")} />
               <section className="tile">
                 <h2>Activity</h2>
                 {d.view.history?.map((h, i) => (
@@ -1431,7 +1883,7 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
           </div>
         </>
       )}
-      <div className="flash">{s.message}</div>
+      {!(book && active) && <div className="flash">{s.message}</div>}
     </main>
   );
 }

@@ -1,8 +1,7 @@
 import "server-only";
-import { operatorEnabled, v2 } from "./operator.ts";
+import { operatorEnabled, v2, ownerSubmission } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
 import { templates } from "./checklist.ts";
-import type { Report } from "../../crm/field.ts";
 import { serviceFilter } from "../launch.ts";
 import {
   openStages,
@@ -356,8 +355,19 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
     visit &&
     visit.assignments.length === 1 &&
     visit.assignments[0].technician.userId === actor;
-  const list =
-    own && visit.stage === "IN_PROGRESS"
+  const submitted =
+    own &&
+    (visit.stage === "SUBMITTED" || (v2() && visit.stage === "IN_PROGRESS"))
+      ? await ownerSubmission(
+          tx,
+          actor,
+          visit.id,
+          visit.stage === "SUBMITTED" ? visit.version : undefined,
+        )
+      : undefined;
+  const list = submitted
+    ? submitted.templates
+    : own && visit.stage === "IN_PROGRESS"
       ? await templates(
           tx,
           visit.job.items.sort((a, b) =>
@@ -369,19 +379,6 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           ),
         )
       : [];
-  const entry =
-    own && visit.stage === "SUBMITTED"
-      ? await tx.fieldEntry.findFirst({
-          where: {
-            visitId: visit.id,
-            version: visit.version,
-            actor,
-            action: "submit",
-          },
-        })
-      : null;
-  const submitted = entry?.payload as
-    { operator?: boolean; report: Report; templates: typeof list } | undefined;
   return {
     day,
     start,
@@ -404,8 +401,13 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
             )
           : e.note?.body,
     })),
-    checklist: submitted?.operator ? submitted.templates : list,
-    report: submitted?.operator ? submitted.report : null,
+    correction:
+      visit && visit.stage === "IN_PROGRESS"
+        ? (submitted?.report ?? null)
+        : null,
+    checklist: list,
+    report:
+      visit && visit.stage === "SUBMITTED" ? (submitted?.report ?? null) : null,
     operator,
     ownerProfile: operator
       ? team.find((t) => t.userId === actor)?.id || ""

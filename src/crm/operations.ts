@@ -31,12 +31,18 @@ export function mask(s: string) {
         digits.slice(6)
     : s;
 }
+const postalState = new Map(
+  Object.entries(zips).flatMap(([state, codes]) =>
+    codes.map((code) => [code, state] as const),
+  ),
+);
 export function postal(zip: string, state: string) {
   if (!/^\d{5}(-\d{4})?$/.test(zip)) return "Enter a five-digit ZIP or ZIP+4.";
   const code = zip.slice(0, 5);
-  const known = Object.entries(zips).find(([, values]) =>
-    values.includes(code),
-  )?.[0];
+  // This Census area intersects both states. A postal city is not a service boundary.
+  if (code === "02861" && (state === "MA" || state === "RI"))
+    return "Verify this border ZIP and the physical service state manually.";
+  const known = postalState.get(code);
   const expected =
     known ||
     (code === "06390"

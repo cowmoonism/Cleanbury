@@ -1,6 +1,9 @@
 import { Shell, Home, Lead } from "../../../crm/desk.tsx";
 import { v2 } from "../../../server/crm/operator.ts";
-import { Finance } from "../../../crm/financial.tsx";
+import dynamicComponent from "next/dynamic";
+const Finance = dynamicComponent(() =>
+  import("../../../crm/financial.tsx").then((m) => m.Finance),
+);
 import { access } from "../../../crm/finance.ts";
 import { local, portalAllowed, ownerOnly } from "../../../server/launch.ts";
 import { BrandImage } from "../../../brand/image.tsx";

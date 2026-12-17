@@ -355,7 +355,16 @@ try {
   env.CRM_V2 = "enabled";
   await start();
   for (const c of [guest, tech])
-    for (const action of ["overview", "detail", "book", "contact", "close"]) {
+    for (const action of [
+      "overview",
+      "detail",
+      "book",
+      "contact",
+      "close",
+      "revise",
+      "perform",
+      "callback",
+    ]) {
       const response = await c.post(origin + "/api/crm", {
         headers: { origin },
         data: { area: "operations", action },
@@ -659,6 +668,13 @@ try {
   env.TEST_OWNER_SCOPE = "yes";
   await query(readFileSync("prisma/launch-access.sql", "utf8"));
   await start();
+  for (const action of ["overview", "revise", "perform", "callback"]) {
+    const response = await rotated.post(origin + "/api/crm", {
+      headers: { origin },
+      data: { area: "operations", action },
+    });
+    assert.equal(response.status(), 403);
+  }
   const testUI = await browser.newContext({
     storageState: await rotated.storageState(),
   });

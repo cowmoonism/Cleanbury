@@ -1,6 +1,7 @@
 "use client";
 import { Closeout } from "./desk.tsx";
-import { Ledger } from "./financial.tsx";
+import dynamic from "next/dynamic";
+const Ledger = dynamic(() => import("./financial.tsx").then((m) => m.Ledger));
 import { access } from "./finance.ts";
 import { BrandImage } from "../brand/image.tsx";
 import {

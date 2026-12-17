@@ -1,5 +1,11 @@
 import "server-only";
-import { v2, operatorEnabled, ownerWork, restrictedCRM } from "./operator.ts";
+import {
+  v2,
+  operatorEnabled,
+  ownerSubmission,
+  ownerWork,
+  restrictedCRM,
+} from "./operator.ts";
 import { verified, siteFields, complete } from "./site.ts";
 import { templates } from "./checklist.ts";
 import { record } from "./field-log.ts";
@@ -201,7 +207,11 @@ export async function writeSchedule(
     });
     await tx.recordNote.create({ data: { activityId: a.id, body } });
   }
-  if (action === "submitWork" || action === "approveMyWork") {
+  if (
+    action === "submitWork" ||
+    action === "approveMyWork" ||
+    (v2() && action === "correctMyWork")
+  ) {
     const result = await ownerWork(tx, actor, role, action, b);
     await audit(
       "jobs",
@@ -531,13 +541,19 @@ export async function writeSchedule(
         "Assign a linked technician or enable Owner-Operator and assign only yourself before starting.",
       );
       if (own) {
-        const list = await templates(
-          tx,
-          await tx.jobLine.findMany({
-            where: { jobId },
-            select: { name: true, serviceCode: true },
-          }),
-        );
+        const prior =
+          v2() && old.stage === "PAUSED"
+            ? await ownerSubmission(tx, actor, old.id)
+            : undefined;
+        const list =
+          prior?.templates ??
+          (await templates(
+            tx,
+            await tx.jobLine.findMany({
+              where: { jobId },
+              select: { name: true, serviceCode: true },
+            }),
+          ));
         check(
           !list.some((t) => t.items.some((i) => i.photo)),
           "A required photo cannot be collected in Owner mode. Review the checklist before starting.",

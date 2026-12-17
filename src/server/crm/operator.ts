@@ -2,7 +2,7 @@ import "server-only";
 import { local } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
-import type { Report } from "../../crm/field.ts";
+import type { Report, Template } from "../../crm/field.ts";
 import { templates, validateReport } from "./checklist.ts";
 import { record } from "./field-log.ts";
 import { check, Conflict, fields, id } from "./mutations.ts";
@@ -13,6 +13,28 @@ export const restrictedCRM = () =>
   !local(process.env) ||
   (process.env.APP_ENV === "test" && process.env.TEST_OWNER_SCOPE === "yes");
 
+// A correction must answer the same questions as the submitted revision.
+export async function ownerSubmission(
+  tx: Tx,
+  actor: string,
+  visitId: string,
+  version?: number,
+) {
+  const entry = await tx.fieldEntry.findFirst({
+    where: {
+      visitId,
+      actor,
+      action: "submit",
+      ...(version !== undefined ? { version } : {}),
+    },
+    orderBy: { version: "desc" },
+    select: { payload: true },
+  });
+  const payload = entry?.payload as
+    { operator?: boolean; report: Report; templates: Template[] } | undefined;
+  return payload?.operator ? payload : undefined;
+}
+
 export async function ownerWork(
   tx: Tx,
   actor: string,
@@ -22,7 +44,15 @@ export async function ownerWork(
 ) {
   if (!operatorEnabled() || role !== "OWNER") throw Error();
   const submit = action === "submitWork";
-  fields(b, submit ? "id version report templates" : "id version confirm");
+  const correct = action === "correctMyWork" && v2();
+  fields(
+    b,
+    correct
+      ? "id version reason"
+      : submit
+        ? "id version report templates"
+        : "id version confirm",
+  );
   const v = await tx.visit.findFirstOrThrow({
     where: { id: id(b.id) },
     select: {
@@ -68,7 +98,8 @@ export async function ownerWork(
   let payload: object;
   if (submit) {
     check(v.stage === "IN_PROGRESS", "Start or resume this visit first.");
-    const list = await templates(tx, v.job.items);
+    const previous = v2() ? await ownerSubmission(tx, actor, v.id) : undefined;
+    const list = previous?.templates ?? (await templates(tx, v.job.items));
     check(
       b.templates === JSON.stringify(list.map((t) => t.version)),
       "Reload the current checklist.",
@@ -88,8 +119,7 @@ export async function ownerWork(
     };
   } else {
     if (
-      action !== "approveMyWork" ||
-      b.confirm !== "yes" ||
+      (!correct && (action !== "approveMyWork" || b.confirm !== "yes")) ||
       v.stage !== "SUBMITTED"
     )
       throw Error();
@@ -102,27 +132,53 @@ export async function ownerWork(
       !(entry.payload as { operator?: boolean }).operator
     )
       throw Error();
-    payload = {
-      from: v.stage,
-      selfApproval: true,
-      revision: v.version,
-      reason: "Owner explicitly approved own field work.",
-    };
+    if (correct) {
+      check(
+        b.reason && b.reason.length <= 500,
+        "Explain what needs to change.",
+      );
+      check(
+        !(await tx.visit.findFirst({
+          where: {
+            stage: "IN_PROGRESS",
+            assignments: {
+              some: { released: null, technician: { userId: actor } },
+            },
+          },
+          select: { id: true },
+        })),
+        "Pause your active visit before correcting this report.",
+      );
+    }
+    payload = correct
+      ? { from: v.stage, revision: v.version, reason: b.reason, operator: true }
+      : {
+          from: v.stage,
+          selfApproval: true,
+          revision: v.version,
+          reason: "Owner explicitly approved own field work.",
+        };
   }
-  const stage = submit ? "SUBMITTED" : "COMPLETED";
+  const stage = submit ? "SUBMITTED" : correct ? "IN_PROGRESS" : "COMPLETED";
   const next = await tx.visit.update({
     where: { id: v.id, version: v.version },
     data: {
       stage,
       version: { increment: 1 },
-      ...(!submit ? { finished: new Date() } : {}),
+      ...(stage === "COMPLETED" ? { finished: new Date() } : {}),
     },
   });
-  await record(tx, next, actor, submit ? "submit" : "approve", {
-    ...payload,
-    to: stage,
-    addressVersion: v.job.property.addressVersion,
-  });
+  await record(
+    tx,
+    next,
+    actor,
+    submit ? "submit" : correct ? "changes" : "approve",
+    {
+      ...payload,
+      to: stage,
+      addressVersion: v.job.property.addressVersion,
+    },
+  );
   return {
     id: v.id,
     jobId: v.job.id,
@@ -130,7 +186,11 @@ export async function ownerWork(
       v.stage +
       " to " +
       stage +
-      (submit ? " · Owner field report" : " · Owner self-approval"),
+      (correct
+        ? " · Owner requested correction"
+        : submit
+          ? " · Owner field report"
+          : " · Owner self-approval"),
   };
 }
 

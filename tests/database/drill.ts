@@ -1,4 +1,5 @@
 import { verifyVisitGuard } from "./active-visits.ts";
+import { verifyReminders } from "./rc2-reminders.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -149,6 +150,27 @@ async function inspect(name: string, restored: boolean) {
         name +
         " schema checksums, indexes, constraints, 2 customers, 2 properties, 2 leads, 2 events, 2 audits, 14 price revisions, bundle 27900",
     );
+    if (restored) {
+      const workerUrl = url("cb_worker", name);
+      await verifyReminders(sql, workerUrl, (mode) => {
+        execFileSync(
+          process.execPath,
+          ["--conditions=react-server", "scripts/worker.ts", "--once"],
+          {
+            env: {
+              NODE_ENV: "test",
+              APP_ENV: "test",
+              INTAKE_DESTINATION: "MOCK",
+              MOCK_RESULT: mode,
+              CRM_V2: "enabled",
+              WORKER_DATABASE_URL: workerUrl,
+            },
+            timeout: 15000,
+            stdio: "inherit",
+          },
+        );
+      });
+    }
   } finally {
     await Promise.all([owner.$disconnect(), app.$disconnect(), sql.end()]);
   }

@@ -312,7 +312,8 @@ export async function portal(
         return {
           version: e.version,
           report: readReport(e),
-          templates: list,
+          templates: (e.payload as unknown as { templates: Template[] })
+            .templates,
           photos: pics.filter((p) =>
             (e.payload as { photos: string[] }).photos.includes(p.id),
           ),
@@ -324,9 +325,13 @@ export async function portal(
     const c = visit.job.property.customer;
     return {
       ...summary(visit, field),
+      ownSubmission: previous?.action === "submit" && previous.actor === actor,
       expires,
       photos: pics,
-      templates: list,
+      templates:
+        canRead && previous
+          ? (previous.payload as unknown as { templates: Template[] }).templates
+          : list,
       report: canRead && previous ? readReport(previous) : emptyReport(list),
       revisions: canRead ? revisions : [],
       instructions: canRead ? visit.instructions : "",

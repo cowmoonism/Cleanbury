@@ -103,7 +103,11 @@ export async function changeSite(
     for (const v of visits) {
       const saved = await tx.visit.update({
         where: { id: v.id, version: v.version },
-        data: { stage: "SCHEDULED", version: { increment: 1 } },
+        data: {
+          stage: "SCHEDULED",
+          instructions: "",
+          version: { increment: 1 },
+        },
       });
       await record(tx, saved, actor, "transition", {
         from: v.stage,
@@ -119,6 +123,7 @@ export async function changeSite(
       ...bump,
       ...(changed
         ? {
+            access: null,
             addressVersion: { increment: 1 },
             confirmedVersion: null,
             confirmedBy: null,

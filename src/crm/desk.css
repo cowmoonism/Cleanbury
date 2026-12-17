@@ -262,6 +262,48 @@
 #crm2 .editor {
   max-width: 780px;
 }
+#crm2 .booking {
+  display: block;
+}
+#crm2 .booking details {
+  padding-block: 0;
+}
+#crm2 .contact-actions {
+  scroll-margin-block: 90px;
+}
+#crm2 .booking .shortcuts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 5px;
+  padding-block: 6px;
+  margin-bottom: 6px;
+  background: #f4f7f5;
+}
+#crm2 .shortcuts button {
+  display: block;
+  padding: 7px;
+  font-size: 14px;
+}
+#crm2 .shortcuts :is(span, strong) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#crm2 .shortcuts span {
+  font-size: 13px;
+  font-weight: 500;
+}
+#crm2 .booking :is(h2, input, select, summary, button, .caution) {
+  scroll-margin-block: 82px;
+}
+@media (min-height: 560px) {
+  #crm2 .booking .shortcuts {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+}
 #crm2 :is(.tile, .editor) label {
   font-size: 14px;
   display: block;
@@ -292,8 +334,8 @@
   margin: 2px 0;
 }
 #crm2 .tick input {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   accent-color: #126648;
 }
@@ -419,6 +461,25 @@
   }
   #crm2 .editor > .primary {
     width: 100%;
+  }
+  #crm2 .booking .tile {
+    margin-bottom: 9px;
+    padding: 12px;
+  }
+  #crm2 .booking .tile h2 {
+    margin-bottom: 4px;
+    font-size: 18px;
+  }
+  #crm2 .booking .tile label:not(.tick) {
+    margin: 5px 0;
+  }
+  #crm2 .booking summary {
+    min-height: 44px;
+    font-size: 15px;
+    padding-block: 10px;
+  }
+  #crm2 .booking .pair :is(input, select) {
+    padding-inline: 5px;
   }
   #crm2 input {
     scroll-margin-block: 80px;

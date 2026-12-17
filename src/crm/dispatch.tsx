@@ -14,6 +14,7 @@ import {
   fieldSteps,
   nextStages,
   validDay,
+  local,
 } from "./time.ts";
 import "./workspace.css";
 import "./dispatch.css";
@@ -28,6 +29,7 @@ type Edit = {
   history?: Board["events"];
   checklist?: Board["checklist"];
   report?: Board["report"];
+  correction?: Board["correction"];
   status?: string;
 };
 const modes = {
@@ -57,12 +59,21 @@ const dateText = (s: string, month = false) =>
     ...(month ? { year: "numeric" } : { weekday: "short", day: "numeric" }),
   });
 async function api(action: string, data: Data) {
-  const res = await fetch("/api/crm", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ area: "dispatch", action, ...data }),
-  });
-  const body = await res.json();
+  let res, body;
+  try {
+    res = await fetch("/api/crm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ area: "dispatch", action, ...data }),
+    });
+    body = await res.json();
+  } catch {
+    throw Error(
+      action === "read"
+        ? "Connection lost. Reload to check the schedule."
+        : "Connection lost. Your entries are here. Check the schedule before retrying.",
+    );
+  }
   if (!res.ok) throw Error(body.error || "Refresh and check access.");
   return body as Board;
 }
@@ -108,6 +119,7 @@ export function Dispatch({
     mode: field ? "upcoming" : "day",
     ...(field ? {} : { focus, tech: techId }),
   }));
+  const [recent, setRecent] = useState("");
   const [data, setData] = useState<Board>(),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -119,6 +131,7 @@ export function Dispatch({
     setData(undefined);
     setError("");
     setNotice("");
+    setRecent("");
     setQuery({ ...query, page: "1", ...q });
   };
   useEffect(() => {
@@ -179,6 +192,7 @@ export function Dispatch({
         history: details.events,
         checklist: details.checklist,
         report: details.report,
+        correction: details.correction,
       });
     } catch {
       setError("Could not open this visit. Refresh the schedule.");
@@ -205,6 +219,7 @@ export function Dispatch({
         ...(field ? {} : { focus: "" }),
       }));
       reload((n) => n + 1);
+      setRecent(modern && edit?.visit ? edit.visit.id : "");
       setNotice("Changes saved.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Refresh and retry.");
@@ -425,6 +440,27 @@ export function Dispatch({
               )}
             </div>
           </div>
+          {notice && (
+            <div className="buttons">
+              <p role="status">{notice}</p>
+              {recent && (
+                <>
+                  <button
+                    onClick={() =>
+                      void api("read", { id: recent })
+                        .then((r) => inspect(r.visits[0]))
+                        .catch(() =>
+                          setError("Refresh the schedule to check the visit."),
+                        )
+                    }
+                  >
+                    Reopen visit
+                  </button>
+                  <a href="/admin/crm/day">My Day</a>
+                </>
+              )}
+            </div>
+          )}
           <section className="sheet controls" aria-label="Calendar controls">
             <div className="buttons">
               <button
@@ -531,7 +567,7 @@ export function Dispatch({
             )}
           </section>
           {!edit && errorBox}
-          {notice && <p role="status">{notice}</p>}
+
           {!data && !error && <p role="status">Loading schedule…</p>}
           {data && (
             <>
@@ -1001,7 +1037,14 @@ export function Dispatch({
                       <h3>Complete Field Work</h3>
                       {edit.checklist.map((t) => (
                         <label key={t.code} className="crew">
-                          <input type="checkbox" value={t.code} name="done" />
+                          <input
+                            type="checkbox"
+                            value={t.code}
+                            name="done"
+                            defaultChecked={edit.correction?.services.includes(
+                              t.code,
+                            )}
+                          />
                           {t.name} performed
                         </label>
                       ))}
@@ -1014,6 +1057,9 @@ export function Dispatch({
                               Result
                               <select
                                 name={"result" + i}
+                                defaultValue={
+                                  edit.correction?.results[i]?.result
+                                }
                                 required={item.required}
                               >
                                 <option value="">Choose result</option>
@@ -1026,38 +1072,75 @@ export function Dispatch({
                             </label>
                             <label>
                               Comment for skipped or incomplete items
-                              <input name={"comment" + i} maxLength={500} />
+                              <input
+                                name={"comment" + i}
+                                defaultValue={
+                                  edit.correction?.results[i]?.comment
+                                }
+                                maxLength={500}
+                              />
                             </label>
                           </fieldset>
                         ))}
                       <label>
                         Work performed
-                        <textarea name="notes" required maxLength={1000} />
+                        <textarea
+                          name="notes"
+                          defaultValue={edit.correction?.notes}
+                          required
+                          maxLength={1000}
+                        />
                       </label>
                       {modern && (
                         <details>
                           <summary>Problems &amp; recommendations</summary>
                           <label>
                             Problem
-                            <input name="problems" maxLength={500} />
+                            <input
+                              name="problems"
+                              defaultValue={edit.correction?.problems}
+                              maxLength={500}
+                            />
                           </label>
                           <label>
                             Recommended service
-                            <input name="suggest" maxLength={120} />
+                            <input
+                              name="suggest"
+                              defaultValue={
+                                edit.correction?.suggestions[0]?.service
+                              }
+                              maxLength={120}
+                            />
                           </label>
                           <label>
                             Reason
-                            <input name="issue" maxLength={240} />
+                            <input
+                              name="issue"
+                              defaultValue={
+                                edit.correction?.suggestions[0]?.issue
+                              }
+                              maxLength={240}
+                            />
                           </label>
                           <label>
                             Recommendation
-                            <input name="recommend" maxLength={240} />
+                            <input
+                              name="recommend"
+                              defaultValue={
+                                edit.correction?.suggestions[0]?.comment
+                              }
+                              maxLength={240}
+                            />
                           </label>
                         </details>
                       )}
                       <label>
                         Unable to complete / return visit required
-                        <textarea name="incomplete" maxLength={1000} />
+                        <textarea
+                          name="incomplete"
+                          defaultValue={edit.correction?.incomplete}
+                          maxLength={1000}
+                        />
                       </label>
                       <button disabled={busy}>Complete Field Work</button>
                     </form>
@@ -1097,6 +1180,25 @@ export function Dispatch({
                       </label>
                       <button disabled={busy}>Approve My Work</button>
                     </form>
+                  )}
+                  {modern && v.own && edit.report && (
+                    <details>
+                      <summary>Correct my report before approval</summary>
+                      <form
+                        method="post"
+                        onSubmit={(e) => submit(e, "correctMyWork", version)}
+                      >
+                        <label>
+                          Reason for correction
+                          <textarea required name="reason" maxLength={500} />
+                        </label>
+                        <p>
+                          The submitted revision stays in history. Reopen the
+                          visit to edit and resubmit.
+                        </p>
+                        <button disabled={busy}>Return to field work</button>
+                      </form>
+                    </details>
                   )}
                   {restricted &&
                     !v.own &&
@@ -1173,6 +1275,15 @@ export function Dispatch({
                   <p>
                     Change {v?.ref} to {pretty(edit.status!)}?
                   </p>
+                  {modern &&
+                    v &&
+                    ["ARRIVED", "IN_PROGRESS"].includes(edit.status!) &&
+                    v.day + " " + v.time > local(new Date()) && (
+                      <p role="status">
+                        This visit is scheduled for {v.time} ET. Confirm the
+                        customer is ready for an early start.
+                      </p>
+                    )}
                   {["CANCELLED", "NO_SHOW"].includes(edit.status!) && (
                     <label>
                       Reason

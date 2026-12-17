@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { today, add, local } from "../../src/crm/time.ts";
-import { checkLayout } from "./operations-layout.mjs";
+import {
+  checkLayout,
+  bookingReview,
+  contactReview,
+  dayReview,
+  dialogReview,
+} from "./operations-layout.mjs";
 import { probeOperations } from "../../scripts/operations-load.mjs";
 import { mock, processOne } from "../../src/server/delivery.ts";
 import pg from "pg";
@@ -90,6 +96,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await page.setViewportSize({ width: 390, height: 844 });
   await goto("leads/" + layoutId);
   await contact("No answer", true);
+  await contactReview(page, false);
   const follow = await one(
     'SELECT * FROM "Callback" WHERE "leadId"=$1',
     layoutId,
@@ -131,6 +138,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await page.getByText(/^Completed ·/).waitFor();
   await contact();
   await snap("lead-390");
+  await contactReview(page, true);
   console.log(
     "PASS B structured contact, exact ET callback, snooze, due simulation, one MOCK delivery and successful conversation",
   );
@@ -188,6 +196,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await form.getByText(/Preliminary · \$279.00/).waitFor();
   console.log("Booking filled", await height());
   await snap("filled-390");
+  await bookingReview(page, day, crew.id);
   // A failed late scheduling guard must roll back conversion and all new records.
   const counts = async () =>
     one(
@@ -296,6 +305,20 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
     },
     400,
   );
+  await op(
+    "perform",
+    {
+      id: jobId,
+      version: String(activeInfo.revision),
+      addition: activeInfo.additions[0].id,
+      requestKey: randomUUID(),
+      visitId: randomUUID(),
+      visitVersion: String(
+        activeInfo.visits.find((v) => v.id === visitId).version,
+      ),
+    },
+    400,
+  );
   await btn("Record performed work").click();
   await page.getByText(/Performed · IN_PROGRESS/).waitFor();
 
@@ -304,6 +327,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
     [visitId],
   );
   await goto("day");
+  await dayReview(page);
   await page.getByRole("link", { name: "Continue visit" }).first().click();
   await dialog.waitFor();
   await page.reload();
@@ -313,14 +337,71 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
     await sel.selectOption("Done");
   await input("notes", dialog).fill("Synthetic work complete");
   await snap("checklist-390");
+  await dialogReview(page);
   await btn("Complete Field Work", dialog).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await current(), "SUBMITTED");
-  await goto("dispatch?day=" + add(today(), -1) + "&visit=" + visitId);
+  const submission = await api("field", "detail", { id: visitId });
+  assert.equal(submission.ownSubmission, true);
+  const pinned = submission.templates[0];
+  const publish = (version, items) =>
+    api("field", "publish", {
+      code: pinned.code,
+      version: String(version),
+      items: JSON.stringify(items),
+    });
+  await publish(pinned.version, [
+    { label: "For future work only", required: true, photo: true },
+  ]);
+  await api(
+    "field",
+    "approve",
+    {
+      id: visitId,
+      reason: "",
+      version: String(submission.version),
+      requestKey: randomUUID(),
+    },
+    403,
+  );
+  await page.goto(origin + "/admin/field?item=" + visitId);
+  await page.getByRole("link", { name: "Review my visit" }).click();
+  await dialog.waitFor();
+  await dialog.getByText("Correct my report before approval").click();
+  await input("reason", dialog).fill("Add missing details");
+  await btn("Return to field work", dialog).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await current(), "IN_PROGRESS");
+  await btn("Reopen visit").click();
+  assert.equal(
+    await input("notes", dialog).inputValue(),
+    "Synthetic work complete",
+  );
+  await input("notes", dialog).fill("Synthetic work complete with corrections");
+  await btn("Complete Field Work", dialog).click();
+  await dialog.waitFor({ state: "hidden" });
+  await btn("Reopen visit").click();
   await dialog.getByRole("checkbox").check();
   await btn("Approve My Work", dialog).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await current(), "COMPLETED");
+  const revised = await api("field", "detail", { id: visitId });
+  assert.deepEqual(revised.templates, submission.templates);
+  assert.deepEqual(revised.revisions[1].templates, submission.templates);
+  await publish(pinned.version + 1, pinned.items);
+  assert.deepEqual(
+    revised.revisions.map((r) => r.decision),
+    ["changes", "approve"],
+  );
+  await api(
+    "dispatch",
+    "correctMyWork",
+    { id: visitId, version: String(revised.version), reason: "After approval" },
+    403,
+  );
+  console.log(
+    "PASS manager path routes own report to explicit correction, history and separate approval",
+  );
   await goto("jobs/" + jobId);
   await closeJob("Complete job");
   assert.equal(
@@ -355,7 +436,12 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await page.getByRole("button", { name: /Link Taylor/ }).click();
 
   assert.equal(await input("street").inputValue(), "33 Second Street");
+  await input("access").evaluate((el) =>
+    el.closest("details")?.setAttribute("open", ""),
+  );
+  await input("access").fill("Synthetic instruction");
   await input("city").fill("Springfield");
+  assert.equal(await input("access").inputValue(), "");
   await input("state").selectOption("MA");
   await input("zip").fill("06033");
   await page.getByText(/Check ZIP and state/).waitFor();
@@ -494,6 +580,110 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   console.log(
     "PASS linked requalification after cancelled job, partial and final refusal with callback cancellation",
   );
+  // Replace an approved, unstarted quote without changing the original snapshot.
+  const revisionLead = await create("Review", "fresh-home");
+  const identify = async () =>
+    (await op("detail", { id: revisionLead })).view.fields.version;
+  await op("contact", {
+    id: revisionLead,
+    version: await identify(),
+    requestKey: randomUUID(),
+    outcome: "Reached customer",
+    note: "Review scope",
+    nextStep: "Book",
+  });
+  const initial = await op("book", {
+    ...duplicate,
+    id: revisionLead,
+    version: await identify(),
+    firstName: "Review",
+    odor: "yes",
+    email: "review" + slug + "@example.invalid",
+    time: "14:00",
+    requestKey: randomUUID(),
+    reviewed: "yes",
+  });
+  const original = await op("job", { id: initial.jobId });
+  const offer = (code) => original.choices.find((x) => x.code === code);
+  const revision = {
+    id: initial.jobId,
+    requestKey: randomUUID(),
+    version: String(original.revision),
+    siteVersion: String(original.property.version),
+    slots: JSON.stringify(original.visits.map((v) => [v.id, v.version])),
+    codes: "duct,dryer",
+    total: "31900",
+    quote: JSON.stringify([offer("duct").revision, offer("dryer").revision]),
+    reason: "Customer selected separate services",
+    consent: "yes",
+  };
+  if (offer("deodorize")) {
+    const r = await op(
+      "revise",
+      {
+        ...revision,
+        codes: "deodorize",
+        quote: JSON.stringify([offer("deodorize").revision]),
+      },
+      400,
+    );
+    assert.match(r.error, /odor control/i);
+  }
+  await op("revise", { ...revision, total: "1" }, 400);
+  await op("revise", { ...revision, slots: "[]" }, 409);
+  await op("revise", { ...revision, consent: "" }, 400);
+  assert.equal((await op("job", { id: initial.jobId })).stage, "OPEN");
+  await goto("jobs/" + initial.jobId);
+  await page.getByText("Change services before work").click();
+  const changes = page
+    .locator("details")
+    .filter({ hasText: "Change services before work" });
+  await changes.getByLabel(offer("fresh-home").name, { exact: true }).uncheck();
+  for (const c of ["duct", "dryer"])
+    await changes.getByLabel(offer(c).name, { exact: true }).check();
+  await changes.getByText(/Revised preliminary price.*319/).waitFor();
+  await changes.getByLabel("Reason and approval details").fill(revision.reason);
+  await changes.getByLabel(/Customer approved the revised/).check();
+  await snap("revision-390");
+  await btn("Replace job").click();
+  await page.waitForURL(
+    (u) => u.pathname.includes("/jobs/") && !u.pathname.endsWith(initial.jobId),
+  );
+  const updated = await op("job", { id: page.url().split("/").pop() });
+  assert.equal(updated.provisional.total, 31900);
+  assert.equal(updated.provisional.previousJob, initial.jobId);
+  assert.equal(updated.items.length, 2);
+  assert.equal(updated.visits.length, 1);
+  assert.equal(updated.visits[0].start, day + " 14:00");
+  assert.equal(updated.visits[0].stage, "CONFIRMED");
+  const prior = await op("job", { id: initial.jobId });
+  assert.equal(prior.provisional.total, 27900);
+  assert.equal(prior.stage, "CANCELLED");
+  assert.equal(prior.canReturn, false);
+  assert.equal(prior.visits[0].stage, "CANCELLED");
+  await op(
+    "return",
+    { id: revisionLead, version: await identify(), requestKey: randomUUID() },
+    400,
+  );
+  await op("revise", revision, 409);
+  await api("dispatch", "transition", {
+    id: updated.visits[0].id,
+    version: String(updated.visits[0].version),
+    status: "CANCELLED",
+    reason: "Release test slot",
+  });
+  await op("close", {
+    id: updated.id,
+    version: String(updated.revision),
+    status: "CANCELLED",
+    body: "Customer cancelled",
+    requestKey: randomUUID(),
+  });
+  assert.equal((await op("job", { id: initial.jobId })).canReturn, true);
+  console.log(
+    "PASS approved service change, separate duct and dryer, preserved quote, slot and customer history",
+  );
   const household = { firstName: "Sam", phone: "+1 (860) 555-0149" };
   const first = await api("customers", "create", {
     ...household,
@@ -526,12 +716,31 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
       time: "10:15",
     });
   }
+  assert.equal(
+    (await op("customers", { q: "nonexistent860@example.invalid" })).matches
+      .length,
+    0,
+  );
+  assert.ok(
+    (await op("customers", { q: "(860) 555-0149" })).matches.length >= 2,
+  );
   const history = await op("detail", phoneOnly);
   assert.equal(history.calls.length, 2);
   assert.equal(history.contacts.length, 2);
   console.log(
     "PASS distinct household contacts, phone-only lead, two next-year reminders, simulated inbound notes",
   );
+  await goto("leads/" + phoneOnly.id);
+  await btn("Cancel callback").first().click();
+  await page
+    .getByText(/^Cancelled ·/)
+    .first()
+    .waitFor();
+  const remaining = await op("detail", phoneOnly);
+  assert.deepEqual(remaining.calls.map((x) => x.state).sort(), [
+    "Cancelled",
+    "Open",
+  ]);
   await checkLayout(page, layoutId);
   const samples = await probeOperations(owner, pid);
   assert.ok(samples.every((x) => x.errors === 0));

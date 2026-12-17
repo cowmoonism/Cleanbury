@@ -57,49 +57,68 @@ const location = (p: {
   state: string;
   zip: string;
 }) => [p.street, p.unit, p.city, p.state, p.zip].filter(Boolean).join(", ");
-async function overview(tx: Tx, actor: string) {
+async function overview(tx: Tx, actor: string, personal: boolean) {
   const day = today(),
     now = new Date();
-  const fresh = await tx.lead.findMany({
-    where: { status: "NEW" },
-    select: {
-      id: true,
-      reference: true,
-      firstName: true,
-      lastName: true,
-      work: { select: { working: true } },
-      requested: { select: { name: true } },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-  const calls = await tx.callback.findMany({
-    where: { state: { in: stages } },
-    orderBy: { due: "asc" },
-    select: { leadId: true, due: true, note: true },
-  });
-  const leads = await tx.lead.findMany({
-    where: { id: { in: calls.map((c) => c.leadId) } },
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      work: { select: { working: true } },
-    },
-  });
-  const unscheduled = await tx.job.findMany({
-    where: {
-      stage: { in: ["OPEN", "IN_PROGRESS"] },
-      visits: { none: { stage: { in: openStages } } },
-    },
-    select: {
-      id: true,
-      reference: true,
-      property: { select: { customer: { select: people } } },
-      visits: { where: { stage: "COMPLETED" }, take: 1, select: { id: true } },
-    },
-  });
+  const fresh = personal
+    ? []
+    : await tx.lead.findMany({
+        where: { status: "NEW" },
+        select: {
+          id: true,
+          reference: true,
+          firstName: true,
+          lastName: true,
+          work: { select: { working: true } },
+          requested: { select: { name: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      });
+  const calls = personal
+    ? []
+    : await tx.callback.findMany({
+        where: { state: { in: stages } },
+        orderBy: { due: "asc" },
+        select: { leadId: true, due: true, note: true },
+      });
+  const leads = personal
+    ? []
+    : await tx.lead.findMany({
+        where: { id: { in: calls.map((c) => c.leadId) } },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          work: { select: { working: true } },
+        },
+      });
+  const unscheduled = personal
+    ? []
+    : await tx.job.findMany({
+        where: {
+          stage: { in: ["OPEN", "IN_PROGRESS"] },
+          visits: { none: { stage: { in: openStages } } },
+        },
+        select: {
+          id: true,
+          reference: true,
+          property: { select: { customer: { select: people } } },
+          visits: {
+            where: { stage: "COMPLETED" },
+            take: 1,
+            select: { id: true },
+          },
+        },
+      });
   const visits = await tx.visit.findMany({
     where: {
+      ...(personal
+        ? {
+            assignments: {
+              some: { released: null, technician: { userId: actor } },
+            },
+          }
+        : {}),
       OR: [
         { stage: { in: openStages } },
         {
@@ -134,11 +153,18 @@ async function overview(tx: Tx, actor: string) {
       },
     },
   });
-  const alerts = await tx.outboxEvent.findMany({
-    where: { state: "FAILED", type: { in: ["lead.created", "lead.followup"] } },
-    select: { id: true, type: true, leadId: true },
-  });
+  const alerts = personal
+    ? []
+    : await tx.outboxEvent.findMany({
+        where: {
+          state: "FAILED",
+          type: { in: ["lead.created", "lead.followup"] },
+        },
+        select: { id: true, type: true, leadId: true },
+      });
+  const byLead = new Map(leads.map((l) => [l.id, l]));
   return {
+    asOf: +now,
     day,
     fresh: fresh.map((l) => ({
       id: l.id,
@@ -146,11 +172,12 @@ async function overview(tx: Tx, actor: string) {
       text: l.requested.name + " · " + l.reference,
     })),
     calls: calls.map((c) => {
-      const l = leads.find((x) => x.id === c.leadId)!;
+      const l = byLead.get(c.leadId)!;
       return {
         id: c.leadId,
         title: name((l.work?.working as typeof l) || l),
         text: local(c.due) + " ET · " + c.note,
+        dueAt: +c.due,
         overdue: c.due <= now,
         today: local(c.due).startsWith(day),
       };
@@ -167,11 +194,10 @@ async function overview(tx: Tx, actor: string) {
       return {
         id: v.id,
         job: v.jobId,
-        version: v.version,
         stage: v.stage,
         start: local(v.start),
         end: local(v.end),
-        future: v.start > now,
+        startsAt: +v.start,
         own: v.assignments.some((a) => a.technician.userId === actor),
         team: v.assignments.map((a) => a.technician.name).join(", "),
         issue:
@@ -183,8 +209,8 @@ async function overview(tx: Tx, actor: string) {
           !v.assignments.length ||
           v.assignments.some((a) => !a.technician.active),
         title: name(p.customer),
-        phone: p.customer.phone,
-        address: v.closedSite || location(p),
+        phone: personal ? p.customer.phone : null,
+        address: personal ? v.closedSite || location(p) : "",
         text: v.job.items.map((i) => i.name).join(", "),
       };
     }),
@@ -192,6 +218,28 @@ async function overview(tx: Tx, actor: string) {
 }
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
+async function replacementFor(tx: Tx, key: string) {
+  const receipt = await tx.crmIntent.findFirst({
+    where: { result: { path: ["previousJob"], equals: key } },
+    select: { result: true },
+  });
+  return (receipt?.result as Data | null)?.jobId;
+}
+async function canReturn(tx: Tx, key: string) {
+  const seen = new Set<string>();
+  for (;;) {
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const job = await tx.job.findUniqueOrThrow({
+      where: { id: key },
+      select: { stage: true },
+    });
+    if (job.stage !== "CANCELLED") return false;
+    const next = await replacementFor(tx, key);
+    if (!next) return true;
+    key = next;
+  }
+}
 async function jobInfo(tx: Tx, key: string) {
   const j = await tx.job.findUniqueOrThrow({
     where: { id: key },
@@ -201,9 +249,10 @@ async function jobInfo(tx: Tx, key: string) {
       stage: true,
       reference: true,
       provisional: true,
+      property: { select: { version: true } },
       items: { select: { name: true, serviceCode: true } },
       visits: {
-        orderBy: { start: "asc" },
+        orderBy: { id: "asc" },
         select: { id: true, start: true, stage: true, version: true },
       },
     },
@@ -217,6 +266,7 @@ async function jobInfo(tx: Tx, key: string) {
       cents: true,
       decision: true,
       evidence: true,
+      createdAt: true,
       performedVisit: true,
       withdrawal: true,
     },
@@ -236,10 +286,23 @@ async function jobInfo(tx: Tx, key: string) {
   const completed = j.items
     .filter((i) => done.includes(i.serviceCode))
     .map((i) => i.name);
+  const replacedBy =
+    j.stage === "CANCELLED" ? await replacementFor(tx, key) : undefined;
   return {
+    replacedBy,
+    canReturn:
+      j.stage === "CANCELLED" &&
+      (!replacedBy || (await canReturn(tx, replacedBy))),
+    choices: j.stage === "OPEN" && j.provisional ? await offers(tx) : [],
     completed,
     ...j,
-    provisional: j.provisional as ReturnType<typeof preliminary> | null,
+    provisional: j.provisional as
+      | (ReturnType<typeof preliminary> & {
+          scope: Data;
+          previousJob?: string;
+          approval?: string;
+        })
+      | null,
     visits: j.visits.map((v) => ({ ...v, start: local(v.start) })),
     additions,
   };
@@ -297,7 +360,12 @@ async function detail(tx: Tx, actor: string, key: string) {
 }
 export type Detail = Awaited<ReturnType<typeof detail>>;
 async function customers(tx: Tx, b: Data) {
-  const contains = { contains: b.q, mode: "insensitive" as const };
+  const contains = {
+    contains: b.q?.replace(/[\\%_]/g, "\\$&"),
+    mode: "insensitive" as const,
+  };
+  // A digit in an email or name must not match unrelated phone numbers.
+  const digits = /^[+\d().\s-]+$/.test(b.q) ? b.q.replace(/\D/g, "") : "";
   return tx.customer
     .findMany({
       where: {
@@ -306,7 +374,7 @@ async function customers(tx: Tx, b: Data) {
           ? [
               { firstName: contains },
               { lastName: contains },
-              { phone: { contains: b.q.replace(/[^\d+]/g, "") || b.q } },
+              ...(digits ? [{ phone: { contains: digits } }] : []),
               { email: contains },
             ]
           : [
@@ -372,13 +440,188 @@ async function change(
   const key = id(b.id);
   const note = (body: string, area: "jobs" | "leads" = "leads") =>
     mutate(tx, actor, own, area, "note", { id: key, body }, randomUUID());
+  if (a === "revise") {
+    fields(
+      b,
+      "id version requestKey codes total quote custom explanation policy odor reason consent slots siteVersion",
+    );
+    const source = await tx.job.findUniqueOrThrow({
+      where: { id: key },
+      select: {
+        customerId: true,
+        propertyId: true,
+        property: {
+          select: {
+            ...siteFields,
+            sizeSqFt: true,
+            hvac: true,
+            dryer: true,
+            chimney: true,
+          },
+        },
+        revision: true,
+        stage: true,
+        provisional: true,
+        finance: { take: 1, select: { id: true } },
+        visits: {
+          orderBy: { id: "asc" },
+          select: {
+            id: true,
+            version: true,
+            start: true,
+            end: true,
+            before: true,
+            after: true,
+            stage: true,
+            notes: true,
+            instructions: true,
+            arrived: true,
+            assignments: {
+              where: { released: null },
+              select: { technicianId: true },
+            },
+          },
+        },
+      },
+    });
+    const slots = source.visits.filter(
+      (v) => v.stage !== "CANCELLED" && v.stage !== "NO_SHOW",
+    );
+    if (
+      String(source.revision) !== b.version ||
+      String(source.property.version) !== b.siteVersion ||
+      b.slots !== JSON.stringify(slots.map((v) => [v.id, v.version]))
+    )
+      throw new Conflict("Job or schedule changed. Refresh and review.");
+    check(
+      source.stage === "OPEN" &&
+        !source.finance.length &&
+        source.provisional &&
+        !source.visits.some((v) => v.arrived) &&
+        slots.every((v) => ["SCHEDULED", "CONFIRMED"].includes(v.stage)) &&
+        slots.length <= 1 &&
+        verified(source.property),
+      "Only an unstarted quote with one or no appointment and no financial documents can be replaced.",
+    );
+    check(
+      b.reason && b.reason.length <= 400 && b.consent === "yes",
+      "Record the reason and confirm customer approval.",
+    );
+    const scope = (source.provisional as { scope: Data }).scope;
+    const p = source.property;
+    for (const k of ["sizeSqFt", "hvac", "dryer", "chimney"] as const)
+      check(
+        String(p[k] || "") === String(scope[k] || ""),
+        "Property details changed. Review a new booking.",
+      );
+    const price = preliminary(await offers(tx), {
+      ...scope,
+      ...b,
+      odor: b.odor || "",
+    });
+    check(
+      !price.error &&
+        b.total === String(price.total) &&
+        b.quote === JSON.stringify(price.lines.map((x) => x.revision)),
+      price.error || "Quote changed. Refresh and review.",
+    );
+    const reason = "Service scope changed. See the replacement job.";
+    const schedule = (action: string, data: Data) =>
+      writeSchedule(tx, actor, own, action, data, randomUUID());
+    for (const v of slots)
+      await schedule("transition", {
+        id: v.id,
+        version: String(v.version),
+        status: "CANCELLED",
+        reason,
+      });
+    await change(tx, actor, "close", {
+      id: key,
+      status: "CANCELLED",
+      version: b.version,
+      body: reason,
+      requestKey: b.requestKey,
+    });
+    const creationKey = randomUUID();
+    const jobId = await mutate(
+      tx,
+      actor,
+      own,
+      "jobs",
+      "create",
+      {
+        propertyId: source.propertyId,
+        customerId: source.customerId,
+        codes: b.codes,
+        requestKey: creationKey,
+      },
+      randomUUID(),
+    );
+    await tx.job.update({
+      where: {
+        id: jobId,
+        createdBy: actor,
+        requestKey: creationKey,
+        stage: "OPEN",
+        revision: 1,
+      },
+      data: {
+        provisional: {
+          ...price,
+          scope: { ...scope, odor: b.odor || "" },
+          previousJob: key,
+          approval: b.reason,
+        },
+      },
+    });
+    await note("Replaced by " + jobId, "jobs");
+    await mutate(
+      tx,
+      actor,
+      own,
+      "jobs",
+      "note",
+      {
+        id: jobId,
+        body: "Customer approved replacement of " + key,
+      },
+      randomUUID(),
+    );
+    for (const v of slots) {
+      const [day, time] = local(v.start).split(" ");
+      const visit = await schedule("book", {
+        jobId,
+        requestKey: randomUUID(),
+        day,
+        time,
+        duration: String((+v.end - +v.start) / 60000),
+        before: String(v.before),
+        after: String(v.after),
+        team: v.assignments.map((x) => x.technicianId).join(","),
+        instructions: v.instructions,
+        notes: v.notes,
+      });
+      if (v.stage === "CONFIRMED") {
+        const row = await tx.visit.findUniqueOrThrow({
+          where: { id: visit },
+          select: { version: true },
+        });
+        await schedule("transition", {
+          id: visit,
+          version: String(row.version),
+          status: "CONFIRMED",
+        });
+      }
+    }
+    return { jobId, previousJob: key };
+  }
   if (a === "return") {
     fields(b, "id version requestKey");
     const old = await tx.lead.findUniqueOrThrow({
       where: { id: key },
       select: {
         status: true,
-        job: { select: { stage: true } },
+        job: { select: { id: true, stage: true } },
         work: { select: { version: true } },
       },
     });
@@ -386,6 +629,11 @@ async function change(
       old.status === "LOST" || old.job?.stage === "CANCELLED",
       "Only closed inquiries can return.",
     );
+    if (old.job)
+      check(
+        await canReturn(tx, old.job.id),
+        "A replacement job already exists. Review it first.",
+      );
     const prior = await tx.returnInquiry.findUnique({
       where: { previous: key },
     });
@@ -408,7 +656,10 @@ async function change(
       randomUUID(),
     );
     await tx.leadWork.create({
-      data: { leadId: successor, working: selectData(f, details) },
+      data: {
+        leadId: successor,
+        working: { ...selectData(f, details), access: "" },
+      },
     });
     await tx.returnInquiry.create({ data: { previous: key, successor } });
     await note("New qualification · " + successor);
@@ -445,10 +696,7 @@ async function change(
           cents: Math.round(+b.amount * 100),
         },
       });
-      await note(
-        "Additional work proposed · " + b.body + " · $" + b.amount,
-        "jobs",
-      );
+      await note("Additional work proposed", "jobs");
     } else if (a === "withdraw") {
       check(
         b.evidence && b.evidence.length <= 500,
@@ -464,10 +712,7 @@ async function change(
         },
         data: { withdrawal: b.evidence },
       });
-      await note(
-        "Customer withdrew · " + b.addition + " · " + b.evidence,
-        "jobs",
-      );
+      await note("Customer withdrew · " + b.addition, "jobs");
     } else if (a === "perform") {
       const live = j.visits.filter((v) => v.stage === "IN_PROGRESS");
       check(
@@ -505,7 +750,7 @@ async function change(
         where: { id: id(b.addition), jobId: key, decision: "Proposed" },
         data: { decision: b.decision, evidence: b.evidence },
       });
-      await note(b.decision + " · " + b.addition + " · " + b.evidence, "jobs");
+      await note(b.decision + " · " + b.addition, "jobs");
     } else {
       check(["COMPLETED", "CANCELLED"].includes(b.status));
       check(
@@ -628,9 +873,9 @@ async function change(
         await tx.callback.create({
           data: { actor, leadId: key, due: due(b), note: b.nextStep },
         });
-      await note(b.outcome + " · " + b.nextStep);
+      await note(b.outcome);
     } else {
-      check(["Complete", "Snooze", "Reschedule"].includes(b.mode));
+      check(["Complete", "Cancel", "Snooze", "Reschedule"].includes(b.mode));
       const old = await tx.callback.findFirstOrThrow({
         where: {
           id: id(b.callback),
@@ -639,12 +884,12 @@ async function change(
           state: { in: stages },
         },
       });
-      const d =
-        b.mode === "Complete"
-          ? old.due
-          : b.mode === "Snooze"
-            ? new Date(Math.max(+old.due, Date.now()) + 15 * 60000)
-            : due(b);
+      const closed = b.mode === "Complete" || b.mode === "Cancel";
+      const d = closed
+        ? old.due
+        : b.mode === "Snooze"
+          ? new Date(Math.max(+old.due, Date.now()) + 15 * 60000)
+          : due(b);
       await tx.callback.update({
         where: { id: old.id, version: old.version },
         data: {
@@ -652,16 +897,22 @@ async function change(
           state:
             b.mode === "Complete"
               ? "Completed"
-              : b.mode === "Snooze"
-                ? "Snoozed"
-                : "Open",
+              : b.mode === "Cancel"
+                ? "Cancelled"
+                : b.mode === "Snooze"
+                  ? "Snoozed"
+                  : "Open",
           actor,
           operation: randomUUID(),
           version: { increment: 1 },
         },
       });
       await note(
-        b.mode + " callback · " + local(old.due) + " → " + local(d) + " ET",
+        b.mode +
+          " callback · " +
+          local(old.due) +
+          (closed ? "" : " → " + local(d)) +
+          " ET",
       );
     }
     await tx.leadWork.upsert({
@@ -768,10 +1019,13 @@ async function change(
     });
     check(
       String(site.version) === b.siteVersion &&
+        (["sizeSqFt", "hvac", "dryer", "chimney"] as const).every(
+          (k) => String(site[k] || "") === String(b[k] || ""),
+        ) &&
         ["street", "unit", "city", "state", "zip"].every(
           (k) => String(site[k as keyof typeof site] || "") === b[k],
         ),
-      "Existing address changed. Select it again or add a new property.",
+      "Existing property details changed. Update the property, then select it again.",
     );
     if (!verified(site))
       await mutate(
@@ -813,6 +1067,7 @@ async function change(
     where: { id: key },
     select: { customerId: true, propertyId: true },
   });
+  const creationKey = randomUUID();
   const jobId = await mutate(
     tx,
     actor,
@@ -824,12 +1079,18 @@ async function change(
       propertyId: linked.propertyId!,
       leadId: key,
       codes: b.codes,
-      requestKey: b.requestKey,
+      requestKey: creationKey,
     },
     randomUUID(),
   );
   await tx.job.update({
-    where: { id: jobId },
+    where: {
+      id: jobId,
+      createdBy: actor,
+      requestKey: creationKey,
+      stage: "OPEN",
+      revision: 1,
+    },
     data: {
       provisional: {
         ...price,
@@ -845,7 +1106,8 @@ async function change(
       own,
       "book",
       {
-        ...selectData(b, "day time duration before after team requestKey"),
+        ...selectData(b, "day time duration before after team"),
+        requestKey: randomUUID(),
         jobId,
         instructions: b.access || "",
       },
@@ -873,7 +1135,7 @@ export async function operations(
   b: Data,
 ) {
   if (!enabled() || role !== own) throw Error();
-  if (a === "overview") return overview(tx, actor);
+  if (a === "overview") return overview(tx, actor, b.id === "mine");
   if (a === "detail") return detail(tx, actor, id(b.id));
   if (a === "customers") return { matches: await customers(tx, b) };
   if (a === "job") return jobInfo(tx, id(b.id));

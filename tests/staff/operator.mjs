@@ -160,6 +160,7 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
     end: "18:00",
   });
   const slot = {
+    instructions: "Synthetic access",
     jobId,
     day,
     time: "10:00",
@@ -201,6 +202,11 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
     await editSite();
     assert.equal((await read()).stage, "SCHEDULED");
     assert.equal((await read()).confirmed, false);
+    assert.equal(
+      (await one('SELECT instructions FROM "Visit" WHERE id=$1', [visit]))
+        .instructions,
+      "",
+    );
     await step("CONFIRMED", 400);
     await confirm();
     await step("CONFIRMED");
@@ -296,6 +302,34 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
     status: "CANCELLED",
     reason: "Return slot release for test",
   });
+  const followOn = await d("book", {
+    ...slot,
+    time: "14:00",
+    requestKey: randomUUID(),
+  });
+  assert.notEqual(followOn.id, again.id);
+  const latest = async () => ({
+    id: followOn.id,
+    version: String((await d("read", { id: followOn.id })).visits[0].version),
+  });
+  for (const status of ["CONFIRMED", "ARRIVED", "IN_PROGRESS"])
+    await d("transition", { ...(await latest()), status });
+  await d("submitWork", {
+    ...(await latest()),
+    templates: common.templates,
+    report: JSON.stringify({ ...report, notes: "Follow-up work" }),
+  });
+  await d("approveMyWork", { ...(await latest()), confirm: "yes" });
+  assert.equal(
+    (
+      await one(
+        `SELECT count(*)::int n FROM "Visit" WHERE "jobId"=$1 AND stage='COMPLETED'`,
+        [jobId],
+      )
+    ).n,
+    2,
+  );
+  console.log("PASS second visit and report approval on the same open order");
   for (const [from, status] of [
     ["OPEN", "IN_PROGRESS"],
     ["IN_PROGRESS", "COMPLETED"],

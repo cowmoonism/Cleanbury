@@ -16,7 +16,8 @@ GRANT SELECT, INSERT (actor,entity,target,action,"correlationId",success) ON "Ac
 GRANT SELECT, INSERT, UPDATE (name,"userId",active,skills,regions,notes,version) ON "Technician" TO cb_crm;
 GRANT SELECT, INSERT, UPDATE (removed) ON "Shift" TO cb_crm;
 GRANT SELECT, INSERT, UPDATE (released) ON "Assignment" TO cb_crm;
-GRANT SELECT, INSERT, UPDATE ("start","end","before","after",stage,instructions,notes,arrived,finished,cancelled,"cancelledBy",reason,version,"updatedAt") ON "Visit" TO cb_crm;
+GRANT SELECT, INSERT ("jobId","start","end","before","after",instructions,notes,stage,version,"createdAt","updatedAt"),
+ UPDATE ("start","end","before","after",stage,instructions,notes,arrived,finished,cancelled,"cancelledBy",reason,version,"updatedAt") ON "Visit" TO cb_crm;
 GRANT SELECT, INSERT (actor,"requestKey",digest,"visitId") ON "BookingReceipt" TO cb_crm;
 GRANT SELECT, INSERT ON "FieldEntry", "FieldPhoto", "FieldTemplate" TO cb_crm;
 GRANT SELECT, INSERT ON "FinanceDoc","FinanceEvent","PaymentEntry","ServiceReservation","FinanceTax" TO cb_crm;
@@ -25,7 +26,8 @@ GRANT EXECUTE ON FUNCTION public.observe_overdue() TO cb_crm;
 GRANT INSERT (version,working), UPDATE (version,working) ON "LeadWork" TO cb_crm;
 GRANT INSERT (version,"addressVersion","confirmedVersion","confirmedBy","confirmedAt"), UPDATE (version,"addressVersion","confirmedVersion","confirmedBy","confirmedAt") ON "Property" TO cb_crm;
 GRANT INSERT ("createdBy","requestKey",digest) ON "Job" TO cb_crm;
-GRANT SELECT, INSERT ON "ReturnInquiry","ContactLog","CrmIntent","Callback","WorkAddition" TO cb_crm;
+GRANT SELECT, INSERT ON "ReturnInquiry","ContactLog","CrmIntent","Callback" TO cb_crm;
+GRANT SELECT, INSERT ("jobId",actor,body,cents,decision,"createdAt") ON "WorkAddition" TO cb_crm;
 GRANT UPDATE (actor,due,note,version,state,operation) ON "Callback" TO cb_crm;
 GRANT UPDATE(decision,evidence,withdrawal,"performedVisit","performedBy","performedAt") ON "WorkAddition" TO cb_crm;
 GRANT INSERT(revision), UPDATE(provisional,revision) ON "Job" TO cb_crm;

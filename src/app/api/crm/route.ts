@@ -2,14 +2,11 @@ import { operations, enabled } from "../../../server/crm/operations.ts";
 import { restrictedCRM } from "../../../server/crm/operator.ts";
 import { liveAreas } from "../../../server/launch.ts";
 import { earlyResponse } from "../../../server/request-budget.ts";
-import { finance } from "../../../server/crm/finance.ts";
-import { pdf } from "../../../server/crm/pdf.ts";
 import { critical, access } from "../../../crm/finance.ts";
 import { limit } from "../../../server/staff/handler.ts";
 import { verifyPassword } from "better-auth/crypto";
 import { scan } from "../../../server/scan.ts";
-import { portal } from "../../../server/crm/portal.ts";
-import { sanitize, type Upload } from "../../../server/crm/field-storage.ts";
+import type { Upload } from "../../../server/crm/field-storage.ts";
 import { randomUUID } from "node:crypto";
 import { connect, type Database } from "../../../server/database.ts";
 import { current, staff, lock, audit } from "../../../server/staff/runtime.ts";
@@ -180,9 +177,15 @@ export async function POST(req: Request) {
         )
           throw new Invalid("Use Owner job closeout.");
         if (area === "finance")
-          return finance(tx, session.user.id, role, action, data);
+          return (await import("../../../server/crm/finance.ts")).finance(
+            tx,
+            session.user.id,
+            role,
+            action,
+            data,
+          );
         if (area === "field")
-          return portal(
+          return (await import("../../../server/crm/portal.ts")).portal(
             tx,
             session.user.id,
             session.id,
@@ -227,7 +230,9 @@ export async function POST(req: Request) {
     let file: Upload | undefined;
     if (image) {
       await execute("preflight");
-      file = await sanitize(req);
+      file = await (
+        await import("../../../server/crm/field-storage.ts")
+      ).sanitize(req);
     }
     const result = await execute(action, file);
     if (
@@ -243,9 +248,13 @@ export async function POST(req: Request) {
         correlation,
       );
       if ("print" in result && result.print)
-        return pdf(
-          result.print as Parameters<typeof pdf>[0],
-          result.payment as Parameters<typeof pdf>[1],
+        return (await import("../../../server/crm/pdf.ts")).pdf(
+          result.print as Parameters<
+            typeof import("../../../server/crm/pdf.ts").pdf
+          >[0],
+          result.payment as Parameters<
+            typeof import("../../../server/crm/pdf.ts").pdf
+          >[1],
         );
     }
     if (
@@ -278,6 +287,14 @@ export async function POST(req: Request) {
     } catch {
       return reply({ error: "Service unavailable." }, 503);
     }
+    if (unavailable(error))
+      return reply(
+        {
+          error:
+            "Connection interrupted. Review the record and retry the same action.",
+        },
+        503,
+      );
     if (error instanceof Conflict) return reply({ error: error.message }, 409);
     if (error instanceof Invalid) return reply({ error: error.message }, 400);
     return reply(
@@ -288,6 +305,22 @@ export async function POST(req: Request) {
       403,
     );
   }
+}
+
+function unavailable(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  const e = error as Error & {
+    code?: string;
+    meta?: { driverAdapterError?: { cause?: { originalCode?: string } } };
+  };
+  if (e.name !== "PrismaClientKnownRequestError") return false;
+  if (["P1001", "P1002", "P1017", "P2024"].includes(e.code || "")) return true;
+  return (
+    e.code === "P2039" &&
+    ["57P01", "57P02", "57P03", "08003", "08006"].includes(
+      e.meta?.driverAdapterError?.cause?.originalCode || "",
+    )
+  );
 }
 
 export function GET() {
