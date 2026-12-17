@@ -1,5 +1,9 @@
 # Security requirements and verification plan
 
+## v1.0.1 scope
+
+The live area allowlist, MFA, session recheck, origin validation and transaction lock remain authoritative. OWNER_OPERATOR defaults off. When explicitly enabled, only the assigned Owner may submit and explicitly approve the same current solo report. CRM has SELECT on field definitions. Hosted photo, template mutation and finance rights remain revoked. TEST_OWNER_SCOPE=yes only narrows the test CRM and page surface. It cannot enable a production session or override deployment gates. Working contact details, reports and closed locations are sensitive CRM data subject to the same access, export and retention controls as the originals. No raw form fields in operational logs.
+
 ## Hosted exception
 
 Apply [the restricted production allowlist](ADR/0007-limited-launch.md) before interpreting earlier local-only notes. Compare the server checks and negative suites against [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/). Internal review only. Keep the CLI override while Prisma config pins an affected version per [the upstream advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw). Re-evaluate on upgrade with a clean strict install, audit, migration, recovery and build tests.

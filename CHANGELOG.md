@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.1] - 2026-12-17 (candidate)
+
+Owner-only field reports, explicit self-approval, verified service locations, versioned working leads, callback dates and replay-safe standalone jobs. Not deployed.
+
 ## [1.0.0] - 2026-12-17
 
 First stable scope for the public website, estimate requests, Owner CRM and internal Telegram delivery.

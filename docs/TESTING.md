@@ -1,5 +1,9 @@
 # Verification record and strategy
 
+## v1.0.1 candidate
+
+Run the pinned CI stack with disposable PostgreSQL and ClamAV. The database drill upgrades populated fixtures, checks existing properties lack proof and restores encrypted data. Staff tests retain the separate multi-role suite. After key rotation they apply launch grants and restart with TEST_OWNER_SCOPE=yes and OWNER_OPERATOR=enabled. The [operator suite](../tests/staff/operator.mjs) exercises API, mobile editing, checklist, desktop approval, accessibility and closed locations using synthetic records and MOCK. It must run last because grants are narrowed. This does not emulate Render networking or real credentials. See [scenario evidence](CRM_BUSINESS_AUDIT.md).
+
 ## Commercial regression
 
 Build before test:site to synchronize the generated asset tree. The browser marketing suite intercepts every request, including simulated configuration failure, 503, 403, corrected ZIP, close during a pending request and late confirmation. The launch suite uses synthetic transports for rejection, overload, outage and uncertain response. The staff suite checks a customer without a property and subsequent address entry. Timings are observations on synthetic data. No production notification is authorized by these commands. Windows Chromium desktop and mobile compare reference pixels. Other platforms still run functional and axe gates.

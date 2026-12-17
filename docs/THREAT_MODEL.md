@@ -1,5 +1,9 @@
 # Initial threat model
 
+## Solo execution and contact edits
+
+An actor could replay a job, change a destination after booking, reuse an old report, or bypass independent review. Bind requests to actor and normalized scope with a unique intent key. Check LeadWork and property versions under the existing writer lock. Invalidate scheduled confirmations atomically. Verify the site again before travel, execution and solo approval. Bind approval to the sole active assignee, current submitted revision and author. Preserve an append-only field event and a correlated job activity. No image or payment capability is delegated. Residual risk includes dishonest human attestation, work at the wrong site before correction, and independent new requests from separate tabs.
+
 ## Receipt ambiguity
 
 A lost browser response can conceal a committed write. Preserve the same serialized body and key in memory across a dialog close. Keep the reference visible if the first response arrives late. Changed input or a new tab is a separate operation. Before retrying outside the same page check CRM. The outbox isolates failed delivery from the lead commit. Treat lost provider responses and expired leases as reconciliation cases. Never infer that a failure means nothing was received.
