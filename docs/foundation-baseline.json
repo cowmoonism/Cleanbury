@@ -1,5 +1,5 @@
 {
-  "review_date": "2026-12-16",
+  "review_date": "2026-12-17",
   "original_baseline": "v0.2.0 (unchanged docs/baseline-manifest.json)",
   "intentional_changes": [
     "Four h2 page headings promoted to h1 with matching typography",
@@ -14,7 +14,8 @@
     "Explicit HTTPS intake marker, signed form challenge, service consent and policy links on the launch projection",
     "Responsive estimate fields, keyboard viewport, scroll restoration, service availability and live footer styling",
     "Statewide coverage, contact actions, simplified estimate and reviewed project derivatives",
-    "Preserve uncertain request details, key and late receipt across dialog reopening. Retry failed configuration on demand."
+    "Preserve uncertain request details, key and late receipt across dialog reopening. Retry failed configuration on demand.",
+    "Keep the sticky contacts clear of ZIP submission during the input-to-button focus change."
   ],
   "files": {
     "about.html": "9fa73e401e0770d09bcbaeaa36569600e9223170345016c8faeb232ffac1a3f9",
@@ -70,7 +71,7 @@
     "assets/project-return-3-before-360.webp": "c10d37dea7bcefbb43691fc675caa237cee92d0544c918f53060c52bdb8a78a5",
     "assets/project-return-3-before-720.webp": "51490d6bb30f33e601c4883e3f55115c15730c0b986e5f1dd14bebfbf2fb2b68",
     "assets/project-return-3-before-960.webp": "2fa216cdcb6bc6fb4ae979d0aaf8b504f2818e112461eabbc997a9b7fdbf9325",
-    "assets/styles.css": "9426bbfb36d277bfd2571f39dc3c8275ba6e4d503e78247b4857710262b0eb0d",
+    "assets/styles.css": "4e6ec819bf251eede7230761208d3012ad1b8bccdf5f0ba4eb577c661f9e8522",
     "blower-motor-cleaning.html": "03d86bdd2b3db6114dd1125967cfc917d6506ce013c85b2ae06d66c6733d9ed7",
     "chimney-camera-inspection.html": "1e88329709269457ad2d283a3bf6afc3d28abf4f9391e876c12b5883ddc94003",
     "chimney-cap-replacement.html": "0f80ce505475b0ca6698e9bd2772c94b836953c248273203a80cced1ac7ebe40",

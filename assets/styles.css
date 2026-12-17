@@ -154,6 +154,7 @@ body:has(dialog[open]) .mobilebar{display:none}
 @media(max-width:720px){
 body[data-intake]{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
 body[data-intake] .mobilebar{padding:7px 9px calc(7px + env(safe-area-inset-bottom));gap:6px}
-body:has(#coverage-form input:focus) .mobilebar{display:none}
+/* Keep the bar out of the hit area from input blur through submit. Restore it once the result appears. */
+body:has(#coverage-form input:focus,#coverage-form:active,#coverage-form button:focus + [role=status]:empty) .mobilebar{display:none}
 }
 @media(max-width:370px){.mobilebar .long{display:none}}
