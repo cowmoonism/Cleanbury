@@ -61,7 +61,7 @@ const modules = [
   "Pricing",
   "Bundles",
   "Promotions",
-  "Service Areas",
+  "Projects",
   "Media Library",
   "FAQ",
   "Business Settings",
@@ -324,7 +324,7 @@ export function Studio({
           {
             FAQ: "faq",
             Promotions: "pricing",
-            "Service Areas": "service-areas",
+            Projects: site["Services/" + fields.service]?.page,
           } as Fields
         )[type] ||
         "index";
@@ -667,6 +667,50 @@ export function Studio({
                       · The operational catalog remains unchanged while editing.
                     </p>
                   )}
+                  {type === "Projects" && (
+                    <>
+                      <p>
+                        Reviewed pairs only. Use active to show or hide a pair
+                        and featured to include it on the homepage. Changes stay
+                        local until release.
+                      </p>
+                      {["before", "after"].map((phase) => (
+                        <img
+                          key={phase}
+                          style={{ width: "44%", maxWidth: 180 }}
+                          src={
+                            "/assets/project-" + id + "-" + phase + "-360.webp"
+                          }
+                          alt={fields[phase + "Alt"]}
+                        />
+                      ))}
+                      <p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const published = Object.fromEntries(
+                              Object.entries(site).filter(([key]) =>
+                                key.startsWith("Projects/"),
+                              ),
+                            );
+                            const url = URL.createObjectURL(
+                              new Blob(
+                                [JSON.stringify(published, null, 2) + "\n"],
+                                { type: "application/json" },
+                              ),
+                            );
+                            const link = document.createElement("a");
+                            link.href = url;
+                            link.download = "projects.json";
+                            link.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          }}
+                        >
+                          Export published gallery
+                        </button>
+                      </p>
+                    </>
+                  )}
                   {type === "Services" && (
                     <p>
                       <a href={link("Pages", "Pages/" + slug)}>Page content</a>{" "}
@@ -689,11 +733,19 @@ export function Studio({
                       .map(([k, v]) => {
                         const change = (value: string) =>
                           setFields({ ...fields, [k]: value });
-                        const choices = ["active", "indexing"].includes(k)
+                        const choices = [
+                          "active",
+                          "featured",
+                          "indexing",
+                        ].includes(k)
                           ? ["yes", "no"]
-                          : k === "category" && type === "Services"
-                            ? ["air", "dryer", "chimney", "packages"]
-                            : null;
+                          : k === "category" && type === "Projects"
+                            ? fields.service === "dryer"
+                              ? ["Dryer vent"]
+                              : ["Main duct", "Return duct"]
+                            : k === "category" && type === "Services"
+                              ? ["air", "dryer", "chimney", "packages"]
+                              : null;
                         return (
                           <label
                             key={k}
@@ -732,6 +784,7 @@ export function Studio({
                                 value={v}
                                 readOnly={
                                   fixed.includes(k) ||
+                                  (type === "Projects" && k === "service") ||
                                   (k === "cents" && !site[selected].cents)
                                 }
                                 onChange={(e) => change(e.target.value)}

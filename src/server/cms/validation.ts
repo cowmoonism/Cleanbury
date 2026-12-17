@@ -1,3 +1,4 @@
+import projects from "../../cms/projects.json" with { type: "json" };
 import {
   amounts,
   fixed,
@@ -55,6 +56,7 @@ export function validate(site: Site, item: string, fields: Fields) {
     ensure(
       !old ||
         v.trim() ||
+        (type === "Projects" && k === "description") ||
         [
           "related",
           "pages",
@@ -81,10 +83,11 @@ export function validate(site: Site, item: string, fields: Fields) {
         "Keep the approved price references. Use Pricing for amounts.",
       );
     }
-    if (["active", "indexing"].includes(k)) ensure(["yes", "no"].includes(v));
+    if (["active", "featured", "indexing"].includes(k))
+      ensure(["yes", "no"].includes(v));
     if (["image", "ogImage"].includes(k) && v)
       ensure(uuid(v), "Choose an approved image.");
-    if (["order", "radius"].includes(k)) ensure(/^[1-9]\d{0,3}$/.test(v));
+    if (k === "order") ensure(/^[1-9]\d{0,3}$/.test(v));
     if (["related", "pages", "faq"].includes(k) && v) {
       const list = v.split(",");
       const prefix =
@@ -144,12 +147,29 @@ export function validate(site: Site, item: string, fields: Fields) {
       "Savings must remain positive.",
     );
   }
-  if (type === "Service Areas")
+  ensure(
+    type !== "Service Areas",
+    "Statewide coverage replaces legacy area limits.",
+  );
+  if (type === "Projects") {
     ensure(
-      /^[A-Z]{2}$/.test(fields.state) &&
-        fields.city.length <= 80 &&
-        Number(fields.radius) <= 250,
+      Object.hasOwn(projects, item) &&
+        fields.service === projects[item as keyof typeof projects].service,
     );
+    ensure(
+      fields.name.trim() &&
+        fields.name.length <= 70 &&
+        fields.beforeAlt.trim() &&
+        fields.afterAlt.trim() &&
+        fields.beforeAlt.length <= 180 &&
+        fields.afterAlt.length <= 180 &&
+        fields.description.length <= 400,
+    );
+    ensure(
+      ["Return duct", "Main duct", "Dryer vent"].includes(fields.category) &&
+        (fields.category === "Dryer vent") === (fields.service === "dryer"),
+    );
+  }
   if (item === settings) {
     ensure(
       /^\(\d{3}\) \d{3}-\d{4}$/.test(fields.phone) &&

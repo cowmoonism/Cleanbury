@@ -1,0 +1,79 @@
+{
+  "Projects/return-1": {
+    "name": "Return air duct",
+    "service": "duct",
+    "active": "yes",
+    "featured": "yes",
+    "order": "1",
+    "beforeAlt": "Dust coating the spiral ribs inside a return duct",
+    "afterAlt": "Exposed metal ribs in the same return duct after cleaning",
+    "description": "",
+    "category": "Return duct"
+  },
+  "Projects/dryer-2": {
+    "name": "Dryer vent elbow",
+    "service": "dryer",
+    "active": "yes",
+    "featured": "yes",
+    "order": "2",
+    "beforeAlt": "Lint along the inside of a dryer vent elbow",
+    "afterAlt": "The metal bend and fittings after lint removal",
+    "description": "",
+    "category": "Dryer vent"
+  },
+  "Projects/main-2": {
+    "name": "Main air duct",
+    "service": "duct",
+    "active": "yes",
+    "featured": "no",
+    "order": "5",
+    "beforeAlt": "Dust along a rectangular duct transition",
+    "afterAlt": "The same metal transition after cleaning",
+    "description": "",
+    "category": "Main duct"
+  },
+  "Projects/return-3": {
+    "name": "Flexible return duct",
+    "service": "duct",
+    "active": "yes",
+    "featured": "no",
+    "order": "3",
+    "beforeAlt": "Dust on the inner folds of a flexible return duct",
+    "afterAlt": "The flexible return duct after cleaning",
+    "description": "",
+    "category": "Return duct"
+  },
+  "Projects/main-1": {
+    "name": "Main air duct in progress",
+    "service": "duct",
+    "active": "yes",
+    "featured": "no",
+    "order": "4",
+    "beforeAlt": "A cleaning tool working inside a rectangular duct",
+    "afterAlt": "The same section of ductwork after cleaning",
+    "description": "",
+    "category": "Main duct"
+  },
+  "Projects/return-2": {
+    "name": "Return duct bend",
+    "service": "duct",
+    "active": "yes",
+    "featured": "no",
+    "order": "6",
+    "beforeAlt": "Dust along the bend of a flexible return duct",
+    "afterAlt": "The return bend after cleaning",
+    "description": "",
+    "category": "Return duct"
+  },
+  "Projects/dryer-1": {
+    "name": "Dryer exhaust duct",
+    "service": "dryer",
+    "active": "yes",
+    "featured": "no",
+    "order": "7",
+    "beforeAlt": "Lint on the walls of a dryer exhaust duct",
+    "afterAlt": "The duct joint visible after cleaning",
+    "description": "",
+    "category": "Dryer vent"
+  }
+}

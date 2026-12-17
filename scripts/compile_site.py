@@ -52,7 +52,7 @@ lookup = dict(zip(names, codes, strict=True))
 services = {k: lookup[plain(first(page, "h1"))] for k, page in pages.items()
             if plain(first(page, "h1")) in lookup}
 assert len(services) == 24
-records = {}
+records = json.loads(Path("src/cms/projects.json").read_text(encoding="utf8"))
 promo = records["Promotions/discount"] = dict(name="10% OFF", active="yes", starts="", ends="",
     eligibility="New customers, senior citizens, military members and veterans", description="")
 records["Business Settings/company"] = dict(company="Cleanbury Professional Cleaning Services",
@@ -77,12 +77,6 @@ for slug, page in pages.items():
                 category="Service terms", order=key.split("/")[1], pages=""))
             assert answer == row["answer"]
             row["pages"] = (row["pages"]+","+slug).strip(",")
-            n["slot"] = key
-        if n["props"].get("class") == "area":
-            city, state = plain(first(n, "b")).split(", ")
-            key = "Service Areas/"+city
-            records.setdefault(key, dict(city=city, state=state, radius=re.search(r"(\d+)-mile",plain(n))[1],
-                active="yes", description="", pages="index,service-areas", order=str(len(records))))
             n["slot"] = key
         if n["props"].get("class") == "promo":
             copy = plain(first(n, "p"))

@@ -1,5 +1,10 @@
 # Cleanbury • Аудит публичного сайта
 
+### Statewide website update · 2026-12-16
+
+Scope includes all public and legal routes. Compare keyboard, narrow layouts, pricing, coverage, indexed routes and project evidence. Independent review here is a new user-journey and code check by the implementer. No third-party certification. Owner evidence stays offline. Local events cleanbury:click_call, click_sms, estimate_open, estimate_submit, lead_created, gallery_open, zip_check and zip_check_success carry no payload and have no collector. Only a confirmed reference signals acceptance. Contact clicks indicate intent only. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 Проверка 16 декабря 2026 года по тихоокеанскому времени. Объект проверки — [рабочий сайт](https://cleanburycleaning.com/). Результаты относятся к указанному ниже выпуску. Внутренние идентификаторы, содержимое заявок и сведения об аккаунтах в документ не включены.
 
 ## 1. Исправленные ошибки

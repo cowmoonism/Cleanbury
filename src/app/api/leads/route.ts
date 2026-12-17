@@ -1,3 +1,4 @@
+import codes from "../../../cms/zips.json" with { type: "json" };
 import {
   appOrigins,
   challenge,
@@ -145,6 +146,8 @@ export async function POST(req: Request) {
     const { page, property, company, consent, ...input } = raw;
     if (
       (s.live && heldServices.includes(input.requestedCode)) ||
+      typeof input.zip !== "string" ||
+      !/^[0-9]{5}$/.test(input.zip) ||
       typeof page !== "string" ||
       !page.endsWith(".html") ||
       !Object.hasOwn(manifest.files, page) ||
@@ -156,6 +159,13 @@ export async function POST(req: Request) {
           /[\u0000-\u001f]/.test(property)))
     )
       return reply(400);
+    // A single-state ZCTA is a hint only. City and property require confirmation.
+    if (!input.state && !input.city) {
+      const state = Object.entries(codes).find(([, list]) =>
+        list.includes(input.zip),
+      )?.[0];
+      if (state) input.state = state;
+    }
     const ctx = {
       source: "website" as const,
       requestKey: key,

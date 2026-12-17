@@ -1,5 +1,10 @@
 # Actionable tasks
 
+### Statewide website update · 2026-12-16
+
+Release the reviewed web projection only. Verify 30 pages plus legal routes, HTTPS, asset hashes, intake configuration, worker, backup health and protected CI. Capture owner evidence locally without customer or admin data. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 Current priority (2026-12-16). PRs 17 through 20 merged. Both hosted private request tests, migration, domain cutover and MFA passed. Keep intake off. Verify the early limits and resolve remaining TD-001, TD-033, TD-036 and TD-037 items
 and review applicable earlier P1s before traffic. See [deployment sequence](PRODUCTION_LAUNCH.md)
 and [treatment register](TREATMENT_REVIEW.md). Do not connect the domain to preview.

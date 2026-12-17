@@ -50,6 +50,16 @@ const config: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      {
+        source: "/index.html",
+        has: [{ type: "host" as const, value: "cleanburycleaning\\.com" }],
+        destination: "/",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return {
       beforeFiles: [

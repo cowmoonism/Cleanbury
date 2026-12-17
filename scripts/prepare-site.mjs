@@ -20,7 +20,11 @@ const manifest = JSON.parse(
 const names = Object.keys(manifest.files).filter(
   (name) =>
     /^[a-z0-9-]+\.html$/.test(name) ||
+    /^assets\/project-(return-[123]|main-[12]|dryer-[12])-(before|after)-(360|720|960)\.webp$/.test(
+      name,
+    ) ||
     [
+      "assets/coverage.svg",
       "assets/styles.css",
       "assets/main.js",
       "assets/cleanbury.webp",

@@ -173,7 +173,7 @@ test("published layouts replace legacy footers and retain available service cont
       html.includes(
         "© " +
           year +
-          " Cleanbury Professional Cleaning Services. All rights reserved.",
+          " Cleanbury Professional Cleaning Services. All Rights Reserved.",
       ),
       file,
     );

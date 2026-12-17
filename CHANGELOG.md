@@ -1,5 +1,10 @@
 # Changelog
 
+### Statewide website update · 2026-12-16
+
+Added statewide coverage, an offline ZIP check, opt-in SMS links, a shorter estimate, a reviewed project gallery and local CMS controls. Updated service copy and search metadata. No schema change. See [coverage, SEO and rollback](docs/STATEWIDE.md).
+
+
 ## [Unreleased] Limited commercial launch candidate
 
 - Fix estimate control sizing, keyboard viewport behavior and focus restoration. Preserve the service choice from detail pages.

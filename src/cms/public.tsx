@@ -1,3 +1,11 @@
+import {
+  Mobile,
+  Icon,
+  Coverage,
+  travelFAQ,
+  DuctBenefits,
+  gallery,
+} from "./marketing.tsx";
 import { websiteMetadata } from "../server/origins.ts";
 import { createElement, Fragment, type ReactNode } from "react";
 import {
@@ -108,18 +116,6 @@ function FAQ({ row }: { row: Fields }) {
     </details>
   );
 }
-function Area({ row }: { row: Fields }) {
-  return (
-    <div className="area">
-      <span className="pin">⌖</span>
-      <b>
-        {row.city}, {row.state}
-      </b>
-      <span>{row.radius}-mile service radius</span>
-      {row.description && <p>{row.description}</p>}
-    </div>
-  );
-}
 function Promo({ row, full }: { row: Fields; full: boolean }) {
   const day = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "America/New_York",
@@ -182,9 +178,7 @@ export function Website({
       site[k].pages.split(",").includes(slug) ||
       page.faq.split(",").includes(k.slice(4)),
   );
-  const areas = keys(site, "Service Areas").filter(
-    (k) => visible(site[k]) && site[k].pages.split(",").includes(slug),
-  );
+  const photos = gallery(site, slug, online);
   function text(value: string) {
     return expand(site, value)
       .replaceAll("(860) 854-3909", () => biz.phone)
@@ -274,7 +268,7 @@ export function Website({
                           data-service={option.name}
                           aria-label={"Request an estimate for " + option.name}
                         >
-                          Request an estimate ↗
+                          Request an estimate
                         </button>
                       </article>
                     )
@@ -285,6 +279,44 @@ export function Website({
           </section>
         </main>
       );
+    if (!online && props.id === "areas") {
+      const Heading = slug === "index" ? "h2" : "h1";
+      return (
+        <section id="areas" key={index}>
+          <div className="wrap">
+            <div className="eyebrow">Our service areas</div>
+            <Heading>
+              Proudly Serving Connecticut, Massachusetts &amp; Rhode Island
+            </Heading>
+            <p>Every ZIP Code. No Travel Fees.</p>
+            <img
+              width="680"
+              height="435"
+              style={{ maxWidth: "100%", height: "auto" }}
+              src="/assets/coverage.svg"
+              alt="All of Connecticut, Massachusetts and Rhode Island"
+            />
+          </div>
+        </section>
+      );
+    }
+    if (online && props.id === "areas")
+      return <Coverage key={index} home={slug === "index"} />;
+    if (online && props.class === "mobilebar")
+      return (
+        <Mobile
+          key={index}
+          service={service && visible(service) ? service.name : undefined}
+        />
+      );
+    if (online && slug === "index" && props.class === "lead")
+      return (
+        <p key={index} className="lead">
+          Professional air duct, dryer vent and chimney cleaning across
+          Connecticut, Massachusetts and Rhode Island.
+          <strong className="travel">Every ZIP Code. No Travel Fees.</strong>
+        </p>
+      );
     if (online && props.class === "copyright")
       return (
         <div className="copyright" key={index}>
@@ -294,7 +326,11 @@ export function Website({
               year: "numeric",
               timeZone: "America/New_York",
             }).format(new Date())}{" "}
-            {biz.company}. All rights reserved.
+            {biz.company}. All Rights Reserved.
+          </span>
+          <span>
+            Professional Cleaning Services in Connecticut, Massachusetts &amp;
+            Rhode Island.
           </span>
           <span className="footer-links">
             <a href="/privacy">Privacy policy</a>
@@ -313,7 +349,7 @@ export function Website({
     if (online && props.type === "submit")
       return (
         <button type="submit" className="btn" key={index} disabled>
-          Send request
+          Get My Free Estimate
         </button>
       );
     const row = code ? site["Services/" + code] : undefined;
@@ -324,6 +360,8 @@ export function Website({
     if (preview && ["script", "dialog"].includes(tag)) return null;
     const p = properties(props, biz);
     p.key = index;
+    if (online && props.href?.startsWith("index.html"))
+      p.href = "/" + props.href.slice(10);
     if (
       online &&
       tag === "button" &&
@@ -357,15 +395,115 @@ export function Website({
         <option key="other">Other service</option>,
       ];
     if (tag === "footer") nodes.push(<Contact key="contact" biz={biz} />);
-    if (props.class === "areas")
-      nodes = areas.map((k) => <Area key={k} row={site[k]} />);
     if (
       children.some(
         (c) =>
           typeof c !== "string" && "slot" in c && c.slot?.startsWith("FAQ/"),
       )
-    )
+    ) {
       nodes = faq.map((k) => <FAQ key={k} row={site[k]} />);
+      if (online && ["index", "faq"].includes(slug))
+        nodes.push(<FAQ key="travel" row={travelFAQ} />);
+    }
+    if (online) {
+      if (
+        tag === "p" &&
+        children[0] === "Serving Connecticut, Massachusetts & Rhode Island."
+      )
+        return null;
+      if (
+        tag === "a" &&
+        props.href?.startsWith("tel:") &&
+        !props.class &&
+        children[0] === "(860) 854-3909"
+      )
+        return (
+          <Fragment key={index}>
+            <a href="tel:+18608543909">{biz.phone}</a>
+            <a href="sms:+18608543909">Text Us</a>
+          </Fragment>
+        );
+      if (
+        slug === "air-duct-cleaning" &&
+        tag === "ul" &&
+        children.length === 4 &&
+        children.every(
+          (child) =>
+            typeof child !== "string" && "tag" in child && child.tag === "li",
+        )
+      )
+        return null;
+      if (
+        slug === "air-duct-cleaning" &&
+        tag === "h2" &&
+        nodes[0] === "What is included"
+      )
+        nodes = ["Service details"];
+      if (
+        props.class === "wrap" &&
+        children.some(
+          (child) =>
+            typeof child !== "string" &&
+            "props" in child &&
+            child.props.class === "btn light quote",
+        )
+      )
+        nodes.push(
+          <a className="text-link" key="sms" href="sms:+18608543909">
+            <Icon name="text" />
+            Text Us
+          </a>,
+        );
+      if (tag === "span" && children[0] === "↗") return null;
+      if (tag === "button" || tag === "a" || tag === "span")
+        nodes = nodes.map((x) =>
+          typeof x === "string"
+            ? x.replaceAll("☎", "").replaceAll("↗", "↗︎")
+            : x,
+        );
+      if (tag === "button" && props.class?.includes("quote"))
+        nodes = nodes.map((x) =>
+          typeof x === "string" ? x.replaceAll("↗︎", "").trim() : x,
+        );
+      if (tag === "h2" && props.id === "quote-title")
+        nodes = ["Get a Free Estimate"];
+      if (
+        tag === "p" &&
+        children[0] === "Tell us about your home and the service you need."
+      )
+        nodes = [
+          "Tell us what you need, and we'll contact you to discuss your service.",
+        ];
+      if (tag === "main" && slug === "pricing")
+        nodes.splice(
+          1,
+          0,
+          <aside key="travel" className="wrap cost-note">
+            <strong>No Travel Fees.</strong> Every ZIP code in Connecticut,
+            Massachusetts and Rhode Island is covered. Pricing depends on the
+            work required. We confirm additional charges with you first.
+          </aside>,
+        );
+      if (tag === "main" && slug === "air-duct-cleaning" && service)
+        nodes.splice(
+          1,
+          0,
+          <DuctBenefits key="benefits" photos={!!photos} name={service.name} />,
+        );
+    }
+    if (tag === "main" && photos) {
+      const position = children.findIndex(
+        (x) =>
+          typeof x !== "string" &&
+          "props" in x &&
+          (slug === "index" ? x.props.id === "areas" : x.props.class === "cta"),
+      );
+      nodes.splice(
+        position < 0 ? nodes.length : position + nodes.length - children.length,
+        0,
+        photos,
+      );
+    }
     if (props.class === "catalog") {
       if (service)
         nodes = (service.related || (online && service.components) || "")
@@ -423,14 +561,26 @@ export function Website({
       );
     return element;
   }
-  const title = text(seo.title),
+  const title =
+      online && slug === "index"
+        ? "Air Duct, Dryer Vent & Chimney Cleaning | Cleanbury"
+        : online && slug === "service-areas"
+          ? "Service Areas in CT, MA & RI | Cleanbury"
+          : text(seo.title),
     description =
-      online && service && seo.description === legacyPrompt
-        ? service.name +
-          " in Connecticut, Massachusetts and Rhode Island. " +
-          (prompts[serviceKey?.slice("Services/".length) ?? ""] ??
-            text(seo.description))
-        : text(seo.description);
+      online && slug === "index"
+        ? "Professional air duct, dryer vent and chimney cleaning across CT, MA and RI. No travel fees. Request a free estimate from Cleanbury today."
+        : online && slug === "service-areas"
+          ? "Cleanbury serves every ZIP code in Connecticut, Massachusetts and Rhode Island with no travel fees. Check your ZIP code and request a free estimate."
+          : online && service && seo.description === legacyPrompt
+            ? service.name +
+              " in Connecticut, Massachusetts and Rhode Island. " +
+              (prompts[serviceKey?.slice("Services/".length) ?? ""] ??
+                text(seo.description))
+            : text(seo.description);
+  const areaServed = ["Connecticut", "Massachusetts", "Rhode Island"].map(
+    (name) => ({ "@type": "State", name }),
+  );
   const businessId = origin + "/#business";
   const entity = !online
     ? undefined
@@ -440,6 +590,7 @@ export function Website({
           "@id": businessId,
           name: biz.company,
           url: origin + "/",
+          areaServed,
           telephone: biz.phone,
           address: biz.street + ", " + biz.city,
           image: origin + "/assets/cleanbury.webp",
@@ -449,6 +600,7 @@ export function Website({
             "@type": "Service",
             name: service.name,
             description,
+            areaServed,
             provider: {
               "@id": businessId,
               name: biz.company,
@@ -461,7 +613,7 @@ export function Website({
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <base href={"/" + slug + ".html"} />
+        <base href={online && slug === "index" ? "/" : "/" + slug + ".html"} />
         <title>{title}</title>
         <meta name="description" content={description} />
         <meta

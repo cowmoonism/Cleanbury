@@ -114,11 +114,12 @@ for (const [engine, width] of [
       }
     }
     await page.locator(".quote:visible").first().click();
-    const button = page.getByRole("button", { name: "Send request" });
+    const button = page.getByRole("button", { name: "Get My Free Estimate" });
     await page.locator('[name="name"]').fill("Synthetic");
     await page
       .locator('[name="email"]')
       .fill(randomUUID().slice(0, 12) + "@example.invalid");
+    await page.locator('[name="zip"]').fill("06033");
     await page.locator("#service-select").selectOption("deodorize");
     await page.locator('[name="consent"]').check();
     const scan = await new AxeBuilder({ page })
@@ -130,7 +131,7 @@ for (const [engine, width] of [
     );
     await new Promise((resolve) => setTimeout(resolve, 1700));
     await button.click();
-    await page.getByText(/Request received. Reference CB-/).waitFor();
+    await page.getByText(/Reference CB-/).waitFor();
     assert.equal(sent, 1);
     assert.deepEqual(errors, []);
     console.log(

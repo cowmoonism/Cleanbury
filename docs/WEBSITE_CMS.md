@@ -1,5 +1,10 @@
 # Website CMS · v0.10 development
 
+### Statewide website update · 2026-12-16
+
+Projects uses reviewed fixed media pairs with versioned local publication. See [Owner guide](STATEWIDE.md#owner-guide-for-reviewed-static-pairs). The protected Web release uses reviewed exported metadata. Old local area revisions remain historical only. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 Use [ADR 0006](ADR/0006-website.md) with [business decisions](BUSINESS.md),
 [coverage](CONTENT_COVERAGE.md) and [the staff runbook](CRM_DEMO.md).
 The site runs in the same Next.js application. Local demonstration only.

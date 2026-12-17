@@ -147,6 +147,7 @@ export async function deliverySuite({
   };
   const sample = {
     firstName: "Synthetic",
+    zip: "06033",
     email: "intake@example.invalid",
     page: "index.html",
     requestedCode: "duct",
@@ -191,6 +192,8 @@ export async function deliverySuite({
     await submit("z".repeat(20000), 413);
     for (const bad of [
       { email: "" },
+      { zip: "" },
+      { zip: 6033 },
       { company: "bot" },
       { role: "OWNER" },
       { price: 1 },
@@ -222,9 +225,12 @@ export async function deliverySuite({
     const after = await counts();
     for (const k of Object.keys(prior)) assert.equal(+after[k], +prior[k] + 1);
     const check = await query(
-      `SELECT l.id,l.source,l."consentVersion",l."utmSource",w.page FROM "Lead" l JOIN "WebsiteSubmission" w ON l.id=w."leadId" WHERE l.reference=$1`,
+      `SELECT l.id,l.zip,l.state,l.street,l.source,l."consentVersion",l."utmSource",w.page FROM "Lead" l JOIN "WebsiteSubmission" w ON l.id=w."leadId" WHERE l.reference=$1`,
       [a.reference],
     );
+    assert.equal(check.rows[0].zip, "06033");
+    assert.equal(check.rows[0].state, "CT");
+    assert.equal(check.rows[0].street, null);
     assert.equal(check.rows[0].source, "website");
     assert.equal(check.rows[0].consentVersion, "service-request-v1");
     assert.equal(check.rows[0].utmSource, "synthetic");
@@ -356,7 +362,9 @@ export async function deliverySuite({
       await customer.goto(origin + "/?utm_source=sample");
       await customer.locator('[name="consent"]').waitFor({ state: "attached" });
       await customer.locator(".mobilebar .quote").click();
-      const button = customer.getByRole("button", { name: "Send request" });
+      const button = customer.getByRole("button", {
+        name: "Get My Free Estimate",
+      });
       const scan = await new AxeBuilder({ page: customer })
         .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
         .analyze();
@@ -372,6 +380,8 @@ export async function deliverySuite({
       );
       await customer.locator('[name="name"]').fill("Mobile");
       await customer.locator('[name="email"]').fill("mobile@example.invalid");
+      await customer.locator('[name="street"]').fill("123 Example St, Apt 4B");
+      await customer.locator('[name="zip"]').fill("02108");
       await customer.locator("#service-select").selectOption("fresh-home");
       await customer.locator('[name="consent"]').check();
       let sent = 0;
@@ -397,11 +407,28 @@ export async function deliverySuite({
       await button.click();
       assert.ok(await button.isDisabled());
       await customer.locator("#quoteform").evaluate((f) => f.requestSubmit());
-      await customer.getByText(/Request received/).waitFor();
+      await customer.getByText(/Thank you!/).waitFor();
       assert.equal(sent, 2);
       assert.equal(
         (await customer.locator("#form-status").innerText()).includes("CB-"),
         true,
+      );
+      const reference = (
+        await customer.locator("#form-status").innerText()
+      ).match(/CB-[A-F0-9]{16}/)[0];
+      assert.deepEqual(
+        (
+          await query(
+            'SELECT street,zip,state,city FROM "Lead" WHERE reference=$1',
+            [reference],
+          )
+        ).rows[0],
+        {
+          street: "123 Example St, Apt 4B",
+          zip: "02108",
+          state: "MA",
+          city: null,
+        },
       );
       await customer.screenshot({ path: "test-results/delivery-form.png" });
     } finally {

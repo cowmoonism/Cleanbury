@@ -7,7 +7,36 @@ export async function initializeWebsite(db: Database) {
   );
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(16324057)`;
-    if (await tx.publishedSite.count()) return false;
+    const existing = await tx.publishedSite.findUnique({ where: { id: 1 } });
+    if (existing) {
+      if (!["development", "test"].includes(process.env.APP_ENV ?? ""))
+        return false;
+      const current = existing.content as Site;
+      const additions = Object.entries(content).filter(
+        ([key]) => key.startsWith("Projects/") && !current[key],
+      );
+      if (!additions.length) return false;
+      const base = existing.version + 1;
+      await tx.siteRevision.createMany({
+        data: additions.map(([item, fields]) => ({
+          item,
+          fields,
+          version: 1,
+          base,
+          actor: "migration",
+          state: "Published",
+          summary: "Reviewed static gallery",
+        })),
+      });
+      await tx.publishedSite.update({
+        where: { id: 1, version: existing.version },
+        data: {
+          version: base,
+          content: { ...current, ...Object.fromEntries(additions) },
+        },
+      });
+      return true;
+    }
     const services = await tx.service.findMany({
       include: { prices: { orderBy: { effectiveFrom: "desc" }, take: 1 } },
     });

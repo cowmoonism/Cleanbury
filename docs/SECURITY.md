@@ -1,5 +1,10 @@
 # Security requirements and verification plan
 
+### Statewide website update · 2026-12-16
+
+Only reviewed static WebP derivatives enter public assets. Pair IDs and service scope are fixed. Keep the live CMS role disabled, the existing quarantine boundaries intact and originals outside the repository. ZIP hints never authorize requests. Proof renewal obtains a new timed challenge before retry with the same idempotency key. Never log customer fields or proofs. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 For the limited hosted exception see [ADR 0007](ADR/0007-limited-launch.md)
 and the [launch audit](PRODUCTION_LAUNCH.md). Legacy local-only constraints still
 apply outside this candidate. No live customer data or tokens in rehearsal or CI.

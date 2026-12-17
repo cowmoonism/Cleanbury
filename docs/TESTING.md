@@ -1,5 +1,10 @@
 # Verification record and strategy
 
+### Statewide website update · 2026-12-16
+
+Run npm run test:browser after build. The marketing spec intercepts all requests on an isolated test origin and checks territory, phone-only and combined contacts, proof refresh, retries and keyboard gallery controls. Staff tests cover email-only, address persistence, consent, outbox, CMS approval, preview, unpublishing and restoration. Keep live checks read-only. Native SMS routing, keyboard zoom and autofill still need devices. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 ## Technician Portal · 2026-12-14
 
 The v0.10.0 merge and annotated tag target 57e61b65545cee1d1379e4dc58819c8b2041857b.
