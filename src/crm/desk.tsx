@@ -69,9 +69,11 @@ const links = [
   ["/admin", "Account", "M12 3a4 4 0 1 0 .01 0M4 21a8 8 0 0 1 16 0Z"],
 ];
 export function Shell({
+  restricted,
   path,
   children,
 }: {
+  restricted: boolean;
   path: string;
   children: ReactNode;
 }) {
@@ -79,6 +81,16 @@ export function Shell({
   function nav(n: number) {
     const [key, title, d] = links[n],
       href = key.startsWith("/") ? key : root + key;
+    if (
+      restricted &&
+      [
+        "website",
+        "/admin/settings/users",
+        "/admin/field",
+        "/admin/finance",
+      ].includes(key)
+    )
+      return null;
     return (
       <a
         key={key}

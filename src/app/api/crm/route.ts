@@ -106,7 +106,9 @@ export async function POST(req: Request) {
       throw Error();
     if (
       restrictedCRM() &&
-      (!liveAreas.includes(area) || image || session.user.role !== "OWNER")
+      ((!liveAreas.includes(area) && !(area === "operations" && enabled())) ||
+        image ||
+        session.user.role !== "OWNER")
     )
       throw Error();
     if (area === "finance") {
@@ -151,6 +153,7 @@ export async function POST(req: Request) {
           select: { user: { select: { role: true } } },
         });
         const role = live.user.role;
+        if (restrictedCRM() && role !== "OWNER") throw Error();
         if (area === "operations")
           return operations(tx, session.user.id, role, action, data);
         if (
@@ -159,7 +162,6 @@ export async function POST(req: Request) {
           ["convert", "status"].includes(action)
         )
           throw new Invalid("Use contact history or Book job.");
-        if (restrictedCRM() && role !== "OWNER") throw Error();
         if (
           enabled() &&
           ((area === "jobs" &&

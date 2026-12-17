@@ -261,7 +261,7 @@ let nextBurst = 8,
 while (performance.now() - begin < limit * 1000) {
   const i = seq++,
     a = i % users;
-  if (!second && elapsed() >= 32) {
+  if (!second && performance.now() - begin >= 32000) {
     second = true;
     if (await login(1)) users = 2;
   }

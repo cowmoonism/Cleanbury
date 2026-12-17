@@ -57,13 +57,13 @@ export default async function Screen({
   const restricted =
     hosted ||
     (process.env.APP_ENV === "test" && process.env.TEST_OWNER_SCOPE === "yes");
-  if (restricted && !portalAllowed(path)) notFound();
+  if (restricted && !portalAllowed(path, v2())) notFound();
   if (hosted) {
     let ok = false;
     try {
       ok =
         ownerOnly(process.env) &&
-        portalAllowed(path) &&
+        portalAllowed(path, v2()) &&
         (await headers()).get("host") ===
           new URL(process.env.AUTH_BASE_URL!).host;
     } catch {}
@@ -99,6 +99,7 @@ export default async function Screen({
   if (!me) redirect("/admin/login");
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
+  if (restricted && user.role !== "OWNER") notFound();
   const modern = v2() && user.role === "OWNER";
   if (modern) {
     const [, section, id, extra] = path.split("/");
@@ -114,7 +115,11 @@ export default async function Screen({
     )
       content = <Lead id={id} book={section === "booking"} />;
     else content = await modulePage();
-    return <Shell path={path}>{content}</Shell>;
+    return (
+      <Shell path={path} restricted={restricted}>
+        {content}
+      </Shell>
+    );
   }
   return modulePage();
   async function modulePage() {

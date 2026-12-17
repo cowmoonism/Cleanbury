@@ -1,5 +1,5 @@
 import "server-only";
-import { local } from "../launch.ts";
+import { deskEnabled, local } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import type { Report, Template } from "../../crm/field.ts";
@@ -194,4 +194,4 @@ export async function ownerWork(
   };
 }
 
-export const v2 = () => !restrictedCRM() && process.env.CRM_V2 === "enabled";
+export const v2 = () => deskEnabled(process.env);

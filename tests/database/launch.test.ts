@@ -7,6 +7,7 @@ import {
   launch,
   ownerOnly,
   liveAreas,
+  deskEnabled,
   portalAllowed,
   challenge,
   validChallenge,
@@ -253,4 +254,57 @@ test("live worker isolates transport, excludes free text and respects Telegram r
     !sent.includes("Synthetic Name") &&
       !sent.includes(config.TELEGRAM_BOT_TOKEN),
   );
+});
+
+test("Owner desk is opt-in and cannot unlock any other hosted module", () => {
+  const domain = "https://cleanburycleaning.com";
+  const live = {
+    ...env,
+    LAUNCH_MODE: "public",
+    WEBSITE_BASE_URL: domain,
+    AUTH_BASE_URL: domain,
+    CRM_BASE_URL: domain,
+    OWNER_CRM: "enabled",
+    OWNER_EMAIL: "owner@example.org",
+    OWNER_OPERATOR: "enabled",
+    CRM_V2: "enabled",
+    OWNER_DESK_SCOPE: "manual",
+  };
+  assert.equal(deskEnabled(live), true);
+  for (const key of [
+    "OWNER_CRM",
+    "OWNER_EMAIL",
+    "OWNER_OPERATOR",
+    "CRM_V2",
+    "OWNER_DESK_SCOPE",
+    "RENDER",
+    "PUBLIC_CONTENT_APPROVED",
+    "AUTH_BASE_URL",
+    "LAUNCH_MODE",
+  ])
+    assert.equal(
+      deskEnabled({ ...live, [key]: undefined, TEST_OWNER_SCOPE: "yes" }),
+      false,
+      key,
+    );
+  for (const patch of [
+    { APP_ENV: "staging" },
+    { OWNER_DESK_SCOPE: "telegram" },
+    { WORKER_DATABASE_URL: "forbidden" },
+    { LAUNCH_MODE: "verify" },
+  ])
+    assert.equal(deskEnabled({ ...live, ...patch }), false);
+  for (const path of ["crm/day", "crm/booking/" + randomUUID()]) {
+    assert.equal(portalAllowed(path), false);
+    assert.equal(portalAllowed(path, true), true);
+  }
+  for (const path of [
+    "crm/booking",
+    "crm/booking/" + randomUUID() + "/extra",
+    "field",
+    "finance",
+    "crm/website",
+    "settings/users",
+  ])
+    assert.equal(portalAllowed(path, true), false);
 });

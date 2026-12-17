@@ -781,7 +781,12 @@ async function setup() {
       "20261218060000_addition_checks",
     ],
   );
-  await grants(current, true);
+  // Start from the actual limited baseline. Never grant the local finance or
+  // callback privileges while moving to the manual Owner projection.
+  await query(readFileSync(join(current, "prisma/launch-access.sql"), "utf8"));
+  await query(
+    readFileSync(join(current, "prisma/owner-compat-access.sql"), "utf8"),
+  );
   metrics.deployAndGrantsMs = elapsed(started);
   assert.equal(await migrate(current), total);
   assert.deepEqual(await snapshot(tables), before);
@@ -816,15 +821,34 @@ async function rehearse() {
   await start(old);
   await checkWebsite();
   await checkCRM(legacy.id);
+  await stop();
+  await start(current);
+  await checkWebsite();
+  await checkCRM(legacy.id);
+  await crm("operations", "overview", {}, 403);
   const compatibility = await accept("compatibility");
+  await crm("leads", "assign", {
+    id: compatibility.id,
+    version: "0",
+    assigneeId: "",
+    followUp: "",
+  });
+  await crm("leads", "assign", {
+    id: compatibility.id,
+    version: "1",
+    assigneeId: "",
+    followUp: "",
+  });
   worker(old);
   await stop();
-  await grants(current);
+  await query(
+    readFileSync(join(current, "prisma/owner-desk-access.sql"), "utf8"),
+  );
   await start(current, true);
   await crm("operations", "overview");
   const repeats = [];
   for (const prior of returning) repeats.push(await repeatCustomer(prior));
-  await crm("finance", "detail", { id: doc.id });
+  await crm("finance", "detail", { id: doc.id }, 403);
   const rc = await accept("candidate");
   const detail = await crm("operations", "detail", { id: rc.id });
   await crm("operations", "contact", {
@@ -856,7 +880,14 @@ async function rehearse() {
   assert.equal(active.Callback.n, 1);
   const started = performance.now();
   await stop();
-  await grants(current, true);
+  await start(current);
+  await checkWebsite();
+  await checkCRM(rc.id);
+  await crm("operations", "overview", {}, 403);
+  await stop();
+  console.log(
+    "PASS candidate disabled before/after scoped Owner operations, old Worker and public intake",
+  );
   await query(
     readFileSync(join(current, "prisma/rollback-access.sql"), "utf8"),
   );
