@@ -83,6 +83,11 @@ model Customer {
 }
 
 model Property {
+  version Int @default(1)
+  addressVersion Int @default(1)
+  confirmedVersion Int?
+  confirmedAt DateTime? @db.Timestamptz(3)
+  confirmedBy String?
   sizeSqFt   Int?
   hvac       String?   @db.VarChar(300)
   dryer      String?   @db.VarChar(300)
@@ -328,6 +333,8 @@ model Throttle {
 }
 
 model LeadWork {
+  version Int @default(1)
+  working Json?
   leadId     String    @id @db.Uuid
   lead       Lead      @relation(fields: [leadId], references: [id], onDelete: Restrict)
   assigneeId String?
@@ -423,6 +430,11 @@ model FinanceTax {
 }
 
 model Job {
+  closedSite String?
+  createdBy String?
+  requestKey String? @db.Uuid
+  digest String?
+  @@unique([createdBy, requestKey])
   finance    FinanceDoc[]
   visits     Visit[]
   id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -656,6 +668,7 @@ model FieldTemplate {
 }
 
 model Visit {
+  closedSite String?
   entries      FieldEntry[]
   photos       FieldPhoto[]
   receipt      BookingReceipt?

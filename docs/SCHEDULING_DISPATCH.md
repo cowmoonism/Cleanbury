@@ -1,5 +1,9 @@
 # Scheduling and Dispatch
 
+## Candidate changes
+
+See [solo execution and visit matrix](OWNER_OPERATOR_WORKFLOW.md). A calendar slot is provisional. A verified address is required for confirmation and travel. Changes to time, crew or destination require a fresh appointment confirmation. Field submission, approval, job closure and settlement are independent.
+
 Internal v0.9 development on v0.8.0. Use only synthetic records on loopback.
 See [ADR-0005](ADR/0005-dispatch.md), [local steps](CRM_DEMO.md) and [recovery](RUNBOOK.md).
 

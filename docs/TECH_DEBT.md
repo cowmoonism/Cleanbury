@@ -1,5 +1,13 @@
 # Technical debt register
 
+## v1.0.1 residual risks
+
+- Follow-up stores a civil date. Owner must check the list manually. Decide timed reminders, cancellation history, contact outcomes and retention separately.
+- A terminal location captured at upgrade is the best surviving value. Review uncertain history independently. Do not infer old customer confirmations. An in-flight move or ambiguous legacy crew needs human review.
+- Return notes do not reserve the next visit. Job closure still permits administrative completion without a visit. Owner must verify scope, unpaid balance and return needs before closing. Decide future evidence and travel rules.
+- A standalone request key protects one intent. New tabs or cleared browser storage can start a different intent. Reconcile uncertain submissions against Jobs. Job stage comparison is separate from property and LeadWork versions. Customer edits still need a future concurrency review.
+- A solo report cannot be corrected through a second submission after approval. Check before signing. Keep media-dependent checklists and mixed crews off the solo route.
+
 ## Current disposition · limited commercial release
 
 This table supersedes the historical milestones retained below. P0 and P1 gates on disabled capabilities remain binding for their own rollout. No unresolved P0 or intake-blocking P1 identified in the current scope. Each row supplements the root cause, impact and mitigation in the original entry. S, M and L mean local change, coordinated change and multi-system work. Cost is additional hosting in USD per month, excluding labor. A question mark requires a quote or a decision before spending. Engineering owns verification unless another dependency is named.

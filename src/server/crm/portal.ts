@@ -38,6 +38,7 @@ function fresh(ok: unknown): asserts ok {
 }
 const shape = {
   id: true,
+  closedSite: true,
   stage: true,
   version: true,
   start: true,
@@ -83,7 +84,8 @@ function summary(v: Row, field: boolean): Stop {
     address:
       field && ["COMPLETED", "CANCELLED", "NO_SHOW"].includes(v.stage)
         ? ""
-        : [p.street, p.unit, p.city, p.state, p.zip].filter(Boolean).join(", "),
+        : v.closedSite ||
+          [p.street, p.unit, p.city, p.state, p.zip].filter(Boolean).join(", "),
   };
 }
 export async function portal(

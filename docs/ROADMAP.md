@@ -1,5 +1,9 @@
 # Development roadmap
 
+## v1.0.1 candidate · owner acceptance pending
+
+Stabilize solo dispatch, corrections and job creation before expanding staff. Gate release on the [synthetic owner exercise](OWNER_OPERATOR_WORKFLOW.md), CI and explicit owner acceptance. Timed follow-up, travel policy, pricing and commercial finance remain separate work.
+
 ## Commercial scope
 
 Current operations supersede the historical closed-launch entries. Prioritize workstation independence, regular recovery exercises, native devices and measured capacity. Marketing is a separate decision after those checks. Keep payroll, live finance, field media, expanded staffing and unapproved treatments outside this release.

@@ -37,7 +37,8 @@ const migrations = readdirSync("prisma/migrations", { withFileTypes: true })
   .map((e) => e.name)
   .sort();
 assert.ok(migrations.length >= 2);
-const root = mkdtempSync("./drill-");
+mkdirSync(".local", { recursive: true });
+const root = mkdtempSync("./.local/drill-");
 const ownerUrl = url("cb_migrate", source);
 function deploy(config = "prisma.config.ts") {
   execFileSync(
@@ -129,6 +130,17 @@ async function inspect(name: string, restored: boolean) {
       );
     }
     await verifySchema(sql);
+    assert.equal(
+      await owner.property.count({
+        where: {
+          confirmedAt: null,
+          confirmedBy: null,
+          confirmedVersion: null,
+          addressVersion: 1,
+        },
+      }),
+      2,
+    );
     await verifyBusiness(owner, app);
     console.log(
       "PASS " +

@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## v1.0.1
+
+The [workflow guide](OWNER_OPERATOR_WORKFLOW.md) covers the candidate and rollback. Next gate is owner UAT against isolated fixtures. Recheck live aggregates, previous migrations and recoverability before a separately approved release. No live changes in this task.
+
 The public launch has moved into [stabilization](RELEASE_READINESS.md). Keep individual device, recovery, finance and capacity gates in [the debt register](TECH_DEBT.md). Historical launch tasks below are not authorization to change production.
 
 ### Statewide website update · 2026-12-16

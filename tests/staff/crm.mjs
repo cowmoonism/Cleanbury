@@ -92,12 +92,14 @@ export async function crmSuite({
   const team = (await op("leads", "read", { id })).team;
   await op("leads", "assign", {
     id,
+    version: "0",
     followUp: "2030-09-08",
     assigneeId: team[0].id,
   });
   const match = await op("leads", "read", { q: "Avery", filter: "QUALIFIED" });
   assert.equal(match.total, 1);
   const convert = {
+    version: "1",
     id,
     confirmed: "yes",
     firstName: "Avery",
@@ -140,6 +142,7 @@ export async function crmSuite({
   await op("leads", "status", { id: returning.id, status: "CONTACTED" });
   await op("leads", "status", { id: returning.id, status: "QUALIFIED" });
   const existing = {
+    version: "0",
     id: returning.id,
     customerId,
     propertyId,
@@ -180,6 +183,7 @@ export async function crmSuite({
   });
   await op("properties", "edit", {
     id: propertyId,
+    version: "1",
     customerId,
     ...address,
     sizeSqFt: "900",
@@ -187,13 +191,18 @@ export async function crmSuite({
   await op(
     "properties",
     "edit",
-    { id: propertyId, customerId: second.id, ...address },
+    { id: propertyId, version: "1", customerId: second.id, ...address },
     403,
   );
   await op(
     "jobs",
     "create",
-    { customerId: second.id, propertyId, codes: "duct" },
+    {
+      customerId: second.id,
+      propertyId,
+      requestKey: randomUUID(),
+      codes: "duct",
+    },
     403,
   );
   await op("customers", "edit", {
@@ -206,16 +215,34 @@ export async function crmSuite({
   const jobId = detail.related.find((r) => r.area === "jobs").id;
   const before = await op("jobs", "read", { id: jobId });
   assert.match(before.prices[0].price, /279/);
-  await op("jobs", "status", { id: jobId, status: "COMPLETED" }, 400);
-  await op("jobs", "status", { id: jobId, status: "IN_PROGRESS" });
+  await op(
+    "jobs",
+    "status",
+    { id: jobId, from: "IN_PROGRESS", status: "COMPLETED" },
+    400,
+  );
+  await op("jobs", "status", {
+    id: jobId,
+    from: "OPEN",
+    status: "IN_PROGRESS",
+  });
   await op("customers", "archive", { id: customerId }, 400);
-  await op("jobs", "status", { id: jobId, status: "COMPLETED" });
+  await op("jobs", "status", {
+    id: jobId,
+    from: "IN_PROGRESS",
+    status: "COMPLETED",
+  });
   const manual = await op("jobs", "create", {
     customerId,
     propertyId,
+    requestKey: randomUUID(),
     codes: "dryer,waterproof",
   });
-  await op("jobs", "status", { id: manual.id, status: "CANCELLED" });
+  await op("jobs", "status", {
+    id: manual.id,
+    from: "OPEN",
+    status: "CANCELLED",
+  });
   await op("customers", "archive", { id: second.id });
   await op("properties", "create", { customerId: second.id, ...address }, 403);
   await assert.rejects(
@@ -223,7 +250,12 @@ export async function crmSuite({
     { code: "23514" },
   );
   const outId = (
-    await op("jobs", "create", { customerId, propertyId, codes: "bird-guard" })
+    await op("jobs", "create", {
+      customerId,
+      propertyId,
+      requestKey: randomUUID(),
+      codes: "bird-guard",
+    })
   ).id;
   const first = await op("jobs", "read", { id: outId });
   await query(

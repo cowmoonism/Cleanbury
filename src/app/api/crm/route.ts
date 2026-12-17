@@ -1,4 +1,5 @@
-import { liveAreas, local } from "../../../server/launch.ts";
+import { restrictedCRM } from "../../../server/crm/operator.ts";
+import { liveAreas } from "../../../server/launch.ts";
 import { earlyResponse } from "../../../server/request-budget.ts";
 import { finance } from "../../../server/crm/finance.ts";
 import { pdf } from "../../../server/crm/pdf.ts";
@@ -56,7 +57,8 @@ async function parse(req: Request) {
         v.length <=
           (body.area === "finance" && key === "lines"
             ? 40000
-            : body.area === "field" && ["report", "items"].includes(key)
+            : (body.area === "field" || body.area === "dispatch") &&
+                ["report", "items"].includes(key)
               ? 100000
               : 2000) &&
         !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v),
@@ -103,7 +105,7 @@ export async function POST(req: Request) {
     )
       throw Error();
     if (
-      !local(process.env) &&
+      restrictedCRM() &&
       (!liveAreas.includes(area) || image || session.user.role !== "OWNER")
     )
       throw Error();
@@ -149,7 +151,7 @@ export async function POST(req: Request) {
           select: { user: { select: { role: true } } },
         });
         const role = live.user.role;
-        if (!local(process.env) && role !== "OWNER") throw Error();
+        if (restrictedCRM() && role !== "OWNER") throw Error();
         if (area === "finance")
           return finance(tx, session.user.id, role, action, data);
         if (area === "field")

@@ -1,5 +1,18 @@
 # Active staff permissions and ownership
 
+## v1.0.1 additions
+
+| Actor | Assignment and execution | Approval |
+|---|---|---|
+| MFA Owner with operator switch | Link own single profile, schedule and report as sole active assignee | Explicit decision on own current solo submission only |
+| Owner without switch | Existing planning and internal review | No solo approval |
+| Administrator or Manager | Existing internal oversight | Separate reviewer of another worker's submission |
+| Dispatcher | Existing internal planning scope | No report approval |
+| Technician | Own assigned work through existing internal portal | No approval |
+| Accountant, CMS staff, anonymous | No new dispatch authority | None |
+
+Hosted CRM stays restricted to Owner. The switch grants no finance, private photo or template authoring rights.
+
 ## Field workflow in development
 
 | Actor | Read visits and private photos | Change execution and submit | Decide report | Publish templates |

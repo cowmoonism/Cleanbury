@@ -206,6 +206,13 @@ function Editor({
     if (busy) return;
     const form = new FormData(e.currentTarget);
     const body = Object.fromEntries(form) as Data;
+    if ((area === "leads" || area === "properties") && id)
+      body.version = initial.version;
+    if (job) {
+      const pending = "cleanbury.job.intent";
+      body.requestKey = sessionStorage.getItem(pending) || key;
+      sessionStorage.setItem(pending, body.requestKey);
+    }
     if (job) body.codes = form.getAll("codes").join(",");
     if (area === "leads" && mode === "create") body.requestKey = key;
     if (id) body.id = id;
@@ -213,6 +220,7 @@ function Editor({
     setError("");
     try {
       const r = await request({ ...body, area, action: mode });
+      if (job) sessionStorage.removeItem("cleanbury.job.intent");
       done(r.id!);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -329,7 +337,24 @@ function Editor({
               onChange={setProperty}
             />
           )}
-          {area === "leads" && !convert && (
+          {mode === "edit" && area === "properties" && (
+            <p role="note">
+              Changing the service address will require new confirmation for
+              scheduled visits. Check the calendar before travel.
+            </p>
+          )}
+          {area === "leads" && mode === "edit" && (
+            <>
+              <p>
+                Update working details. The original request stays unchanged.
+              </p>
+              {input("firstName", "First name", "text", true)}
+              {input("lastName", "Last name")}
+              {input("phone", "Phone", "tel", false, 32)}
+              {input("email", "Email", "email", false, 254)}
+            </>
+          )}
+          {area === "leads" && mode === "create" && (
             <>
               <Select
                 name="requestedCode"
@@ -393,7 +418,7 @@ function Editor({
               )}
             </fieldset>
           )}
-          {area === "leads" && !convert && (
+          {area === "leads" && mode === "create" && (
             <>
               {input("preferredDate", "Preferred date (Eastern)", "date")}
               <div className="pair">
@@ -438,11 +463,30 @@ function Editor({
                   required
                   value="yes"
                 />
-                I confirmed the customer and service address.
+                {property
+                  ? "I checked this customer and property. Verify the address on the property before dispatch."
+                  : "Confirm Service Address — I checked the customer, location and applicable unit."}
               </label>
             </>
           )}
           {error && <p role="alert">{error}</p>}
+          {job && error && (
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  confirm(
+                    "Check Jobs for a saved order first. Start a separate request?",
+                  )
+                ) {
+                  sessionStorage.removeItem("cleanbury.job.intent");
+                  close();
+                }
+              }}
+            >
+              Start a separate request
+            </button>
+          )}
           <div className="buttons">
             <button disabled={busy}>
               {busy
@@ -537,7 +581,14 @@ export function Workspace({
     setError("");
     setSuccess("");
     try {
-      await request({ ...data, area, id, action });
+      await request({
+        ...data,
+        area,
+        id,
+        action,
+        ...(action === "assign" ? { version: f.version } : {}),
+        ...(action === "status" && area === "jobs" ? { from: f.status } : {}),
+      });
       saved(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -822,6 +873,53 @@ export function Workspace({
                       </div>
                     )}
                   <div>
+                    {area === "leads" && (
+                      <Card title="Working details">
+                        <p>{[f.phone, f.email].filter(Boolean).join(" · ")}</p>
+                        <p>
+                          {[f.street, f.unit, f.city, f.state, f.zip]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                        <p>
+                          {f.addressState} · Confirm the property before
+                          dispatch.
+                        </p>
+                        {["NEW", "CONTACTED", "QUALIFIED"].includes(
+                          f.status,
+                        ) && (
+                          <button onClick={() => setMode("edit")}>
+                            Edit Lead
+                          </button>
+                        )}
+                      </Card>
+                    )}
+                    {area === "properties" &&
+                      f.status === "ACTIVE" &&
+                      f.addressState !== "Address confirmed" && (
+                        <Card title={f.addressState}>
+                          {f.addressState === "Address provided" ? (
+                            <button
+                              onClick={() =>
+                                act(
+                                  "confirmSite",
+                                  {
+                                    customerId: f.customerId,
+                                    version: f.version,
+                                  },
+                                  "Confirm the complete service address including unit with the customer?",
+                                )
+                              }
+                            >
+                              Confirm Service Address
+                            </button>
+                          ) : (
+                            <button onClick={() => setMode("edit")}>
+                              Complete Address
+                            </button>
+                          )}
+                        </Card>
+                      )}
                     <Card
                       title={
                         area === "leads"
