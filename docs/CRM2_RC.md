@@ -38,6 +38,8 @@ The new authenticated browser test in tests/staff/operations.mjs compares interf
 
 Local PostgreSQL 17 at 0.30 CPU and 256 MiB, built Next on Windows, same synthetic MFA session and 200 ms think time. After the mixed browser exercise, one client made 25 overview requests with p95 147.14 ms. Four clients made 100 requests with p95 165.94 ms and p99 283.51 ms. Zero request errors. Sampled peaks were 486.14 MiB web RSS, 82.21 MiB PostgreSQL, 12.60% Docker CPU and ten database sessions. Four samples per profile are indicative. Windows RSS is not Render cgroup usage. The small margin to 512 MiB blocks capacity sign-off. No claim about sustained load or independent active sessions. The approved $21.50 monthly plan remains unchanged.
 
+A second local probe with a 224 MiB Node old-space limit peaked at 281.04 MiB web RSS, 83.70 MiB database memory, 6.56% sampled database CPU and ten sessions. All 125 overview requests succeeded. The one-client and four-client p95 values were 363.03 and 865.96 ms. Local conditions differed, so these measurements do not isolate the effect of the limit. No deployment settings changed.
+
 ## Independent review
 
 - Database review found the report-return path into active work. PostgreSQL now checks it across dates and reserves a worker even if another endpoint writes the transition.

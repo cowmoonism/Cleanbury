@@ -51,6 +51,16 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   };
   const btn = (name, p = page) => p.getByRole("button", { name, exact: true });
   const input = (name, p = page) => p.locator('[name="' + name + '"]');
+  // The save renders its result before Closeout reloads the job document.
+  const closeJob = async (name) => {
+    const [frame] = await Promise.all([
+      page.waitForEvent("framenavigated", (f) => f === page.mainFrame()),
+      btn(name).click(),
+    ]);
+    await frame.waitForLoadState();
+    await page.getByRole("heading", { name: "Job progress" }).waitFor();
+    assert.equal(await input("amount").count(), 0);
+  };
   const snap = async (name) => {
     if (process.env.CRM2_SHOTS === "yes")
       await page.screenshot({
@@ -312,12 +322,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await current(), "COMPLETED");
   await goto("jobs/" + jobId);
-  await btn("Complete job").click();
-  await page.waitForFunction(
-    () =>
-      document.querySelector(".tile") &&
-      !document.querySelector("input[name=amount]"),
-  );
+  await closeJob("Complete job");
   assert.equal(
     (await api("dispatch", "read", { id: visitId })).visits[0].amount,
     31400,
@@ -444,12 +449,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await btn("Record withdrawal").click();
   await page.getByText(/Withdrawn · Customer/).waitFor();
   await page.getByLabel(/Cancellation reason/).fill("Customer cancelled");
-  await btn("Cancel job").click();
-  await page.waitForFunction(
-    () =>
-      document.querySelector(".tile") &&
-      !document.querySelector("input[name=amount]"),
-  );
+  await closeJob("Cancel job");
   assert.equal((await op("job", { id: second })).stage, "CANCELLED");
   console.log(
     "PASS C E G linked customer, independent property, manual quote, undated job, cancellation, rebooking, move and close",
