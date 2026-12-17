@@ -2,6 +2,8 @@
 
 ## CRM 2.0 release gates
 
+The [current risk matrix](CRM2_READINESS.md#residual-acceptance-register) supersedes the candidate-only disposition for deployment planning. The limited Owner switch, compatibility grants and recovery were exercised in isolation. Keep effective live ACLs, key custody, cutover, operational policy and alerting as gates. Until separately approved, callback delivery, staff expansion and finance are out of scope.
+
 Engineering owns the [RC2 risk and release register](CRM2_RC2.md#production-prerequisites). Rehearsal passed on synthetic records. Hosted grants, recovery, retention, scope, callback policy and capacity still gate expansion.
 
 

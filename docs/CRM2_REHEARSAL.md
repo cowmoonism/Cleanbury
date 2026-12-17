@@ -1,5 +1,7 @@
 # CRM 2.0 migration and application rollback
 
+The [limited Owner run](CRM2_READINESS.md) supersedes the earlier local reactivation step. Rebuild only the restricted profile in a single transaction. Both callback events must remain pending after the Worker pass.
+
 ## Scope
 
 The drill uses a disposable PostgreSQL 17.12 server, synthetic records, loopback HTTP, two prebuilt Next.js applications and one-shot MOCK Workers. The baseline is `28c7b89decefe8f93556e641a2e124a5b2738e62` (v1.0.0, 13 migrations). It represents the last reviewed compatible schema. The committed candidate is `32e88ef4bf4a56a990847f0a84cfaf534af1141d`. The running hosted revision, data, infrastructure and backup service were outside this drill. No production connection, real messages, charges or customer documents are required.

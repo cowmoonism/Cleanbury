@@ -1,5 +1,7 @@
 # CRM 2.0 · Release Candidate 2
 
+Historical local acceptance. See the [later production readiness decision](CRM2_READINESS.md) for updated controls, live inventory and remaining blockers.
+
 December 17, 2026 · Draft PR #29 · Integration branch only
 
 **GO for isolated Owner evaluation. NO GO for hosted activation.** This decision concerns the new desk. The existing public intake remains a separate service contract. There is no release tag, hosted flag change, migration, merge or deployment in this evaluation. No tariff, catalog, public copy, warranty or customer contact changes.

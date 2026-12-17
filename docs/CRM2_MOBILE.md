@@ -1,5 +1,7 @@
 # CRM 2.0 mobile acceptance
 
+See the [later Owner smoke checks](CRM2_READINESS.md#december-17-isolated-evidence) for Firefox, Chromium and WebKit follow-up.
+
 ## One call, one booking
 
 On December 17, 2026, a local Chromium run used a 390 × 844 CSS pixel viewport. The test starts at Book job after a successful conversation with a new website lead. Both forms start with Taylor, an email at example.invalid, ZIP 06033 and a Fresh Home Bundle request. The address except ZIP, property specifications and appointment have not been supplied. There is no matching customer. The generated seven-character email suffix and technician display names vary by fixture.

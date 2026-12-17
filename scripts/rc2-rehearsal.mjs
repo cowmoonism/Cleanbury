@@ -470,6 +470,45 @@ async function grants(cwd, limited = false) {
   ])
     await query(readFileSync(join(cwd, "prisma", key + ".sql"), "utf8"));
 }
+// Only used in the disposable rehearsal. Rebuild the restricted grants after
+// an emergency freeze without exposing intermediate local privileges.
+async function resumeManual(current) {
+  const sql = [
+    "crm-access",
+    "notification-access",
+    "launch-access",
+    "owner-compat-access",
+    "owner-desk-access",
+  ].map((key) => {
+    const source = readFileSync(join(current, "prisma", key + ".sql"), "utf8");
+    assert.equal(source.match(/^(?:BEGIN|COMMIT);$/gm)?.length, 2);
+    return source.replace(/^(?:BEGIN|COMMIT);$/gm, "");
+  });
+  await query(
+    ["BEGIN;", "SET LOCAL lock_timeout='5s';", ...sql, "COMMIT;"].join("\n"),
+  );
+}
+async function checkManualGrants() {
+  const [scope] = await rows(`
+ SELECT
+   has_column_privilege('cb_crm','"ContactLog"','createdAt','INSERT') AND
+   has_column_privilege('cb_crm','"Job"','provisional','UPDATE') AND
+   has_function_privilege('cb_worker','public.claim_delivery(text,uuid)','EXECUTE') AND
+   has_function_privilege('cb_worker','public.finish_delivery(uuid,uuid,text,int,text)','EXECUTE') AND
+   NOT has_function_privilege('cb_worker','public.claim_callback()','EXECUTE') AND
+   NOT has_function_privilege('cb_worker','public.claim_delivery(text)','EXECUTE') AND
+   NOT has_any_column_privilege('cb_worker','"Lead"','SELECT') AND
+   NOT has_any_column_privilege('cb_auth','"Lead"','SELECT') AND
+   NOT has_any_column_privilege('cb_runtime','"ContactLog"','SELECT,INSERT,UPDATE') AND
+   NOT has_any_column_privilege('cb_crm','"FinanceDoc"','SELECT,INSERT,UPDATE') AND
+   NOT has_any_column_privilege('cb_crm','"FieldPhoto"','SELECT,INSERT,UPDATE') AND
+   NOT has_any_column_privilege('cb_crm','"TwoFactor"','SELECT') AND
+   NOT has_column_privilege('cb_crm','"Visit"','closedSite','INSERT') AND
+   NOT has_any_column_privilege('cb_backup','"Job"','INSERT,UPDATE') AND
+   NOT EXISTS(SELECT FROM pg_roles WHERE rolname IN ('cb_runtime','cb_worker','cb_auth','cb_crm','cb_backup') AND (rolsuper OR rolcreaterole OR rolcreatedb))
+ AS limited`);
+  assert.equal(scope.limited, true);
+}
 async function migrate(cwd) {
   run(cwd, [prisma, "migrate", "deploy"], {
     APP_ENV: "development",
@@ -844,6 +883,7 @@ async function rehearse() {
   await query(
     readFileSync(join(current, "prisma/owner-desk-access.sql"), "utf8"),
   );
+  await checkManualGrants();
   await start(current, true);
   await crm("operations", "overview");
   const repeats = [];
@@ -948,20 +988,24 @@ async function rehearse() {
   await staff("totp", { code: otp(seed) });
   await checkCRM(recovered.id);
   await stop();
-  await grants(current);
+  await resumeManual(current);
+  await checkManualGrants();
   await start(current, true);
   const resumed = await crm("operations", "detail", { id: rc.id });
   assert.equal(resumed.calls.length, 1);
-  await crm("finance", "detail", { id: doc.id });
+  await crm("finance", "detail", { id: doc.id }, 403);
   await checkCRM(recovered.id);
-  worker(current, true);
+  worker(current);
   assert.equal(
     (
       await rows(
-        `SELECT FROM "OutboxEvent" e JOIN "Callback" c ON c.operation::text=e.operation AND c."leadId"=e."leadId" WHERE e.type='lead.followup' AND e.state='DELIVERED' AND e.attempts=1`,
+        `SELECT FROM "OutboxEvent" WHERE type='lead.followup' AND state='PENDING' AND attempts=0`,
       )
     ).length,
-    1,
+    2,
+  );
+  console.log(
+    "PASS scoped recovery with callback claims denied and both reminders untouched",
   );
   await interruptIntake();
   console.log("PASS rollback, intake, worker, MFA and re-enable", metrics);

@@ -2,7 +2,7 @@
 
 ## CRM 2.0 integration
 
-[RC2](CRM2_RC2.md) is local only. Next work requires an authorized hosted projection, capacity and recovery validation, field rules and a callback decision. Keep financial release separate.
+The [RC2](CRM2_RC2.md) limited Owner projection is under [release review](CRM2_READINESS.md). Retain manual callbacks. Activate only after the production gates, then review observed capacity. Finance and staff expansion remain separate.
 
 ## Commercial scope
 
