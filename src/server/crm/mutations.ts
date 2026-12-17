@@ -1,3 +1,4 @@
+import { v2 } from "./operator.ts";
 import "server-only";
 import { changeSite, complete, proof } from "./site.ts";
 import { uniqueServices } from "./money.ts";
@@ -233,7 +234,7 @@ export async function mutate(
       role !== "DISPATCHER" &&
         codes.length > 0 &&
         codes.length <= 12 &&
-        (process.env.APP_ENV !== "production" ||
+        ((process.env.APP_ENV !== "production" && !v2()) ||
           !codes.some((code) => heldServices.includes(code))) &&
         new Set(codes).size === codes.length,
     );
@@ -429,7 +430,10 @@ export async function mutate(
   if (entity === "leads" && ["edit", "assign", "convert"].includes(action)) {
     const existing = await tx.lead.findUniqueOrThrow({
       where: { id: key },
-      select: { status: true, work: { select: { version: true } } },
+      select: {
+        status: true,
+        work: { select: { version: true, working: true } },
+      },
     });
     if (["CONVERTED", "LOST"].includes(existing.status)) throw Error();
     if (String(existing.work?.version || 0) !== b.version)
@@ -458,6 +462,7 @@ export async function mutate(
         "Enter a name and valid phone or email. Check the address fields.",
       );
       const working = {
+        ...(existing.work?.working as Data),
         ...contact(b),
         street: clean.street || "",
         unit: clean.unit || "",
@@ -503,6 +508,21 @@ export async function mutate(
         where: { leadId: key },
         data: { followUp: null, version: { increment: 1 } },
       });
+    if (v2() && !lead && ["CANCELLED", "COMPLETED"].includes(b.status)) {
+      check(
+        !(await tx.workAddition.count({
+          where: { jobId: key, decision: "Proposed" },
+        })),
+        "Review pending additions first.",
+      );
+      const count = await tx.visit.count({
+        where: { jobId: key, stage: "COMPLETED" },
+      });
+      check(
+        b.status === "COMPLETED" ? count > 0 : !count,
+        "Check approved visits before closing the job.",
+      );
+    }
     if (!lead && ["CANCELLED", "COMPLETED"].includes(b.status))
       check(
         !(await tx.visit.count({
@@ -519,7 +539,10 @@ export async function mutate(
     else
       await tx.job.update({
         where: { id: key, stage: old as JobStage },
-        data: { stage: b.status as JobStage },
+        data: {
+          stage: b.status as JobStage,
+          ...(v2() ? { revision: { increment: 1 } } : {}),
+        },
         select: { id: true },
       });
     await audit(entity, key, b.status);

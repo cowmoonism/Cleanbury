@@ -1,4 +1,5 @@
 "use client";
+import { dollars } from "./operations.ts";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import type { Board } from "../server/crm/board.ts";
 import { BrandImage } from "../brand/image.tsx";
@@ -79,6 +80,9 @@ function interval(t: Tech, d: string) {
         ].join(" · ");
 }
 export function Dispatch({
+  modern = false,
+  initialDay = "",
+  selected = "",
   restricted = false,
   role,
   user,
@@ -91,13 +95,16 @@ export function Dispatch({
   section: string;
   focus: string;
   restricted?: boolean;
+  modern?: boolean;
+  initialDay?: string;
+  selected?: string;
   techId: string;
 }) {
   const field = role === "TECHNICIAN",
     people = section === "technicians",
     canManage = role !== "DISPATCHER" && !field;
   const [query, setQuery] = useState<Data>(() => ({
-    day: today(),
+    day: validDay(initialDay) ? initialDay : today(),
     mode: field ? "upcoming" : "day",
     ...(field ? {} : { focus, tech: techId }),
   }));
@@ -118,7 +125,13 @@ export function Dispatch({
     let live = true;
     api("read", query)
       .then((r) => {
-        if (live) setData(r);
+        if (live) {
+          setData(r);
+          if (!revision && selected && query.day === initialDay) {
+            const found = r.visits.find((a) => a.id === selected);
+            if (found) void inspect(found);
+          }
+        }
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -132,7 +145,25 @@ export function Dispatch({
       dialog.current.showModal();
   }, [edit]);
   const bookingKey = useRef("");
+  const unsaved = useRef(false);
+  useEffect(() => {
+    function guard(e: BeforeUnloadEvent) {
+      if (unsaved.current) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, []);
+  function discard() {
+    if (unsaved.current && !confirm("Discard unsaved visit changes?"))
+      return false;
+    unsaved.current = false;
+    return true;
+  }
   function open(x: Edit) {
+    if (!discard()) return;
     bookingKey.current = "";
     setError("");
     setNotice("");
@@ -154,6 +185,7 @@ export function Dispatch({
     }
   }
   function close() {
+    if (!discard()) return;
     dialog.current?.close();
     setEdit(undefined);
     setError("");
@@ -164,6 +196,7 @@ export function Dispatch({
     setError("");
     try {
       await api(action, b);
+      unsaved.current = false;
       close();
       setData(undefined);
       setQuery((q) => ({
@@ -234,6 +267,7 @@ export function Dispatch({
       <button
         className={"slot " + a.stage + (warning ? " issue" : "")}
         key={a.id}
+        data-selected={a.id === selected}
         onClick={() => inspect(a)}
       >
         <strong>
@@ -370,7 +404,9 @@ export function Dispatch({
                   ? "My schedule"
                   : people
                     ? "Technicians"
-                    : "Dispatch Center"}
+                    : modern
+                      ? "Calendar"
+                      : "Dispatch Center"}
               </h1>
             </div>
             <div className="buttons">
@@ -687,6 +723,9 @@ export function Dispatch({
           {data && edit && (
             <dialog
               ref={dialog}
+              onChange={() => {
+                if (modern) unsaved.current = true;
+              }}
               aria-labelledby="edit-title"
               onCancel={(e) => {
                 e.preventDefault();
@@ -841,6 +880,37 @@ export function Dispatch({
                 <>
                   <span className={"state " + v.stage}>{pretty(v.stage)}</span>
                   <h3>{v.service}</h3>
+                  {modern && (
+                    <>
+                      <p>
+                        Manual travel buffers · no routing estimate{" "}
+                        {v.amount !== undefined
+                          ? " · Preliminary " + dollars(v.amount)
+                          : ""}
+                      </p>
+                      <div className="actions">
+                        {v.contact?.startsWith("+") && (
+                          <>
+                            <a href={"tel:" + v.contact}>Call</a>
+                            <a href={"sms:" + v.contact}>Text</a>
+                          </>
+                        )}
+                        <a
+                          target="_blank"
+                          rel="noreferrer"
+                          href={
+                            "https://www.google.com/maps/dir/?api=1&destination=" +
+                            encodeURIComponent(v.address)
+                          }
+                        >
+                          Directions
+                        </a>
+                        <a href={"/admin/crm/jobs/" + v.jobId}>
+                          Job &amp; additions
+                        </a>
+                      </div>
+                    </>
+                  )}
                   <p>
                     {v.day} · {v.time} - {v.end} ET · {v.duration} min
                   </p>
@@ -909,8 +979,17 @@ export function Dispatch({
                           services: f.getAll("done"),
                           notes: f.get("notes"),
                           incomplete: f.get("incomplete"),
-                          problems: "",
-                          suggestions: [],
+                          problems: f.get("problems") || "",
+                          suggestions: f.get("suggest")
+                            ? [
+                                {
+                                  service: f.get("suggest"),
+                                  issue: f.get("issue"),
+                                  comment: f.get("recommend"),
+                                  photo: "",
+                                },
+                              ]
+                            : [],
                         };
                         void save("submitWork", {
                           ...version,
@@ -955,6 +1034,27 @@ export function Dispatch({
                         Work performed
                         <textarea name="notes" required maxLength={1000} />
                       </label>
+                      {modern && (
+                        <details>
+                          <summary>Problems &amp; recommendations</summary>
+                          <label>
+                            Problem
+                            <input name="problems" maxLength={500} />
+                          </label>
+                          <label>
+                            Recommended service
+                            <input name="suggest" maxLength={120} />
+                          </label>
+                          <label>
+                            Reason
+                            <input name="issue" maxLength={240} />
+                          </label>
+                          <label>
+                            Recommendation
+                            <input name="recommend" maxLength={240} />
+                          </label>
+                        </details>
+                      )}
                       <label>
                         Unable to complete / return visit required
                         <textarea name="incomplete" maxLength={1000} />
@@ -975,6 +1075,12 @@ export function Dispatch({
                     >
                       <h3>Review your work</h3>
                       <p>{edit.report.notes}</p>
+                      <p>{edit.report.problems}</p>
+                      {edit.report.suggestions.map((r, i) => (
+                        <p key={i}>
+                          {r.service} · {r.issue} · {r.comment}
+                        </p>
+                      ))}
                       <p>{edit.report.incomplete}</p>
                       <p>
                         Performed: {edit.report.services.join(", ") || "None"}

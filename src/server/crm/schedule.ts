@@ -1,5 +1,5 @@
 import "server-only";
-import { operatorEnabled, ownerWork, restrictedCRM } from "./operator.ts";
+import { v2, operatorEnabled, ownerWork, restrictedCRM } from "./operator.ts";
 import { verified, siteFields, complete } from "./site.ts";
 import { templates } from "./checklist.ts";
 import { record } from "./field-log.ts";
@@ -491,7 +491,30 @@ export async function writeSchedule(
           : "Please confirm the service address before starting this visit.",
       );
     }
+    if (v2() && b.status === "CONFIRMED")
+      check(
+        old.start > now,
+        "Move this visit to a future time before confirming.",
+      );
     if (b.status === "IN_PROGRESS") {
+      if (v2()) {
+        if (old.stage !== "PAUSED")
+          check(
+            local(old.start).slice(0, 10) === local(now).slice(0, 10),
+            "Start a visit on its scheduled Eastern date.",
+          );
+        requireFree(
+          !(await tx.visit.count({
+            where: {
+              stage: "IN_PROGRESS",
+              assignments: {
+                some: { released: null, technicianId: { in: previous } },
+              },
+            },
+          })),
+          "An assigned technician already has an active visit. Open My Day to resume or pause it.",
+        );
+      }
       const assigned = await tx.technician.findMany({
         where: { id: { in: previous } },
         select: { userId: true, user: { select: { role: true } } },
@@ -565,6 +588,8 @@ export async function writeSchedule(
     "Select each technician once.",
   );
   const s = slot(b);
+  if (v2())
+    check(s.start > new Date(), "Choose a future visit time in Eastern time.");
   await available(tx, s, crew, jobId, old?.id);
   const changed = !old || +s.start !== +old.start || +s.end !== +old.end;
   const visit = old

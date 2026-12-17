@@ -1,3 +1,5 @@
+import { v2 } from "./operator.ts";
+import { postal } from "../../crm/operations.ts";
 import type { Tx } from "../staff/runtime.ts";
 import { record } from "./field-log.ts";
 import { check, Conflict } from "./mutations.ts";
@@ -25,6 +27,7 @@ export const siteFields = {
 } as const;
 export function complete(p: Site) {
   return !!(
+    (!v2() || !postal(p.zip, p.state).startsWith("Check")) &&
     p.street.trim() &&
     p.city.trim() &&
     ["CT", "MA", "RI"].includes(p.state) &&

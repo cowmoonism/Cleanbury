@@ -1,5 +1,5 @@
 import "server-only";
-import { operatorEnabled } from "./operator.ts";
+import { operatorEnabled, v2 } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
 import { templates } from "./checklist.ts";
 import type { Report } from "../../crm/field.ts";
@@ -67,6 +67,7 @@ export async function dispatchCounts(tx: Tx) {
   ] as [string, number][];
 }
 const work = {
+  provisional: true,
   id: true,
   reference: true,
   items: { select: { name: true, serviceCode: true } },
@@ -93,6 +94,7 @@ const work = {
   },
 } as const;
 type Work = {
+  provisional: unknown;
   id: string;
   reference: string;
   items: { name: string; serviceCode: string }[];
@@ -121,11 +123,15 @@ type Work = {
     preferredEnd: number | null;
   } | null;
 };
-function workInfo(j: Work, field: boolean) {
+function workInfo(j: Work, field: boolean, owner = false, extra = 0) {
   const p = j.property,
     c = p.customer,
     l = j.lead;
   return {
+    amount:
+      owner && j.provisional
+        ? (j.provisional as { total: number }).total + extra
+        : undefined,
     propertyId: field ? "" : p.id,
     confirmed: verified(p),
     jobId: field ? "" : j.id,
@@ -330,6 +336,17 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
         t.user.twoFactorEnabled &&
         (t.user.role === "TECHNICIAN" ||
           (t.user.role === "OWNER" && operatorEnabled()))));
+  const amounts =
+    role === "OWNER" && v2()
+      ? await tx.workAddition.groupBy({
+          by: ["jobId"],
+          where: {
+            decision: "Approved",
+            jobId: { in: visits.map((v) => v.job.id) },
+          },
+          _sum: { cents: true },
+        })
+      : [];
   const operator = role === "OWNER" && operatorEnabled();
   if (operator) users.push({ id: actor, name: "My Owner account" });
   const visit = b.id && visits[0];
@@ -407,7 +424,12 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
       hours: t.hours.map(civil),
     })),
     visits: visits.slice(0, 500).map((v) => ({
-      ...workInfo(v.job, field),
+      ...workInfo(
+        v.job,
+        field,
+        role === "OWNER" && v2(),
+        amounts.find((a) => a.jobId === v.job.id)?._sum.cents || 0,
+      ),
       ...(v.closedSite ? { address: v.closedSite } : {}),
       own:
         operator &&

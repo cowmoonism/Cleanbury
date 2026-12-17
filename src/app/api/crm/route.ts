@@ -1,3 +1,4 @@
+import { operations, enabled } from "../../../server/crm/operations.ts";
 import { restrictedCRM } from "../../../server/crm/operator.ts";
 import { liveAreas } from "../../../server/launch.ts";
 import { earlyResponse } from "../../../server/request-budget.ts";
@@ -98,6 +99,7 @@ export async function POST(req: Request) {
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
     if (
+      area !== "operations" &&
       area !== "finance" &&
       area !== "field" &&
       area !== "dispatch" &&
@@ -151,7 +153,32 @@ export async function POST(req: Request) {
           select: { user: { select: { role: true } } },
         });
         const role = live.user.role;
+        if (area === "operations")
+          return operations(tx, session.user.id, role, action, data);
+        if (
+          enabled() &&
+          area === "leads" &&
+          ["convert", "status"].includes(action)
+        )
+          throw new Invalid("Use contact history or Book job.");
         if (restrictedCRM() && role !== "OWNER") throw Error();
+        if (
+          enabled() &&
+          ((area === "jobs" &&
+            action === "create" &&
+            data.codes
+              ?.split(",")
+              .some((c) => ["fresh-home", "deodorize"].includes(c))) ||
+            (area === "leads" && action === "createJob"))
+        )
+          throw new Invalid("Use Book job to review this service.");
+        if (
+          enabled() &&
+          area === "jobs" &&
+          action === "status" &&
+          data.status !== "IN_PROGRESS"
+        )
+          throw new Invalid("Use Owner job closeout.");
         if (area === "finance")
           return finance(tx, session.user.id, role, action, data);
         if (area === "field")
@@ -216,7 +243,10 @@ export async function POST(req: Request) {
         correlation,
       );
       if ("print" in result && result.print)
-        return pdf(result.print, result.payment);
+        return pdf(
+          result.print as Parameters<typeof pdf>[0],
+          result.payment as Parameters<typeof pdf>[1],
+        );
     }
     if (
       area === "field" &&

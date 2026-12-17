@@ -133,3 +133,5 @@ export async function ownerWork(
       (submit ? " · Owner field report" : " · Owner self-approval"),
   };
 }
+
+export const v2 = () => !restrictedCRM() && process.env.CRM_V2 === "enabled";

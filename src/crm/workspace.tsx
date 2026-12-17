@@ -1,4 +1,5 @@
 "use client";
+import { Closeout } from "./desk.tsx";
 import { Ledger } from "./financial.tsx";
 import { access } from "./finance.ts";
 import { BrandImage } from "../brand/image.tsx";
@@ -520,6 +521,7 @@ function Card({ children, title }: { children: ReactNode; title: string }) {
   );
 }
 export function Workspace({
+  modern = false,
   restricted = false,
   area,
   id,
@@ -531,6 +533,7 @@ export function Workspace({
   id: string;
   role: string;
   user: string;
+  modern?: boolean;
   restricted?: boolean;
   filter: string;
 }) {
@@ -633,7 +636,7 @@ export function Workspace({
             {view.rows.map((r) => (
               <tr key={r.id}>
                 {r.cells.map((c, i) => (
-                  <td key={i}>
+                  <td key={i} data-label={view.columns?.[i]}>
                     {i === 0 && area !== "catalog" ? (
                       <a href={link(dashboard ? "leads" : area, r.id)}>{c}</a>
                     ) : (
@@ -641,7 +644,7 @@ export function Workspace({
                     )}
                   </td>
                 ))}
-                {r.status && <td>{status(r.status)}</td>}
+                {r.status && <td data-label="Status">{status(r.status)}</td>}
               </tr>
             ))}
           </tbody>
@@ -766,6 +769,7 @@ export function Workspace({
           {!view && !error && <p role="status">Loading workspace…</p>}
           {view && (
             <>
+              {modern && area === "jobs" && id && <Closeout id={id} />}
               {dashboard && (
                 <>
                   <div className="metrics">
@@ -907,7 +911,7 @@ export function Workspace({
                                     customerId: f.customerId,
                                     version: f.version,
                                   },
-                                  "Confirm the complete service address including unit with the customer?",
+                                  "Confirm the complete service address, including unit and manually verified ZIP, with the customer?",
                                 )
                               }
                             >
@@ -1009,57 +1013,58 @@ export function Workspace({
                     )}
                   </div>
                   <div>
-                    {(transitions[f.status]?.length > 0 ||
-                      (area === "leads" &&
-                        f.status === "CONVERTED" &&
-                        canJob &&
-                        !view.related?.some((r) => r.area === "jobs"))) && (
-                      <Card title="Next steps">
-                        <div className="buttons">
-                          {transitions[f.status]?.map((next) => (
-                            <button
-                              className={
-                                next === "LOST" || next === "CANCELLED"
-                                  ? "plain"
-                                  : ""
-                              }
-                              key={next}
-                              disabled={busy}
-                              onClick={() =>
-                                act(
-                                  "status",
-                                  { status: next },
-                                  "Change status to " + text(next) + "?",
-                                )
-                              }
-                            >
-                              Mark {text(next)}
-                            </button>
-                          ))}
-                          {area === "leads" && f.status === "QUALIFIED" && (
-                            <button onClick={() => setMode("convert")}>
-                              Convert lead
-                            </button>
-                          )}
-                          {area === "leads" &&
-                            f.status === "CONVERTED" &&
-                            canJob && (
+                    {!(modern && area === "jobs") &&
+                      (transitions[f.status]?.length > 0 ||
+                        (area === "leads" &&
+                          f.status === "CONVERTED" &&
+                          canJob &&
+                          !view.related?.some((r) => r.area === "jobs"))) && (
+                        <Card title="Next steps">
+                          <div className="buttons">
+                            {transitions[f.status]?.map((next) => (
                               <button
+                                className={
+                                  next === "LOST" || next === "CANCELLED"
+                                    ? "plain"
+                                    : ""
+                                }
+                                key={next}
                                 disabled={busy}
                                 onClick={() =>
                                   act(
-                                    "createJob",
-                                    {},
-                                    "Create a job for the original service at the current catalog price?",
+                                    "status",
+                                    { status: next },
+                                    "Change status to " + text(next) + "?",
                                   )
                                 }
                               >
-                                Create linked job
+                                Mark {text(next)}
+                              </button>
+                            ))}
+                            {area === "leads" && f.status === "QUALIFIED" && (
+                              <button onClick={() => setMode("convert")}>
+                                Convert lead
                               </button>
                             )}
-                        </div>
-                      </Card>
-                    )}
+                            {area === "leads" &&
+                              f.status === "CONVERTED" &&
+                              canJob && (
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    act(
+                                      "createJob",
+                                      {},
+                                      "Create a job for the original service at the current catalog price?",
+                                    )
+                                  }
+                                >
+                                  Create linked job
+                                </button>
+                              )}
+                          </div>
+                        </Card>
+                      )}
                     {area === "leads" &&
                       ["NEW", "CONTACTED", "QUALIFIED"].includes(f.status) && (
                         <Card title="Follow-up">

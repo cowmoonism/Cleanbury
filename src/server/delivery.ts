@@ -211,7 +211,11 @@ export async function processOne(
     "SELECT * FROM public.claim_delivery($1,$2::uuid)",
     [destination, probe ?? null],
   );
-  const job = rows[0] ?? (destination==="MOCK" && process.env.CRM_V2==="enabled" ? (await db.query<Claim>("SELECT * FROM public.claim_callback()")).rows[0] : undefined);
+  const job =
+    rows[0] ??
+    (destination === "MOCK" && process.env.CRM_V2 === "enabled"
+      ? (await db.query<Claim>("SELECT * FROM public.claim_callback()")).rows[0]
+      : undefined);
   if (!job) return false;
   const began = Date.now();
   const outcome = await deliver(job);
