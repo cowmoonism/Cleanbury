@@ -18,6 +18,8 @@ test("statewide estimate, consent, retry and gallery on isolated published layou
   ) as string[];
   const origin = "https://cleanbury.test";
   let challenges = 0;
+  const receipt = Promise.withResolvers<void>();
+  let failConfig = false;
   const attempts: string[] = [];
   const submissions: Record<string, string>[] = [];
   await page.route("**/*", async (route) => {
@@ -25,6 +27,10 @@ test("statewide estimate, consent, retry and gallery on isolated published layou
       url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/api/leads") {
+      if (request.method() === "GET" && failConfig) {
+        failConfig = false;
+        return route.abort();
+      }
       if (request.method() === "GET")
         return route.fulfill({
           json: {
@@ -37,6 +43,7 @@ test("statewide estimate, consent, retry and gallery on isolated published layou
         });
       attempts.push(request.headers()["idempotency-key"]);
       submissions.push(request.postDataJSON());
+      if (attempts.length === 4) await receipt.promise;
       const status = [503, 403, 200][attempts.length - 1] || 200;
       return route.fulfill({
         status,
@@ -91,6 +98,12 @@ test("statewide estimate, consent, retry and gallery on isolated published layou
   await send.click();
   await expect(page.locator("#form-status")).toContainText("could not confirm");
   await expect(field("phone")).toHaveValue("860-555-0123");
+  await page.keyboard.press("Escape");
+  await check.locator(".quote").click();
+  await expect(field("service")).toHaveValue("other");
+  await expect(field("zip")).toHaveValue("02807");
+  await expect(field("consent")).toBeChecked();
+  await expect(page.locator("#form-status")).toContainText("could not confirm");
   await send.click();
   await expect(page.locator("#form-status")).toContainText("reconnect");
   await send.click();
@@ -109,7 +122,9 @@ test("statewide estimate, consent, retry and gallery on isolated published layou
   await page.keyboard.press("Escape");
   await expect(check.locator(".quote")).toBeFocused();
 
+  failConfig = true;
   await page.goto(origin + "/dryer-vent-cleaning.html");
+  await expect(page.locator("#form-status")).toContainText("Reopen");
   const link = page.locator(".pair a").first();
   await link.click();
   const viewer = page.locator("#viewer");
@@ -135,7 +150,18 @@ test("statewide estimate, consent, retry and gallery on isolated published layou
   await field("message").fill("x".repeat(2000));
   await field("consent").check();
   await send.click();
+  await expect(send).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#quote")).toBeHidden();
+  receipt.resolve();
   await expect(page.locator("#form-status")).toContainText("Reference CB-");
+  await page.locator(".quote:visible").first().click();
+  await expect(page.locator("#form-status")).toBeVisible();
+  await expect(form).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.locator(".quote:visible").first().click();
+  await expect(field("name")).toHaveValue("");
+  expect(attempts).toHaveLength(4);
   expect(submissions[3]).toMatchObject({
     zip: "06033",
     street: "123 Example Street, Suite 4B",

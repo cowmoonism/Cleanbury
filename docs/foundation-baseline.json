@@ -13,7 +13,8 @@
     "Local opt-in website intake and accessible request fields",
     "Explicit HTTPS intake marker, signed form challenge, service consent and policy links on the launch projection",
     "Responsive estimate fields, keyboard viewport, scroll restoration, service availability and live footer styling",
-    "Statewide coverage, contact actions, simplified estimate and reviewed project derivatives"
+    "Statewide coverage, contact actions, simplified estimate and reviewed project derivatives",
+    "Preserve uncertain request details, key and late receipt across dialog reopening. Retry failed configuration on demand."
   ],
   "files": {
     "about.html": "9fa73e401e0770d09bcbaeaa36569600e9223170345016c8faeb232ffac1a3f9",
@@ -26,7 +27,7 @@
     "assets/cleanbury-512.png": "40b38c9a41f8a91ec50e95335442e9c5b9a163d50174cf06919b221ea525038e",
     "assets/cleanbury.webp": "860dc83238aa84a534d49b3d2cecccc3fadc9fd6cb4169101ab28d13a29a6927",
     "assets/coverage.svg": "4cbaf7220b0484df2418dadc95bcc597b52296aaea0bdb383cf271048273f01c",
-    "assets/main.js": "c219cf323858025a1633c8d706004b6f69ed05f3963c184eaae3ba4a37a83ea8",
+    "assets/main.js": "bd4afe65a1cdeb88a4349f453fdc99a29b621687b16974e06b5ca5e8d11145af",
     "assets/project-dryer-1-after-360.webp": "45aa01405bf00c11be94cb7f97e19de044664d668a4be47f5dfbe2beadf6a558",
     "assets/project-dryer-1-after-720.webp": "771a1aceb714212d83ddd3f022553fc91822c40c1b3e0e8546d58f153f5bf046",
     "assets/project-dryer-1-after-960.webp": "7c43eb873e6a98e10a3e88ff0c91ca9a19f869733a5ff789b8a7f4c55dd22194",
