@@ -22,7 +22,23 @@ function build() {
     );
   });
   const output = ts.transpileModule(
-    ["model.tsx", "app.tsx"].map((f) => fs.readFileSync(f, "utf8")).join("\n"),
+    [
+      "model.tsx",
+      "fixtures.tsx",
+      "state.tsx",
+      "app.tsx",
+      "dashboard.tsx",
+      "leads.tsx",
+      "booking.tsx",
+      "calendar.tsx",
+      "jobs.tsx",
+      "customers.tsx",
+      "finance.tsx",
+      "reports.tsx",
+      "dialogs.tsx",
+    ]
+      .map((f) => fs.readFileSync(f, "utf8"))
+      .join("\n"),
     {
       fileName: "app.tsx",
       reportDiagnostics: true,
@@ -75,7 +91,7 @@ if (process.argv[2] === "--export") {
       .join("\n"),
   );
 } else {
-  const port = 17862,
+  const port = 17863,
     host = "127.0.0.1:" + port;
   const types = {
     "index.html": "text/html",

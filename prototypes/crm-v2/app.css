@@ -1106,3 +1106,98 @@ meter {
     order: -2;
   }
 }
+
+.step .wide {
+  text-align: left;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+}
+.step .edit {
+  color: var(--green);
+  font-weight: 600;
+}
+.step .body {
+  margin-top: 12px;
+}
+.step small {
+  margin-top: 4px;
+}
+.step {
+  scroll-margin-top: 110px;
+}
+.step .body input,
+.step .body select,
+.step .body textarea {
+  scroll-margin: 130px 0 190px;
+}
+.step .body .pair {
+  gap: 10px;
+}
+.step .body h3 {
+  font-size: 1rem;
+}
+button.demo {
+  min-height: 40px;
+  color: var(--green);
+  text-decoration: underline;
+}
+@media (max-width: 760px) {
+  .booking .step {
+    padding: 12px 14px;
+  }
+  .booking .step .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .booking .step .pair > label:has(input[type="date"]),
+  .booking .step .pair > label:has([autocomplete]),
+  .booking .step .pair > label:has(select),
+  .booking .step .pair > label:first-child {
+    grid-column: 1/-1;
+  }
+  .booking .step .pair > label:has(select) {
+    grid-column: auto;
+  }
+  #section-property .pair > label:first-child {
+    grid-column: 1/-1;
+  }
+  .booking .step .body > .pair:has(.service) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .booking .step .service {
+    padding: 10px;
+  }
+  .booking .commit {
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: calc(63px + env(safe-area-inset-bottom));
+    padding: 9px 14px;
+    background: white;
+    border-top: 1px solid var(--line);
+  }
+  .booking {
+    padding-bottom: 70px;
+  }
+  .booking .commit {
+    bottom: max(calc(63px + env(safe-area-inset-bottom)), var(--keyboard, 0px));
+  }
+  .canvas:has(.booking) > [role="alert"] {
+    position: sticky;
+    top: 65px;
+    z-index: 3;
+  }
+}
+@media (max-height: 480px) {
+  .booking .commit {
+    position: static;
+    padding: 0;
+    border: 0;
+  }
+}
+@media (max-width: 360px) {
+  .booking .step .pair:has(input[type="time"]) {
+    grid-template-columns: 100%;
+  }
+}
