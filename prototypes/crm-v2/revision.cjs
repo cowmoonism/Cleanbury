@@ -180,6 +180,10 @@ async function suite(engine) {
     assert.equal(d.customers[0].sites.length, 3);
     assert.equal(l.original.site.street, seed.leads[1].site.street);
     pass("CRM-02");
+    await route("leads/LD-1047");
+    await show("No appointment scheduled");
+    await show("Address · Confirmed");
+    await show(/Final performed services · None recorded/);
     assert.equal(l.stage, "Awaiting scheduling");
     assert.equal(d.visits.length, 21);
     await route("home");
@@ -205,6 +209,10 @@ async function suite(engine) {
     assert(
       d.jobs[0].history.some((e) => e.text.includes("Synthetic cancellation")),
     );
+    await route("leads/LD-1047");
+    await show(/Cancelled job services/);
+    await show(/Final performed services · None recorded/);
+    await show("Address · Confirmed");
     await route("reports");
     await show(/Cancelled bookings/);
     await show(/Historical booking conversion/);

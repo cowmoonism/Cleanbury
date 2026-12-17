@@ -263,13 +263,24 @@ function Lead({ l }) {
       </Title>
       <div className="cols">
         <div className="stack">
-          <Card title={services(j || l)} action={<Tag v={siteState(l.site)} />}>
+          <Card title={services(j || l)}>
             <p>Original requested services · {l.original.service}</p>
             {j && (
               <>
-                <p>Current confirmed job services · {scope(j)}</p>
                 <p>
-                  Final performed services · {j.performed || "Pending approval"}
+                  {j.status === "Cancelled"
+                    ? "Cancelled job services"
+                    : "Current confirmed job services"}{" "}
+                  · {scope(j)}
+                </p>
+                <p>
+                  Final performed services ·{" "}
+                  {j.performed ||
+                    (j.status === "Awaiting review"
+                      ? "Pending approval"
+                      : visits(j).some((s) => s.status === "Completed")
+                        ? "See completed visits"
+                        : "None recorded")}
                 </p>
                 <Tag v={j.status} />
                 {!v && j.status === "Unscheduled" && (
@@ -311,6 +322,7 @@ function Lead({ l }) {
             </div>
             <div className="item">
               <h3>Service address</h3>
+              <Tag v={"Address · " + siteState(l.site)} />
               <p>{address(l.site)} · CT, MA & RI · $0 travel</p>
               <p>
                 {[
