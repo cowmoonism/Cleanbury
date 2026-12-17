@@ -93,7 +93,7 @@ function instant(local: string) {
 const usd = (c: number) =>
   !Number.isFinite(c)
     ? "Quote needed"
-    : (c / 100).toLocaleString("en-US", {
+    : ((c || 0) / 100).toLocaleString("en-US", {
         style: "currency",
         currency: "USD",
         minimumFractionDigits: c % 100 ? 2 : 0,

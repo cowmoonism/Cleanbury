@@ -50,7 +50,7 @@ function Calendar({ dateKey, highlight }) {
     >
       <b>{span(v)}</b> {name(who(job(v.job)))}
       <small>
-        {services(job(v.job))} · {job(v.job).site.city}
+        {scope(job(v.job))} · {job(v.job).site.city}
       </small>
       <small>
         {v.worker || "Unassigned"} · {v.status} · {v.duration} + {v.buffer} min
