@@ -209,7 +209,7 @@ test("live worker isolates transport, excludes free text and respects Telegram r
       { status: 429 },
     );
   });
-  const result = await deliver({
+  const claim = {
     lead,
     event: randomUUID(),
     ref: "CB-1111111111111111",
@@ -221,8 +221,33 @@ test("live worker isolates transport, excludes free text and respects Telegram r
     submitted: new Date(),
     source: "website",
     status: "NEW",
-  });
+  };
+  const result = await deliver(claim);
   assert.deepEqual(result, { code: "RATE_LIMIT", seconds: 123 });
+  for (const [status, code] of [
+    [401, "DENIED"],
+    [403, "DENIED"],
+    [408, "TIMEOUT"],
+    [503, "UNAVAILABLE"],
+  ] as const) {
+    const send = telegram(config, async () =>
+      Response.json({ ok: false }, { status }),
+    );
+    assert.equal((await send(claim)).code, code);
+  }
+  for (const [cause, code] of [
+    ["EAI_AGAIN", "UNAVAILABLE"],
+    ["ECONNRESET", "AMBIGUOUS"],
+  ] as const) {
+    const send = telegram(config, async () => {
+      throw new Error("Synthetic transport failure", {
+        cause: { code: cause },
+      });
+    });
+    assert.equal((await send(claim)).code, code);
+  }
+  const unreadable = telegram(config, async () => new Response("incomplete"));
+  assert.equal((await unreadable(claim)).code, "AMBIGUOUS");
   assert.ok(sent.includes(host + "/admin/crm/leads/" + lead));
   assert.ok(
     !sent.includes("Synthetic Name") &&

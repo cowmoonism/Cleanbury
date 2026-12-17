@@ -1,6 +1,8 @@
 # 0007. Limited launch with a separate delivery process
 
-Status: proposed for hosted acceptance, 2026-12-15. Implementation branch release/production-launch. Billing paused by owner.
+Status update, December 2026. Accepted for the limited public website, Owner CRM and live website alerts. The earlier proposal, cost pause and bootstrap restrictions below describe the initial rehearsal. No expansion to other commercial features. See [release scope](../RELEASE_READINESS.md).
+
+Original status: proposed for hosted acceptance, 2026-12-15. Implementation branch release/production-launch. Billing paused by owner.
 
 Maintain one Next application on one HTTPS origin. Use /admin with server verification of one specific Owner, enrollment, MFA, role and object checks. No extra CRM hostname, CMS editing, private images, field execution, invoices, payment posting, administrative invitations or background consumers for those domains. Keep independent entity histories. Defer new internal work.
 

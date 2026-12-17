@@ -1,11 +1,20 @@
 # Changelog
 
+## [1.0.0] - 2026-12-17
+
+First stable scope for the public website, estimate requests, Owner CRM and internal Telegram delivery.
+
+- Retain the service, ZIP and request identity after uncertain submissions. Show a late confirmation when reopening and recover from configuration failures on demand.
+- Add transport failure and delayed property tests. Record isolated staff journey timings.
+- Preserve the existing hosted schema, pricing and credentials. No database migration. Follow docs/RELEASE_READINESS.md for Web rollout and rollback.
+- Keep field execution, hosted editing, live uploads, finance, automated customer messaging and restricted treatments disabled.
+
 ### Statewide website update · 2026-12-16
 
 Added statewide coverage, an offline ZIP check, opt-in SMS links, a shorter estimate, a reviewed project gallery and local CMS controls. Updated service copy and search metadata. No schema change. See [coverage, SEO and rollback](docs/STATEWIDE.md).
 
 
-## [Unreleased] Limited commercial launch candidate
+### Changes since the internal release
 
 - Fix estimate control sizing, keyboard viewport behavior and focus restoration. Preserve the service choice from detail pages.
 - Replace the legacy footer in the published projection, distinguish restricted treatment from available alternatives and restore bundle links. Add scoped business and service metadata and style the existing policy documents without editing their terms.

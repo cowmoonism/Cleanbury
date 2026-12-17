@@ -1,5 +1,9 @@
 # Development roadmap
 
+## Commercial scope
+
+Current operations supersede the historical closed-launch entries. Prioritize workstation independence, regular recovery exercises, native devices and measured capacity. Marketing is a separate decision after those checks. Keep payroll, live finance, field media, expanded staffing and unapproved treatments outside this release.
+
 ### Statewide website update · 2026-12-16
 
 Public intake is open. Prioritize real-device acceptance and measured service demand. Defer live media infrastructure pending a separate security and budget review. See [coverage, SEO and rollback](STATEWIDE.md).

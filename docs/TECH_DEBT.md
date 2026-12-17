@@ -1,5 +1,52 @@
 # Technical debt register
 
+## Current disposition · limited commercial release
+
+This table supersedes the historical milestones retained below. P0 and P1 gates on disabled capabilities remain binding for their own rollout. No unresolved P0 or intake-blocking P1 identified in the current scope. Each row supplements the root cause, impact and mitigation in the original entry. S, M and L mean local change, coordinated change and multi-system work. Cost is additional hosting in USD per month, excluding labor. A question mark requires a quote or a decision before spending. Engineering owns verification unless another dependency is named.
+
+| TD | Scope, residual severity | Evidence and current control | Next verification or dependency | Size / cost |
+|---|---|---|---|---|
+|001|Intake, previous gate met|Owner approved terms, baseline accepted and delivered, internal review|Residual controls in 021, 036 and 037|—|
+|002|Pricing P2|Published prices and frozen financial snapshots checked. Duplicate prototype values remain isolated|Compare all projections on each catalog change with Owner|M / 0|
+|003,009|HTML and shared DOM P2|30-page contract and browser gates catch template drift|Maintain slot fixtures and migrate incrementally only with parity|L / 0|
+|004|Headings closed|Static check rejects missing h1|Keep check|—|
+|005,038|Native access P2|Minimum sizing and desktop engines pass. Keyboard and assistive behavior uncertain|Owner device checklist with VoiceOver and TalkBack|S / 0 with devices|
+|006|SEO prior defect closed|Sitemap, canonical, related cards and restricted route checked|Follow CB-16 separately|—|
+|007|Restricted treatment P1 before offering|Owner approved site policies. Sanitizing excluded from offers and intake|Owner and regulatory evidence per treatment and state|M / ?|
+|008|Integrated quality P2|CI covers module boundaries. Separate fixtures may miss cross-module issues|Add a unified journey fixture before broader rollout|M / 0|
+|010,033|Recovery P2|Encrypted independent archive and isolated restore verified. Offline custody owner confirmed. PC dependency remains|Repeat full cutover rehearsal, compare off-PC options in recovery plan|M / 0 local, hosted extra|
+|011|Rights P2|Owner confirmed current pairs. Full historic license inventory incomplete|Owner retain permissions for each asset and document withdrawal|S / 0|
+|012|CLI dependency P2 mitigated|Patched transitive version resolves. Removing it restores vulnerable upstream pin|Retest at next Prisma upgrade per procedure below|S / 0|
+|013|MFA defect closed|Session-specific assurance, revocation and replay checks retained|Repeat negative suites on auth updates|—|
+|014|Visual CI P2|Windows raster check runs locally, functional tests on Linux|Approve Linux reference set before layout migration|M / 0|
+|015|Role separation previous gate met|Pinned containers and runtime denial suite. Portable restore excludes privileges|Retest grants after any recovery|—|
+|016,019|Expanded staff P1 before rollout|Single Owner, no public signup or production email|Owner approve staff scopes, audit access, delivery and key lifecycle|L / provider ?|
+|017|Retention P2|Owner-approved review schedule. No automated erasure or legal hold workflow|Owner review logs and requests, document exceptions, validate redaction before automation|M / 0|
+|018|CRM P2|Shared lock, bounded lists and duplicate warning. Manual address matching|Benchmark contention and add version guards before concurrent staffing|L / 0|
+|020|Telegram P2|Live first-attempt success, retries and ambiguity tests. Network uncertainty remains|Reconcile manually before retries, rehearse prolonged outage|M / 0|
+|021|Capacity P2|Process and DB limits protect writes but share capacity. Prior burst near DB CPU limit|Monitor queue, latency and quotas before traffic increases|M / 0, upgrade ?|
+|022|Scheduling P2|Serialized conflict and replay protection. Large calendars cost more|Measure larger cohorts before partitioning locks|M / 0|
+|023,031|Field rollout P1|Disabled field access prevents unapproved crew, travel and checklist use|Owner approve B-06/07, durations and exception workflow|M / 0|
+|024|Calendar P3|Accessible forms available. Extra steps remain|Evaluate gestures with equivalent keyboard support|M / 0|
+|025|CMS slots P2|Published projection masks retired territory data, parity tests guard drift|Version slot mapping before template changes|M / 0|
+|026|CMS size P2|Bounded current site. Whole publication and shared lock limit growth|Profile larger revisions and pricing conflicts|M / 0|
+|027,030|Uploads P0 before live media|No hosted upload. Fixed reviewed derivatives only|Privacy review, isolated scanning, quarantine and access expiry|L / provider ?|
+|028|CMS release P2|Reviewed export and Web deployment. No live draft sync|Rehearse deterministic export and revocation on a staging copy|M / 0|
+|029|Domain closed|TLS, canonical and redirects confirmed|Retain renewal checks|—|
+|032|History P2|Dormant field events, no live consumer|Approve retention and quantify growth before enabling|M / 0|
+|034|Finance P0 before live use|Synthetic only. No payment or tax activation|Accountant and Owner approve taxes, numbering, permissions, corrections and retention|L / ?|
+|035|Finance scale P2|Synchronous PDF, serialized writes and bounded tests|Measure contention and long histories before rollout|M / 0|
+|036|Monitoring P2|Render mail previously confirmed. Local sampling and alarm clears rely on workstation|Independent uptime, age and missed-run alerts. Validate delivery outside Render|M / provider ?|
+|037|Recovery operations P2|Password copy, MFA and offline keys confirmed. Total-loss procedure not timed|Owner rehearse identity verification, revocation and same-account recovery|M / 0|
+|039|Service copy P2|Contextual text present. Exact additional scope needs confirmation|Owner supply approved examples|S / 0|
+|040|Estimate retry fixed this cycle|503 then reopen cleared selection and could change key. Keep uncertain fields and late receipt, retry configuration on demand|Marketing browser regression and post-deployment read-only checks|S / 0|
+
+### Public audit reconciliation
+
+CB-01 through CB-12 and CB-20 were fixed earlier. Keep the original causes and verification in [the audit](PRODUCTION_AUDIT.md). CB-14, CB-15 and CB-19 were addressed by the statewide update. CB-13 maps to TD-039, CB-17 to 005/038, CB-18 to 010/036 and CB-21 to 021. CB-16 (P3) remains a two-hop HTTP www upgrade to preserve HTTPS canonicalization. Reconsider only with provider routing support and redirect tests (S, 0). CB-22 (P2) remains open for hydrated pages. Inline script allowance limits defense in depth. Keep encoding, CSP and framing restrictions, test framework nonces and caching before tightening (M, 0). No existing risk is retired solely because a module is disabled.
+
+## Historical record
+
 ### Statewide website update · 2026-12-16
 
 CB-14 simplified intake, CB-15 canonical homepage and CB-19 proof renewal have regression coverage. Confirm public behavior after deploy. CB-13 service specificity, CB-16 redirects, CB-17 native devices, CB-18 PC dependence, CB-21 field performance and CB-22 CSP still require follow-up. Census ZIP data needs periodic review. Live uploads remain deferred until isolated scanning, permanent private storage and a separate budget are approved. See [coverage, SEO and rollback](STATEWIDE.md).
