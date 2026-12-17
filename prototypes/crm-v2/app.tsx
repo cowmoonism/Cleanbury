@@ -55,6 +55,7 @@ let draw,
   toast = "",
   timer,
   err = "",
+  focusAlert = false,
   lastFocus,
   route = location.hash.slice(1) || "home";
 function go(to) {
@@ -72,8 +73,8 @@ function show(type, target = "", extra = null) {
 }
 function fail(s) {
   err = s;
+  focusAlert = true;
   draw();
-  setTimeout(() => document.querySelector("[role=alert]")?.focus(), 0);
 }
 function persist(msg, to = "") {
   D.audit.unshift({ at: et(), text: msg, actor: staff() ? tech : owner });
@@ -310,6 +311,12 @@ function Nav({ mobile = false }) {
 function Layout() {
   const [, update] = useState(0);
   draw = () => update((v) => v + 1);
+  React.useLayoutEffect(() => {
+    if (focusAlert) {
+      focusAlert = false;
+      document.querySelector("[role=alert]")?.focus();
+    }
+  });
   useEffect(() => {
     function change() {
       route = location.hash.slice(1) || "home";

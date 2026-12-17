@@ -153,7 +153,16 @@ async function flows(engine) {
       p.evaluate(() => JSON.parse(localStorage.getItem("cleanbury.lab.v2.1")));
     const snap = async (n) => {
       await p.waitForTimeout(120);
-      if (engine === chromium) await p.screenshot({ path: dir + n + ".png" });
+      if (engine === chromium) {
+        if (n === "conflict") {
+          await p.locator(".toast").waitFor({ state: "hidden" });
+          await p
+            .locator(".warn")
+            .first()
+            .evaluate((el) => el.scrollIntoView({ block: "center" }));
+        }
+        await p.screenshot({ path: dir + n + ".png" });
+      }
       await inspect(p, n);
     };
     const check = async (s) => label(s).check();
@@ -336,6 +345,7 @@ async function flows(engine) {
     await btn("Save route log");
     await btn("Start job");
     await show("Field checklist");
+    await snap("field");
     for (const el of await p.locator("input[type=checkbox]").all())
       if (!(await el.locator("..").innerText()).includes("Return visit"))
         await el.check();
@@ -386,7 +396,7 @@ async function flows(engine) {
     await btn("Create");
     await btn("New Customer");
     await btn("Save customer");
-    await p.locator("dialog [role=alert]").waitFor();
+    await p.locator("dialog [role=alert]:focus").waitFor();
     await fill(/First name/, "Taylor");
     await label("Phone").pressSequentially("8605550199", { delay: 38 });
     assert.equal(await label("Phone").inputValue(), "(860) 555-0199");

@@ -1047,8 +1047,19 @@ meter {
   .topnext {
     grid-row: auto;
   }
+  .current + .next .map,
+  .cols:has(.current) .next .map {
+    display: none;
+  }
   .next .row .grow {
-    flex-basis: 100%;
+    min-width: 94px;
+  }
+  .action .push:has(.tag) {
+    flex: none;
+    max-width: none;
+  }
+  .action .tag {
+    overflow-wrap: normal;
   }
   .metric strong {
     font-size: 21px;
@@ -1084,7 +1095,7 @@ meter {
   }
 }
 
-@media (max-width: 850px) {
+@media (max-width: 760px) {
   .cols:has(.topnext) > .stack {
     display: contents;
   }
