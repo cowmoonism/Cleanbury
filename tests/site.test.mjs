@@ -157,3 +157,46 @@ test("client offer scope, treatment limits and customer policies stay aligned", 
   for (const service of ["chimney-inspection", "chimney-camera-inspection"])
     assert.match(await page(service), /Level 2/);
 });
+
+test("published layouts replace legacy footers and retain available service context", async () => {
+  const { publicLayout } = await import("./public-layout.mjs");
+  const year = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    timeZone: "America/New_York",
+  }).format(new Date());
+  for (const file of (await readdir(".")).filter((n) => n.endsWith(".html"))) {
+    const html = publicLayout(file.slice(0, -5));
+    if (file === "services.html")
+      assert.doesNotMatch(html, /Contact Cleanbury to discuss your system/);
+    assert.equal(html.match(/property="og:url"/g)?.length, 1, file);
+    assert.ok(
+      html.includes(
+        "© " +
+          year +
+          " Cleanbury Professional Cleaning Services. All rights reserved.",
+      ),
+      file,
+    );
+    assert.doesNotMatch(
+      html,
+      /website concept|prototype|<option[^>]*>Air Duct Sanitizing|data-service="Air Duct Sanitizing/i,
+    );
+    assert.match(html, /<main id="home"/);
+    assert.match(html, /href="\/privacy"/);
+    if (file === "air-duct-sanitizing.html") {
+      assert.match(html, /Temporarily unavailable/);
+      assert.match(html, /hero-visual/);
+      for (const name of ["Air Duct Cleaning", "Air Duct Deodorizing"])
+        assert.ok(html.includes('data-service="' + name + '"'));
+    }
+    if (file === "air-duct-deodorizing.html") {
+      assert.ok(html.includes("From $99"));
+      assert.equal(
+        html.match(/data-service="Air Duct Deodorizing"/g)?.length,
+        4,
+      );
+    }
+    if (file === "fresh-home-bundle.html")
+      assert.match(html, /<div class="catalog"[^>]*><a/);
+  }
+});
