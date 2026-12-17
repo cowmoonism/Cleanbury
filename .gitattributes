@@ -13,3 +13,5 @@ README.txt -text
 *.tsx text eol=lf
 src/**/*.css text eol=lf
 *.mjs text eol=lf
+assets/*.svg text eol=lf
+assets/*.webp binary

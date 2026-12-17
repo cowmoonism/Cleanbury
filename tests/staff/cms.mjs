@@ -70,7 +70,11 @@ export async function cms({
   const copy = () =>
     publicPage.evaluate(() =>
       Array.from(document.querySelectorAll("body > :not(svg,dialog,script)"))
-        .map((el) => el.textContent)
+        .map((el) => {
+          const copy = el.cloneNode(true);
+          copy.querySelector("#projects")?.remove();
+          return copy.textContent;
+        })
         .join("")
         .replaceAll(/\s+/g, " ")
         .trim(),
@@ -153,6 +157,31 @@ export async function cms({
     await approve(item);
     await step(item, "publish");
   };
+  const pair = "Projects/return-1";
+  const originalPair = await state(pair);
+  const picture = /project-return-1-before-360/;
+  assert.match(await published("/index.html"), picture);
+  await draft(pair, { beforeAlt: "<script>" }, 400);
+  await draft(pair, { service: "dryer" }, 400);
+  await draft(pair, { active: "no" });
+  assert.match(await published("/index.html"), picture);
+  const hidden = await state(pair);
+  const view = await owner.get(
+    origin +
+      "/index.html?preview=" +
+      encodeURIComponent(pair) +
+      "&version=" +
+      hidden.version +
+      "&base=" +
+      hidden.base,
+  );
+  assert.equal(view.status(), 200);
+  assert.doesNotMatch(await view.text(), picture);
+  await publish(pair);
+  assert.doesNotMatch(await published("/index.html"), picture);
+  await step(pair, "restore", { source: originalPair.revision });
+  await publish(pair);
+  assert.match(await published("/index.html"), picture);
   const about = "Pages/about",
     price = "Pricing/duct",
     seo = "SEO/about";
@@ -369,6 +398,7 @@ export async function cms({
   await shot("history", "Revision History", about);
   await shot("faq", "FAQ", "FAQ/1", 390);
   await shot("seo", "SEO", seo);
+  await shot("projects", "Projects", pair);
   await shot("edit", "Pages", about);
   await page
     .getByRole("textbox", { name: "Hero heading", exact: true })

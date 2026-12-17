@@ -1,5 +1,10 @@
 # Development roadmap
 
+### Statewide website update · 2026-12-16
+
+Public intake is open. Prioritize real-device acceptance and measured service demand. Defer live media infrastructure pending a separate security and budget review. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 2026-12-16: The canonical production origin is online with intake closed. Owner MFA and private delivery tests passed. Complete [operational acceptance](PRODUCTION_LAUNCH.md) before opening.
 
 2026-12-15 priority: v0.12.0 shipped internally in PR #16. Pause further business modules.

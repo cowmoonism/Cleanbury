@@ -59,7 +59,7 @@ export async function apply(tx: Tx, actor: string, b: Operation) {
     return {
       content,
       base: site.version,
-      revisions,
+      revisions: revisions.filter((r) => !r.item.startsWith("Service Areas/")),
       media: media.map((m) => ({ ...m, usage: references(content, m.id) })),
       website: localOrigins(process.env).website,
       sandbox: process.env.APP_ENV === "test",

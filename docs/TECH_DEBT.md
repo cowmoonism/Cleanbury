@@ -1,5 +1,10 @@
 # Technical debt register
 
+### Statewide website update · 2026-12-16
+
+CB-14 simplified intake, CB-15 canonical homepage and CB-19 proof renewal have regression coverage. Confirm public behavior after deploy. CB-13 service specificity, CB-16 redirects, CB-17 native devices, CB-18 PC dependence, CB-21 field performance and CB-22 CSP still require follow-up. Census ZIP data needs periodic review. Live uploads remain deferred until isolated scanning, permanent private storage and a separate budget are approved. See [coverage, SEO and rollback](STATEWIDE.md).
+
+
 2026-12-16 update superseding the historical statuses below. TD-029 routing, TLS and redirects passed. TD-001 independent Codex read-only review of ec98c1a found no confirmed critical code defect. TD-021 early request limits are process-local. A shared route budget can still deny legitimate traffic under sustained abuse. TD-036 workstation monitoring resumed. Verify alert receipt independently from Telegram. TD-033 and TD-037 initial restore, overnight checksum, Owner enrollment, recovery code, TOTP and two private deliveries passed. Keep password loss and independent key custody separate from the recovery-code test. See PRODUCTION_LAUNCH.md.
 
 TD-036 update, 2026-12-15. Managed CPU, memory and disk graphs are visible, CPU limit 0.1. Independent alarms, backup verification and hosted enrollment remain open. Owner approved privacy, terms, consent and retention. Protect migration credentials inside the temporary private service and verify its removal.

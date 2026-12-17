@@ -10,6 +10,7 @@ import { Website, activePage } from "../../../cms/public.tsx";
 import { keys, type Site } from "../../../cms/model.ts";
 
 let pool: pg.Pool | undefined;
+let publishedVersion: number | undefined;
 export default async function page(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -86,9 +87,22 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
           console.error('{"event":"site.connection_error"}'),
         );
       }
-      site = (
-        await pool.query('SELECT content FROM "PublishedSite" WHERE id=1')
-      ).rows[0].content;
+      const current = (
+        await pool.query(
+          'SELECT version, content FROM "PublishedSite" WHERE id=1',
+        )
+      ).rows[0];
+      site = current.content;
+      if (
+        online &&
+        Number.isSafeInteger(current.version) &&
+        publishedVersion !== current.version
+      ) {
+        publishedVersion = current.version;
+        console.info(
+          JSON.stringify({ event: "site.version", version: publishedVersion }),
+        );
+      }
     }
     if (online) {
       site["Services/sanitize"].active = "no";

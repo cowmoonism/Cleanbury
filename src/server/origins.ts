@@ -58,6 +58,36 @@ export function websiteMetadata(
     "@type": "WebPage",
     name: title,
     mainEntity,
+    ...(website.startsWith("https://")
+      ? {
+          isPartOf: {
+            "@type": "WebSite",
+            url: new URL(website).origin + "/",
+            name: "Cleanbury",
+          },
+          ...(new URL(website).pathname !== "/"
+            ? {
+                breadcrumb: {
+                  "@type": "BreadcrumbList",
+                  itemListElement: [
+                    {
+                      "@type": "ListItem",
+                      position: 1,
+                      name: "Home",
+                      item: new URL(website).origin + "/",
+                    },
+                    {
+                      "@type": "ListItem",
+                      position: 2,
+                      name: title,
+                      item: website,
+                    },
+                  ],
+                },
+              }
+            : {}),
+        }
+      : {}),
     description,
     url: website,
   })

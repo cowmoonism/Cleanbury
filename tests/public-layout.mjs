@@ -7,7 +7,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const hook = registerHooks({
   load(url, context, next) {
-    if (!url.endsWith("/src/cms/public.tsx")) return next(url, context);
+    if (
+      !url.endsWith("/src/cms/public.tsx") &&
+      !url.endsWith("/src/cms/marketing.tsx")
+    )
+      return next(url, context);
     return {
       shortCircuit: true,
       format: "module",

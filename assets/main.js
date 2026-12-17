@@ -1,3 +1,12 @@
+// Intent events stay in the current document. Never attach a URL, field or reference.
+function measure(action) {
+  document.dispatchEvent(new globalThis.CustomEvent("cleanbury:" + action));
+}
+document.addEventListener("click", (event) => {
+  const href = event.target.closest?.("a")?.getAttribute("href");
+  if (href?.startsWith("tel:")) measure("click_call");
+  if (href?.startsWith("sms:")) measure("click_sms");
+});
 const dialog = document.getElementById("quote");
 const form = document.getElementById("quoteform");
 const status = document.getElementById("form-status");
@@ -40,6 +49,7 @@ document.querySelectorAll(".quote").forEach((button) => {
   button.addEventListener("click", (event) => {
     if (dialog.open) return;
     closeMenu();
+    measure("estimate_open");
     quoteTrigger = button;
     pageTop = globalThis.scrollY;
     document.body.style.setProperty("--page-offset", -pageTop + "px");
@@ -154,61 +164,59 @@ if (
       );
       services.value = lookup.get(chosen) || "";
       const first = form.elements.namedItem("name");
-      first.parentElement.firstChild.textContent = "First name *";
-      first.placeholder = "First name";
+      first.parentElement.firstChild.textContent = "First Name *";
+      first.parentElement.classList.add("wide");
+      first.placeholder = "John";
       first.autocomplete = "given-name";
       first.maxLength = 80;
       const phone = form.elements.namedItem("phone");
       phone.required = false;
-      phone.parentElement.firstChild.textContent = "Phone";
       phone.maxLength = 32;
-      if (online) {
-        const email = form.elements.namedItem("email");
-        email.parentElement.firstChild.textContent = "Email";
-        email.removeAttribute("placeholder");
-        phone.removeAttribute("placeholder");
-      }
+      phone.placeholder = "(555) 123-4567";
+      const email = form.elements.namedItem("email");
+      email.parentElement.firstChild.textContent = "Email";
+      email.placeholder = "john@example.com";
+      email.maxLength = 254;
+      for (const el of [phone, email])
+        el.setAttribute("aria-describedby", "contact-help");
       const zip = form.elements.namedItem("zip");
-      zip.required = false;
-      const submit = form.querySelector('[type="submit"]');
-      submit.disabled = false;
-      submit.textContent = "Send request";
-      const notice = dialog.querySelector(".demo");
-      notice.textContent = online
-        ? "Cleanbury uses your information to review and respond to this request. No appointment is booked."
-        : "Local demonstration. Use synthetic information only. This is a request, not a confirmed appointment or final estimate.";
-      first.parentElement.insertAdjacentHTML(
-        "afterend",
-        '<label>Last name<input name="lastName" autocomplete="family-name" maxlength="80"></label>',
+      zip.required = true;
+      zip.maxLength = 5;
+      zip.parentElement.firstChild.textContent = "ZIP Code *";
+      zip.parentElement.insertAdjacentHTML(
+        "beforebegin",
+        `
+        <p class="wide" id="contact-help">Please provide a phone number or email.</p>
+        <label class="wide">Street Address (optional)<input name="street" autocomplete="address-line1" maxlength="160" placeholder="123 Main St, Apt 4B"></label>
+      `,
       );
       services.parentElement.firstChild.textContent = "Service *";
-      services.parentElement.insertAdjacentHTML(
-        "beforebegin",
-        `
-    <label>City<input name="city" autocomplete="address-level2" maxlength="80"></label>
-    <label>State<input name="state" autocomplete="address-level1" maxlength="2" placeholder="CT"></label>
-    <label class="wide">Service address<input name="street" autocomplete="street-address" maxlength="160"></label>`,
-      );
-      services.parentElement.insertAdjacentHTML(
-        "afterend",
-        `
-    <label>Preferred date<input type="date" name="preferredDate"></label>
-    <label>Eastern time<select name="window"><option value="">No preference</option><option value="540,720">9 am - noon</option><option value="720,900">Noon - 3 pm</option><option value="900,1080">3 - 6 pm</option></select></label>
-    <label class="wide">Property information<input name="property" maxlength="500"></label>
-    <label hidden>Leave empty<input name="company" tabindex="-1" autocomplete="off"></label>`,
-      );
+      services.parentElement.classList.remove("wide");
+      const message = form.elements.namedItem("message");
+      message.parentElement.firstChild.textContent =
+        "Additional Information (optional)";
+      message.placeholder =
+        "Tell us about your home, preferred appointment date or any special requests.";
+      message.maxLength = 2000;
+      const submit = form.querySelector('[type="submit"]');
+      submit.textContent = "Get My Free Estimate";
       submit.insertAdjacentHTML(
         "beforebegin",
-        online
-          ? '<label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label><p class="wide"><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms" target="_blank" rel="noopener">Service terms</a></p>'
-          : '<label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label>',
+        `
+        <label hidden>Leave empty<input name="company" tabindex="-1" autocomplete="off"></label>
+        <label class="wide inquiry-check"><input type="checkbox" name="consent" required> I agree that Cleanbury may contact me about this request. No marketing signup. *</label>
+        ${online ? '<p class="wide"><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms of Service</a></p>' : ""}
+      `,
       );
-      form.insertAdjacentHTML(
-        "afterbegin",
-        online
-          ? '<p class="wide">* Required. Provide a phone number or email. Do not include sensitive information or access codes.</p>'
-          : '<p class="wide">* Required. Provide at least one phone number or email. Use synthetic details only.</p>',
+      submit.insertAdjacentHTML(
+        "afterend",
+        '<p class="wide obligation">No obligation. No travel fees.</p>',
       );
+      dialog.querySelector(".demo").textContent = online
+        ? "Do not include sensitive information or access codes. No appointment is booked."
+        : "Local demonstration. Use synthetic information only.";
+      submit.disabled = false;
+      let receivedAt = Date.now();
       status.tabIndex = -1;
       status.setAttribute("aria-live", "polite");
       let busy = false,
@@ -235,7 +243,10 @@ if (
             key = "";
             last = "";
           }
-          if (!busy) services.value = lookup.get(button.dataset.service) || "";
+          if (!busy) {
+            services.value = lookup.get(button.dataset.service) || "";
+            if (button.dataset.zip) zip.value = button.dataset.zip;
+          }
         }),
       );
       form.addEventListener(
@@ -247,29 +258,28 @@ if (
           const v = Object.fromEntries(new FormData(form));
           if (!v.email.trim() && !v.phone.trim())
             return announce("Enter an email address or phone number.");
-          if (v.window && !v.preferredDate)
-            return announce("Select a date for your preferred time.");
+          if (
+            v.phone.trim() &&
+            !/^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(
+              v.phone.replace(/[\s().-]/g, ""),
+            )
+          )
+            return announce(
+              "Check your US phone number, including the area code.",
+            );
+          if (!v.name.trim()) return announce("Enter your first name.");
           const data = {
             firstName: v.name,
-            lastName: v.lastName,
             email: v.email,
             phone: v.phone,
             zip: v.zip,
             requestedCode: v.service,
-            city: v.city,
-            state: v.state,
             street: v.street,
-            property: v.property,
             comments: v.message,
             company: v.company,
             consent: v.consent === "on",
-            preferredDate: v.preferredDate,
             page: location.pathname.slice(1) || "index.html",
           };
-          if (v.window)
-            [data.preferredStart, data.preferredEnd] = v.window
-              .split(",")
-              .map(Number);
           const query = new URLSearchParams(location.search);
           for (const part of [
             "Source",
@@ -287,12 +297,30 @@ if (
             key = crypto.randomUUID();
             last = body;
           }
+          measure("estimate_submit");
           busy = true;
           submit.disabled = true;
           form.setAttribute("aria-busy", "true");
           for (const field of form.elements) field.disabled = true;
           status.textContent = "Sending request...";
           try {
+            if (online) {
+              if (Date.now() - receivedAt > 3300000) {
+                const next = await fetch("/api/leads", {
+                  credentials: "omit",
+                  cache: "no-store",
+                  signal: AbortSignal.timeout(8000),
+                });
+                if (!next.ok) throw Error();
+                const fresh = await next.json();
+                if (!fresh.challenge) throw Error();
+                config.challenge = fresh.challenge;
+                receivedAt = Date.now();
+              }
+              const delay = 1600 - (Date.now() - receivedAt);
+              if (delay > 0)
+                await new Promise((resolve) => setTimeout(resolve, delay));
+            }
             const r = await fetch("/api/leads", {
               method: "POST",
               credentials: "omit",
@@ -305,17 +333,19 @@ if (
               signal: AbortSignal.timeout(15000),
             });
             if (!r.ok) {
-              if (r.status === 403)
+              if (r.status === 403) {
+                receivedAt = 0;
                 return announce(
-                  "Please wait two seconds and retry. For an expired form, refresh the page.",
+                  "Please retry to reconnect the form. Your details are still here.",
                 );
+              }
               if (r.status === 429)
                 return announce(
                   "Too many requests. Wait one minute and retry.",
                 );
               if (r.status === 400)
                 return announce(
-                  "Check your contact information, state, ZIP and preferred date. Use a US phone number.",
+                  "Check your contact information, service and five-digit ZIP code.",
                 );
               if (r.status === 409)
                 return announce(
@@ -325,6 +355,7 @@ if (
             }
             const { reference } = await r.json();
             if (!/^CB-[0-9A-F]{16}$/.test(reference)) throw Error();
+            measure("lead_created");
             sent = true;
             form.hidden = true;
             status.classList.add("received");
@@ -332,7 +363,7 @@ if (
             last = "";
             key = "";
             announce(
-              "Request received. Reference " +
+              "Thank you! We've received your request. We'll contact you to discuss your service and confirm availability. Reference " +
                 reference +
                 ". No appointment has been booked.",
             );
@@ -351,4 +382,86 @@ if (
       );
     })
     .catch(() => {});
+}
+
+const checker = document.getElementById("coverage-form");
+if (checker) {
+  const field = checker.querySelector("input"),
+    result = checker.querySelector('[role="status"]'),
+    estimate = checker.querySelector(".quote");
+  const served = new Set(checker.dataset.zips.split(","));
+  field.addEventListener("input", () => {
+    result.textContent = "";
+    estimate.hidden = true;
+  });
+  checker.addEventListener("submit", (event) => {
+    event.preventDefault();
+    measure("zip_check");
+    if (served.has(field.value)) measure("zip_check_success");
+    result.textContent = served.has(field.value)
+      ? "Great news! We serve your area. No travel fees apply."
+      : "Please contact us to confirm service availability.";
+    estimate.dataset.zip = field.value;
+    estimate.hidden = false;
+  });
+}
+const viewer = document.getElementById("viewer");
+if (viewer) {
+  const shots = Array.from(document.querySelectorAll(".pair a"));
+  const [closePhoto, previous, next] = viewer.querySelectorAll("button");
+  const photo = viewer.querySelector("img");
+  let position = 0,
+    trigger;
+  function showPhoto(i) {
+    position = (i + shots.length) % shots.length;
+    const link = shots[position];
+    photo.alt = link.querySelector("img").alt;
+    photo.src = link.href;
+    viewer.querySelector("p").textContent =
+      link.closest("article").querySelector("h3").textContent +
+      " · " +
+      link.dataset.phase +
+      " (" +
+      (position + 1) +
+      " of " +
+      shots.length +
+      ")";
+  }
+  shots.forEach((link, i) =>
+    link.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      event.preventDefault();
+      measure("gallery_open");
+      trigger = link;
+      showPhoto(i);
+      viewer.showModal();
+      closePhoto.focus();
+    }),
+  );
+  closePhoto.addEventListener("click", () => viewer.close());
+  previous.addEventListener("click", () => showPhoto(position - 1));
+  next.addEventListener("click", () => showPhoto(position + 1));
+  viewer.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight") showPhoto(position + 1);
+    if (event.key === "ArrowLeft") showPhoto(position - 1);
+    if (
+      event.key === "Tab" &&
+      event.shiftKey &&
+      document.activeElement === closePhoto
+    ) {
+      event.preventDefault();
+      next.focus();
+    } else if (
+      event.key === "Tab" &&
+      !event.shiftKey &&
+      document.activeElement === next
+    ) {
+      event.preventDefault();
+      closePhoto.focus();
+    }
+  });
+  viewer.addEventListener("close", () =>
+    trigger?.focus({ preventScroll: true }),
+  );
 }
