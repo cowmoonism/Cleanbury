@@ -178,6 +178,22 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await form.getByText(/Preliminary · \$279.00/).waitFor();
   console.log("Booking filled", await height());
   await snap("filled-390");
+  // A failed late scheduling guard must roll back conversion and all new records.
+  const counts = async () =>
+    one(
+      `SELECT (SELECT count(*) FROM "Customer") customers,(SELECT count(*) FROM "Property") properties,(SELECT count(*) FROM "Job") jobs,(SELECT count(*) FROM "Visit") visits,(SELECT count(*) FROM "CrmIntent") intents`,
+    );
+  const baseCounts = await counts();
+  await input("day").fill(add(today(), -2));
+  await page.getByLabel("I reviewed").check();
+  await btn("Confirm booking").click();
+  await page
+    .locator("#crm2 [role=alert]")
+    .filter({ hasText: "future visit" })
+    .waitFor();
+  assert.deepEqual(await counts(), baseCounts);
+  await input("day").fill(day);
+  await page.getByLabel("I reviewed").check();
   let duplicate;
   await page.route("**/api/crm", async (route) => {
     const data = route.request().postDataJSON();
@@ -239,6 +255,40 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await visit();
   await status("Start Visit");
   assert.equal(await current(), "IN_PROGRESS");
+  await goto("jobs/" + jobId);
+  await input("body", page.locator(".actions")).fill("Extra cleaning pass");
+  await input("amount").fill("35");
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await btn("Propose work", other).waitFor();
+  await btn("Propose work").click();
+  await input("evidence").fill("Customer agreed in person");
+  await btn("Approve addition").click();
+  await page.getByText(/Extra cleaning pass.*Approved/).waitFor();
+  await other.locator("[name=body]").first().fill("Outdated proposal");
+  await input("amount", other).fill("40");
+  await btn("Propose work", other).click();
+  await other
+    .locator("#crm2 [role=alert]")
+    .filter({ hasText: "Job changed" })
+    .waitFor();
+  await other.close();
+  const activeInfo = await op("job", { id: jobId });
+  await op(
+    "perform",
+    {
+      id: jobId,
+      version: String(activeInfo.revision),
+      addition: activeInfo.additions[0].id,
+      requestKey: randomUUID(),
+      visitId,
+      visitVersion: "0",
+    },
+    400,
+  );
+  await btn("Record performed work").click();
+  await page.getByText(/Performed · IN_PROGRESS/).waitFor();
+
   await query(
     `UPDATE "Visit" SET start=start-interval '1 day',"end"="end"-interval '1 day' WHERE id=$1`,
     [visitId],
@@ -262,23 +312,6 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await current(), "COMPLETED");
   await goto("jobs/" + jobId);
-  await input("body", page.locator(".actions")).fill("Extra cleaning pass");
-  await input("amount").fill("35");
-  const other = await page.context().newPage();
-  await other.goto(page.url());
-  await btn("Propose work", other).waitFor();
-  await btn("Propose work").click();
-  await input("evidence").fill("Customer agreed in person");
-  await btn("Approve addition").click();
-  await page.getByText(/Extra cleaning pass.*Approved/).waitFor();
-  await other.locator("[name=body]").first().fill("Outdated proposal");
-  await input("amount", other).fill("40");
-  await btn("Propose work", other).click();
-  await other
-    .locator("#crm2 [role=alert]")
-    .filter({ hasText: "Job changed" })
-    .waitFor();
-  await other.close();
   await btn("Complete job").click();
   await page.waitForFunction(
     () =>
@@ -310,11 +343,13 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await goto("leads/" + another);
   await contact();
   await page.getByRole("link", { name: "Book job" }).click();
+  await input("street").fill("33 Second Street");
   if (!(await page.getByLabel("Search by name").isVisible()))
     await page.getByText(/Find existing customer/).click();
   await page.getByLabel("Search by name").fill("taylor" + slug);
   await page.getByRole("button", { name: /Link Taylor/ }).click();
-  await input("street").fill("33 Second Street");
+
+  assert.equal(await input("street").inputValue(), "33 Second Street");
   await input("city").fill("Springfield");
   await input("state").selectOption("MA");
   await input("zip").fill("06033");
@@ -397,6 +432,17 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await goto("dispatch?day=" + day + "&visit=" + again);
   await status("Cancel visit");
   await goto("jobs/" + second);
+  await input("body", page.locator(".actions")).fill("Optional extra pass");
+  await input("amount").fill("45");
+  await btn("Propose work").click();
+  await input("evidence").fill("Customer agreed by phone");
+  await btn("Approve addition").click();
+  await page.getByText("Customer withdrew approval").click();
+  await page
+    .getByLabel("Withdrawal reason")
+    .fill("Customer cancelled before the visit");
+  await btn("Record withdrawal").click();
+  await page.getByText(/Withdrawn · Customer/).waitFor();
   await page.getByLabel(/Cancellation reason/).fill("Customer cancelled");
   await btn("Cancel job").click();
   await page.waitForFunction(
@@ -409,6 +455,83 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
     "PASS C E G linked customer, independent property, manual quote, undated job, cancellation, rebooking, move and close",
   );
 
+  await goto("leads/" + another);
+  await btn("Return to qualification").click();
+  await page.waitForURL(
+    (url) =>
+      url.pathname.includes("/leads/") && !url.pathname.endsWith(another),
+  );
+  const successor = page.url().split("/").pop();
+  assert.equal(
+    (await op("detail", { id: successor })).view.fields.street,
+    "33 Second Street",
+  );
+  assert.equal((await op("detail", { id: another })).successor, successor);
+  await contact("Call back later", true);
+  await page.getByLabel("Contact result").selectOption("Declined service");
+  await page.getByLabel("Refusal scope").selectOption("Partial");
+  await input("note").fill("Declined only dryer service");
+  await input("nextStep").fill("Discuss alternative");
+  await btn("Log contact").click();
+  await page
+    .getByText("Declined service · Partial", { exact: true })
+    .first()
+    .waitFor();
+  const partial = await op("detail", { id: successor });
+  assert.equal(partial.calls[0].state, "Open");
+  await page.getByLabel("Contact result").selectOption("Not interested");
+  await page.getByLabel("Refusal scope").selectOption("Final");
+  await input("note").fill("Declined entire scope");
+  await input("nextStep").fill("Close");
+  await btn("Close lead").click();
+  await page
+    .getByText("Not interested · Final", { exact: true })
+    .first()
+    .waitFor();
+  const final = await op("detail", { id: successor });
+  assert.equal(final.view.fields.status, "LOST");
+  assert.equal(final.calls[0].state, "Cancelled");
+  console.log(
+    "PASS linked requalification after cancelled job, partial and final refusal with callback cancellation",
+  );
+  const household = { firstName: "Sam", phone: "+1 (860) 555-0149" };
+  const first = await api("customers", "create", {
+    ...household,
+    reviewed: "yes",
+  });
+  await api("customers", "create", { ...household, firstName: "Lane" }, 400);
+  const family = await api("customers", "create", {
+    ...household,
+    firstName: "Lane",
+    reviewed: "yes",
+  });
+  assert.notEqual(first.id, family.id);
+  const phoneOnly = await api("leads", "create", {
+    ...household,
+    requestedCode: "dryer",
+    requestKey: randomUUID(),
+  });
+  const inbound = await op("detail", phoneOnly);
+  assert.equal(inbound.view.fields.phone, "+18605550149");
+  for (const via of ["Inbound call", "Inbound SMS"]) {
+    const lead = await op("detail", phoneOnly);
+    await op("contact", {
+      ...phoneOnly,
+      requestKey: randomUUID(),
+      version: lead.view.fields.version,
+      outcome: "Reached customer",
+      note: via,
+      nextStep: "Arrange follow-up",
+      day: add(today(), 365),
+      time: "10:15",
+    });
+  }
+  const history = await op("detail", phoneOnly);
+  assert.equal(history.calls.length, 2);
+  assert.equal(history.contacts.length, 2);
+  console.log(
+    "PASS distinct household contacts, phone-only lead, two next-year reminders, simulated inbound notes",
+  );
   await checkLayout(page, layoutId);
   const samples = await probeOperations(owner, pid);
   assert.ok(samples.every((x) => x.errors === 0));

@@ -746,6 +746,10 @@ model CrmIntent {
  @@id([actor,key])
 }
 model WorkAddition {
+ withdrawal String?
+ performedVisit String? @db.Uuid
+ performedBy String?
+ performedAt DateTime? @db.Timestamptz(3)
  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
  jobId String @db.Uuid
  body String
@@ -755,4 +759,9 @@ model WorkAddition {
  evidence String?
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  @@index([jobId])
+}
+
+model ReturnInquiry {
+ previous String @id @db.Uuid
+ successor String @unique @db.Uuid
 }

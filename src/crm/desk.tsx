@@ -190,6 +190,28 @@ function useRecord<T>(action: string, id = "") {
       .catch((e) => {
         if (live) fail(e.message);
       });
+    // Do not poll in the background and inadvertently renew the idle session.
+    function refresh() {
+      if (
+        action === "overview" &&
+        live &&
+        document.visibilityState === "visible"
+      )
+        api<T>(action)
+          .then((x) => {
+            if (live) {
+              set(x);
+              fail("");
+            }
+          })
+          .catch(() => {
+            if (live) {
+              set(undefined);
+              fail("Reload and sign in again.");
+            }
+          });
+    }
+    window.addEventListener("focus", refresh);
     function warn(e: BeforeUnloadEvent) {
       if (dirty.current || working.current || contacting.current) {
         e.preventDefault();
@@ -199,6 +221,7 @@ function useRecord<T>(action: string, id = "") {
     window.addEventListener("beforeunload", warn);
     return () => {
       live = false;
+      window.removeEventListener("focus", refresh);
       window.removeEventListener("beforeunload", warn);
     };
   }, [action, id]);
@@ -214,6 +237,10 @@ function useRecord<T>(action: string, id = "") {
     say("");
     try {
       const r = await api<Data>(a, { ...data, requestKey: intent.current.key });
+      if (r.successor) {
+        window.location.assign(root + "leads/" + r.successor);
+        return;
+      }
       if (r.jobId) {
         dirty.current = false;
         working.current = false;
@@ -374,6 +401,7 @@ export function Home({ day }: { day: boolean }) {
     <main className="desk">
       <div className="eyebrow">{o?.day} · Eastern time</div>
       <h1>{day ? "My Day" : "Dashboard"}</h1>
+      <a href={root + (day ? "day" : "dashboard")}>Refresh schedule</a>
       {message}
       {o && (
         <>
@@ -466,22 +494,44 @@ function Scope({ j }: { j: JobInfo }) {
   const q = j.provisional;
   return (
     <>
+      {j.stage === "OPEN" &&
+        !j.visits.some(
+          (v) => !["SCHEDULED", "NO_SHOW", "CANCELLED"].includes(v.stage),
+        ) && <p>Awaiting scheduling or confirmation</p>}
       <h3>Current services</h3>
-      <p>{j.items.map((i) => i.name).join(" · ")}</p>
+      <p>
+        {[
+          ...j.items.map((i) => i.name),
+          ...j.additions
+            .filter((x) => x.decision === "Approved" && !x.withdrawal)
+            .map((x) => x.body),
+        ].join(" · ")}
+      </p>
       {q && (
         <p>
           Preliminary{" "}
           {dollars(
             q.total +
               j.additions
-                .filter((a) => a.decision === "Approved")
+                .filter((a) => a.decision === "Approved" && !a.withdrawal)
                 .reduce((s, a) => s + a.cents, 0),
           )}{" "}
           including approved additions · No payment recorded here
         </p>
       )}
       <h3>Completed services</h3>
-      <p>{j.completed.join(", ") || "No approved service report yet"}</p>
+      <p>
+        {[
+          ...j.completed,
+          ...j.additions
+            .filter((x) =>
+              j.visits.some(
+                (v) => v.id === x.performedVisit && v.stage === "COMPLETED",
+              ),
+            )
+            .map((x) => x.body),
+        ].join(", ") || "No approved service report yet"}
+      </p>
       {j.visits.map((v) => (
         <a key={v.id} className="item" href={dispatch(v)}>
           {v.start} ET · {v.stage}
@@ -499,7 +549,8 @@ export function Closeout({ id }: { id: string }) {
     dirty,
   } = useRecord<JobInfo>("job", id);
   if (!j) return message;
-  const open = ["IN_PROGRESS", "OPEN"].includes(j.stage);
+  const open = ["IN_PROGRESS", "OPEN"].includes(j.stage),
+    live = j.visits.find((v) => v.stage === "IN_PROGRESS");
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
       await save(a, {
@@ -527,6 +578,60 @@ export function Closeout({ id }: { id: string }) {
           <p>
             {x.body} · {dollars(x.cents)} · {x.decision} {x.evidence}
           </p>
+          {x.withdrawal ? (
+            <p>Withdrawn · {x.withdrawal}</p>
+          ) : x.performedVisit ? (
+            <p>
+              Performed ·{" "}
+              {j.visits.find((v) => v.id === x.performedVisit)?.stage}
+            </p>
+          ) : (
+            open &&
+            x.decision === "Approved" && (
+              <>
+                {live ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (
+                        confirm(
+                          "Attest that this approved work was performed on " +
+                            live.start +
+                            " ET?",
+                        )
+                      )
+                        void send(e.currentTarget, "perform", {
+                          addition: x.id,
+                          visitId: live.id,
+                          visitVersion: String(live.version),
+                        });
+                    }}
+                  >
+                    <button disabled={busy}>Record performed work</button>
+                  </form>
+                ) : (
+                  <p>Start the visit before recording execution.</p>
+                )}
+                <details>
+                  <summary>Customer withdrew approval</summary>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void send(e.currentTarget, "withdraw", {
+                        addition: x.id,
+                      });
+                    }}
+                  >
+                    <label>
+                      Withdrawal reason
+                      <input required name="evidence" maxLength={500} />
+                    </label>
+                    <button disabled={busy}>Record withdrawal</button>
+                  </form>
+                </details>
+              </>
+            )
+          )}
           {open && x.decision === "Proposed" && (
             <form
               className="actions"
@@ -615,8 +720,10 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
   const [day, setDay] = useState(""),
     [time, setTime] = useState(""),
     [outcome, choose] = useState(outcomes[0]);
+  const [refusal, decide] = useState("");
   const version = d.view.fields!.version,
-    lost = ["Declined service", "Not interested"].includes(outcome);
+    declined = ["Declined service", "Not interested"].includes(outcome),
+    lost = declined && refusal === "Final";
   const active = !["LOST", "CONVERTED"].includes(d.view.fields!.status);
   return (
     <section className="tile">
@@ -629,6 +736,10 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
           onSubmit={async (e) => {
             e.preventDefault();
             const form = e.currentTarget;
+            if (lost && s.working.current) {
+              s.fail("Save working details before closing this lead.");
+              return;
+            }
             if (
               lost &&
               !confirm("Close this lead and cancel outstanding reminders?")
@@ -647,6 +758,7 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
               setDay("");
               setTime("");
               choose(outcomes[0]);
+              decide("");
             }
           }}
         >
@@ -659,13 +771,28 @@ function Contact({ d, s }: { d: Detail; s: Store }) {
             </select>
           </label>
           <label>
-            Comment
-            <input name="note" maxLength={1000} />
+            {declined ? "Reason for refusal" : "Comment"}
+            <input required={declined} name="note" maxLength={1000} />
           </label>
           <label>
             Next step
             <input name="nextStep" required maxLength={300} />
           </label>
+          {declined && (
+            <label>
+              Refusal scope
+              <select
+                name="refusal"
+                required
+                value={refusal}
+                onChange={(e) => decide(e.target.value)}
+              >
+                <option value="">Choose scope</option>
+                <option value="Partial">Partial · keep lead open</option>
+                <option value="Final">Final · cancel callbacks</option>
+              </select>
+            </label>
+          )}
           {!lost && (
             <>
               <div className="actions">
@@ -798,6 +925,7 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
       ...("street unit city state zip".split(" ").includes(k)
         ? { confirmed: "", checked: "", siteVersion: "", propertyId: "" }
         : {}),
+      ...(["phone", "email"].includes(k) ? { reviewed: "" } : {}),
       [k]: v,
     }));
   }
@@ -1218,7 +1346,11 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
                   Log a contact
                 </a>
                 {d.contacts.some((c) =>
-                  ["Reached customer", "Interested"].includes(c.outcome),
+                  [
+                    "Reached customer",
+                    "Interested",
+                    "Declined service · Partial",
+                  ].includes(c.outcome),
                 ) ? (
                   <a
                     className="primary"
@@ -1247,6 +1379,27 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
               </a>
             ))}
             {d.job && <Scope j={d.job} />}
+            {d.successor ? (
+              <a className="item" href={root + "leads/" + d.successor}>
+                Open returning inquiry
+              </a>
+            ) : (
+              (f.status === "LOST" || d.job?.stage === "CANCELLED") && (
+                <button
+                  disabled={s.busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Start a new linked inquiry while keeping the original closed?",
+                      )
+                    )
+                      void s.save("return", { version: f.version });
+                  }}
+                >
+                  Return to qualification
+                </button>
+              )
+            )}
           </section>
           <div className="columns">
             <div>

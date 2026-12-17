@@ -342,6 +342,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           by: ["jobId"],
           where: {
             decision: "Approved",
+            withdrawal: null,
             jobId: { in: visits.map((v) => v.job.id) },
           },
           _sum: { cents: true },

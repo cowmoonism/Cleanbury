@@ -115,6 +115,7 @@ async function overview(tx: Tx, actor: string) {
     select: {
       id: true,
       jobId: true,
+      closedSite: true,
       stage: true,
       start: true,
       end: true,
@@ -174,12 +175,16 @@ async function overview(tx: Tx, actor: string) {
         own: v.assignments.some((a) => a.technician.userId === actor),
         team: v.assignments.map((a) => a.technician.name).join(", "),
         issue:
+          (v.start < now &&
+            ["SCHEDULED", "CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(
+              v.stage,
+            )) ||
           !verified(p) ||
           !v.assignments.length ||
           v.assignments.some((a) => !a.technician.active),
         title: name(p.customer),
         phone: p.customer.phone,
-        address: location(p),
+        address: v.closedSite || location(p),
         text: v.job.items.map((i) => i.name).join(", "),
       };
     }),
@@ -212,6 +217,8 @@ async function jobInfo(tx: Tx, key: string) {
       cents: true,
       decision: true,
       evidence: true,
+      performedVisit: true,
+      withdrawal: true,
     },
   });
   const reports = await tx.fieldEntry.findMany({
@@ -264,6 +271,8 @@ async function detail(tx: Tx, actor: string, key: string) {
   return {
     view,
     original: name(original),
+    successor: (await tx.returnInquiry.findUnique({ where: { previous: key } }))
+      ?.successor,
     catalog: await offers(tx),
     crew: crew.map((t) => ({
       id: t.id,
@@ -363,10 +372,52 @@ async function change(
   const key = id(b.id);
   const note = (body: string, area: "jobs" | "leads" = "leads") =>
     mutate(tx, actor, own, area, "note", { id: key, body }, randomUUID());
-  if (["propose", "decide", "close"].includes(a)) {
+  if (a === "return") {
+    fields(b, "id version requestKey");
+    const old = await tx.lead.findUniqueOrThrow({
+      where: { id: key },
+      select: {
+        status: true,
+        job: { select: { stage: true } },
+        work: { select: { version: true } },
+      },
+    });
+    check(
+      old.status === "LOST" || old.job?.stage === "CANCELLED",
+      "Only closed inquiries can return.",
+    );
+    const prior = await tx.returnInquiry.findUnique({
+      where: { previous: key },
+    });
+    if (prior) return { successor: prior.successor };
+    check(String(old.work?.version || 0) === b.version);
+    const view = await read(tx, own, "leads", { id: key });
+    const f = view.fields!;
+    const successor = await mutate(
+      tx,
+      actor,
+      own,
+      "leads",
+      "create",
+      {
+        ...selectData(f, personKeys),
+        requestedCode: f.requestedCode,
+        requestKey: b.requestKey,
+        comments: "Returning inquiry from " + view.title,
+      },
+      randomUUID(),
+    );
+    await tx.leadWork.create({
+      data: { leadId: successor, working: selectData(f, details) },
+    });
+    await tx.returnInquiry.create({ data: { previous: key, successor } });
+    await note("New qualification · " + successor);
+    return { successor };
+  }
+  if (["propose", "decide", "withdraw", "perform", "close"].includes(a)) {
     fields(
       b,
-      "id requestKey version body amount addition decision evidence status",
+      "id requestKey version body amount addition decision evidence status visitId visitVersion",
     );
     const j = await jobInfo(tx, key);
     if (
@@ -398,6 +449,51 @@ async function change(
         "Additional work proposed · " + b.body + " · $" + b.amount,
         "jobs",
       );
+    } else if (a === "withdraw") {
+      check(
+        b.evidence && b.evidence.length <= 500,
+        "Document the withdrawal before continuing.",
+      );
+      await tx.workAddition.update({
+        where: {
+          id: id(b.addition),
+          jobId: key,
+          decision: "Approved",
+          performedVisit: null,
+          withdrawal: null,
+        },
+        data: { withdrawal: b.evidence },
+      });
+      await note(
+        "Customer withdrew · " + b.addition + " · " + b.evidence,
+        "jobs",
+      );
+    } else if (a === "perform") {
+      const live = j.visits.filter((v) => v.stage === "IN_PROGRESS");
+      check(
+        live.length === 1 &&
+          live[0].id === b.visitId &&
+          String(live[0].version) === b.visitVersion,
+        "Record additional work during the active visit.",
+      );
+      await tx.workAddition.update({
+        where: {
+          id: id(b.addition),
+          jobId: key,
+          decision: "Approved",
+          performedVisit: null,
+          withdrawal: null,
+        },
+        data: {
+          performedVisit: live[0].id,
+          performedAt: new Date(),
+          performedBy: actor,
+        },
+      });
+      await note(
+        "Additional work performed · " + b.addition + " · " + live[0].id,
+        "jobs",
+      );
     } else if (a === "decide") {
       check(
         ["Approved", "Declined"].includes(b.decision) &&
@@ -415,6 +511,17 @@ async function change(
       check(
         !j.additions.some((x) => x.decision === "Proposed"),
         "Resolve all proposed work first.",
+      );
+      check(
+        !j.additions.some(
+          (x) =>
+            x.decision === "Approved" &&
+            !x.withdrawal &&
+            !j.visits.some(
+              (v) => v.id === x.performedVisit && v.stage === "COMPLETED",
+            ),
+        ),
+        "Approved additions require a performed record and approved visit. Schedule a return if needed.",
       );
       if (b.status === "COMPLETED" && j.completed.length !== j.items.length) {
         check(
@@ -483,7 +590,7 @@ async function change(
   if (a === "contact" || a === "callback") {
     fields(
       b,
-      "id version requestKey outcome note nextStep day time callback revision mode",
+      "id version requestKey outcome refusal note nextStep day time callback revision mode",
     );
     if (a === "contact") {
       check(
@@ -493,7 +600,15 @@ async function change(
           b.note.length <= 1000,
         "Select the result and give the next step.",
       );
-      const lost = ["Declined service", "Not interested"].includes(b.outcome);
+      const declined = ["Declined service", "Not interested"].includes(
+        b.outcome,
+      );
+      if (declined)
+        check(
+          b.note && ["Partial", "Final"].includes(b.refusal),
+          "Choose partial or final refusal and record the reason.",
+        );
+      const lost = declined && b.refusal === "Final";
       check(
         !lost || (!b.time && !b.day),
         "Remove the callback before closing this lead.",
@@ -502,7 +617,7 @@ async function change(
         data: {
           leadId: key,
           actor,
-          outcome: b.outcome,
+          outcome: declined ? b.outcome + " · " + b.refusal : b.outcome,
           note: b.note,
           nextStep: b.nextStep,
         },
@@ -626,7 +741,9 @@ async function change(
     await tx.contactLog.count({
       where: {
         leadId: key,
-        outcome: { in: ["Reached customer", "Interested"] },
+        outcome: {
+          in: ["Reached customer", "Interested", "Declined service · Partial"],
+        },
       },
     }),
     "Confirm a conversation with the customer first.",

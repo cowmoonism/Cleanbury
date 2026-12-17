@@ -10,6 +10,6 @@ GRANT UPDATE ("closedAt") ON "StaffInvite" TO cb_auth;
 GRANT EXECUTE ON FUNCTION public.delivery_status() TO cb_runtime;
 -- Owner execution needs checklist definitions, never media or template writes.
 GRANT SELECT ON "FieldTemplate" TO cb_crm;
-REVOKE ALL ON "ContactLog","Callback","WorkAddition","CrmIntent" FROM cb_crm;
+REVOKE ALL ON "ReturnInquiry","ContactLog","Callback","WorkAddition","CrmIntent" FROM cb_crm;
 REVOKE ALL ON FUNCTION public.claim_callback() FROM cb_worker;
 COMMIT;
