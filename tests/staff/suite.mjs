@@ -12,6 +12,7 @@ import { initializeWebsite } from "../../scripts/website.ts";
 import { connect as websiteConnection } from "../../src/server/database.ts";
 import { cms } from "./cms.mjs";
 import { scheduling } from "./scheduling.mjs";
+import { operatorSuite } from "./operator.mjs";
 import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
@@ -633,6 +634,27 @@ try {
     "PASS persistent audit, log redaction and recovery-code single use",
   );
   console.log("PASS recovery after key rotation and restart");
+  await stop();
+  env.OWNER_OPERATOR = "enabled";
+  env.TEST_OWNER_SCOPE = "yes";
+  await query(readFileSync("prisma/launch-access.sql", "utf8"));
+  await start();
+  const testUI = await browser.newContext({
+    storageState: await rotated.storageState(),
+  });
+  const testPage = await testUI.newPage();
+  testPage.setDefaultTimeout(12000);
+  await operatorSuite({
+    origin,
+    owner: rotated,
+    query,
+    page: testPage,
+    restart: async () => {
+      await stop();
+      await start();
+    },
+  });
+  await testUI.close();
   assert.ok(
     !log.includes(password) &&
       !log.includes(invite.token) &&

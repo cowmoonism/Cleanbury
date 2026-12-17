@@ -888,7 +888,9 @@ export function Dispatch({
                       </a>
                     </p>
                   )}
-                  {v.own && edit.checklist?.length ? (
+                  {v.own &&
+                  v.stage === "IN_PROGRESS" &&
+                  edit.checklist?.length ? (
                     <form
                       method="post"
                       onSubmit={(e) => {

@@ -154,15 +154,22 @@ export async function financeSuite({
   return async () => {
     const options = await op(manager, "options", { job });
     const recommendation = options.suggestions[0].key;
-    const extra = await op(manager, "create", {
-      ...base(),
-      job,
-      due,
-      terms,
-      lines: JSON.stringify([
-        { code: "deep", qty: "1", recommendation, price: "45.11" },
-      ]),
-    });
+    const proposal = () =>
+      op(manager, "create", {
+        ...base(),
+        job,
+        due,
+        terms,
+        lines: JSON.stringify([
+          { code: "deep", qty: "1", recommendation, price: "45.11" },
+        ]),
+      });
+    const refused = await proposal();
+    await submit(await read(refused.id));
+    await move(owner, await read(refused.id), "approve");
+    await move(manager, await read(refused.id), "decline");
+    assert.ok(!(await op(manager, "options", { job })).codes.includes("deep"));
+    const extra = await proposal();
     await submit(await read(extra.id));
     await move(owner, await read(extra.id), "approve");
     await move(manager, await read(extra.id), "accept");
