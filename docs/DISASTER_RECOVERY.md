@@ -1,5 +1,15 @@
 # Recovery plan and acceptance drill
 
+## CRM 2.0 application rollback
+
+See the [hosted record](CRM2_LIVE.md) for the two approved application stages. To disable the new desk, pause Owner editing and remove the three nonsecret flags from **Web Start Command**. Restore the exact command below and deploy the same application merge. Do not edit credentials or disable intake. Changing only the Environment tab cannot override the explicit command prefix.
+
+```sh
+node --max-old-space-size=300 node_modules/next/dist/bin/next start -H 0.0.0.0 -p $PORT
+```
+
+Confirm that day and booking return 404, Dashboard requires MFA, health is 200 and delivery health is 204. Preserve every new submission, outbox lease and receipt. Do not resubmit the release inquiry. Keep the previous Web revision `28c7b89decefe8f93556e641a2e124a5b2738e62` and delivery revision `3f06e89ab6285ed18f2c8c0c8928517d29615d69` for an application regression. Switching the UI does not revoke database writes. If state is uncertain, stop operational writes, apply the [restricted emergency procedure](CRM2_READINESS.md#emergency-rollback-and-recovery) inside an approved private administrative process and verify denials before resuming any use. The temporary worker authorization is spent. Do not recreate it without approval. Do not roll back the ledger, load a snapshot over live data, run the installer or replay deliveries.
+
 ## Hosted exception and continuity plan · December 2026
 
 For loss of the provider the accepted objectives are **24 hours RPO** and **4 hours RTO from detection**. Earlier targets below were proposals. They are not guarantees. A powered-off workstation can violate both. Monitor actual verified archive age separately from recovery time. The database drill excludes service reconstruction, credentials, DNS and validation.

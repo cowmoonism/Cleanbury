@@ -1,10 +1,10 @@
 # Changelog
 
-**Unreleased CRM 2.0 integration**
+## [2.0.0] - 2026-12-17
 
-Add the [limited Owner opt-in and recovery checks](docs/CRM2_READINESS.md). Preserve the hosted default and manual follow-ups. No migration applied to live data.
+**CRM 2.0 limited Owner deployment**
 
-Harden the local Owner desk, quote replacement, approval history, corrected field reports, mobile booking, callback suppression, PostgreSQL constraints and rollback. Defer finance code. Keep hosted access disabled. See [RC2 review](docs/CRM2_RC2.md).
+See [production evidence](docs/CRM2_LIVE.md). Six migrations extend the hosted schema to 19. The existing Owner can manage contacts, internal follow-ups, availability, provisional scope and work review. Preserve independent website intake and Telegram notifications. No live finance, additional users, automatic reminders or commercial site changes.
 
 ## [1.0.0] - 2026-12-17
 
