@@ -59,7 +59,7 @@ export async function checkLayout(page, leadId) {
     await page.waitForLoadState("networkidle");
     const url = new URL(page.url());
     assert.ok(url.origin === origin && url.pathname === expected, current);
-    if (await page.locator('[role="alert"]:visible').count())
+    if (await page.locator('#crm2 [role="alert"]:visible').count())
       issues.add(current + " unexpected alert on open");
   }
   async function measure() {
@@ -74,7 +74,7 @@ export async function checkLayout(page, leadId) {
       const overflow = Math.max(
         root.scrollWidth - root.clientWidth,
         ...Array.from(
-          document.querySelectorAll("dialog[open]"),
+          document.querySelectorAll("dialog[open],#crm2 .scroll"),
           (el) => el.scrollWidth - el.clientWidth,
         ),
       );

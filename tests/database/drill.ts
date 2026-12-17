@@ -1,4 +1,4 @@
-import {verifyVisitGuard} from "./active-visits.ts";
+import { verifyVisitGuard } from "./active-visits.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -130,7 +130,8 @@ async function inspect(name: string, restored: boolean) {
         "PASS empty initialization, populated forward migration and repeat deployment",
       );
     }
-    await verifySchema(sql);await verifyVisitGuard(sql);
+    await verifySchema(sql);
+    await verifyVisitGuard(sql);
     assert.equal(
       await owner.property.count({
         where: {

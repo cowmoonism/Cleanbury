@@ -35,10 +35,10 @@ export async function verifyVisitGuard(sql: pg.Client) {
       [visit, worker],
     );
   const stage = (visit: string, value: string) =>
-    write(
-      'UPDATE "Visit" SET stage=$2, version=version+1 WHERE id=$1',
-      [visit, value],
-    );
+    write('UPDATE "Visit" SET stage=$2, version=version+1 WHERE id=$1', [
+      visit,
+      value,
+    ]);
   async function appointment(worker: string, offsetDays: number) {
     const job = randomUUID();
     const visit = randomUUID();
@@ -131,5 +131,7 @@ export async function verifyVisitGuard(sql: pg.Client) {
   } finally {
     await sql.query("ROLLBACK");
   }
-  console.log("PASS active visit guard, frozen crew and independent technicians");
+  console.log(
+    "PASS active visit guard, frozen crew and independent technicians",
+  );
 }

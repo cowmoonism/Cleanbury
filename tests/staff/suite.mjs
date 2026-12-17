@@ -351,6 +351,26 @@ try {
   ).rows[0].id;
   await post(tech, "revoke", { id: foreign }, 403);
   await pageStatus(owner, "/admin", 200);
+  await stop();
+  env.CRM_V2 = "enabled";
+  await start();
+  for (const c of [guest, tech])
+    for (const action of ["overview", "detail", "book", "contact", "close"]) {
+      const response = await c.post(origin + "/api/crm", {
+        headers: { origin },
+        data: { area: "operations", action },
+      });
+      assert.equal(response.status(), 403);
+    }
+  const foreignOrigin = await owner.post(origin + "/api/crm", {
+    headers: { origin: "https://foreign.invalid" },
+    data: { area: "operations", action: "overview" },
+  });
+  assert.equal(foreignOrigin.status(), 403);
+  await stop();
+  delete env.CRM_V2;
+  await start();
+  console.log("PASS v2 guest, technician and origin isolation");
   await crmSuite({ origin, url, owner, guest, tech, query, page, pageStatus });
   await deliverySuite({
     origin,
@@ -653,6 +673,20 @@ try {
       await stop();
       await start();
     },
+  });
+  await stop();
+  delete env.TEST_OWNER_SCOPE;
+  env.CRM_V2 = "enabled";
+  for (const file of ["crm", "notification", "cms"])
+    await query(readFileSync("prisma/" + file + "-access.sql", "utf8"));
+  await start();
+  const { operationsSuite } = await import("./operations.mjs");
+  await operationsSuite({
+    origin,
+    owner: rotated,
+    page: testPage,
+    query,
+    pid: server.pid,
   });
   await testUI.close();
   assert.ok(
