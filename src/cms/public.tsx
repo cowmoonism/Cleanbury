@@ -437,7 +437,6 @@ export function Website({
         />
         <link rel="canonical" href={origin + seo.canonical} />
         <meta property="og:url" content={origin + seo.canonical} />
-        <meta property="og:url" content={origin + seo.canonical} />
         <meta property="og:type" content="website" />
         {!preview && (
           <script

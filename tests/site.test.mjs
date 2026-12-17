@@ -166,6 +166,7 @@ test("published layouts replace legacy footers and retain available service cont
   }).format(new Date());
   for (const file of (await readdir(".")).filter((n) => n.endsWith(".html"))) {
     const html = publicLayout(file.slice(0, -5));
+    assert.equal(html.match(/property="og:url"/g)?.length, 1, file);
     assert.ok(
       html.includes(
         "© " +
