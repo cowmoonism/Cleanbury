@@ -1,7 +1,7 @@
 const { chromium, firefox, webkit } = require("@playwright/test"),
   { AxeBuilder } = require("@axe-core/playwright"),
   assert = require("node:assert/strict");
-const base = "http://127.0.0.1:17862/",
+const base = "http://127.0.0.1:17863/",
   errors = [];
 async function pageFor(b, w = 1440, h = 900) {
   const ctx = await b.newContext({
@@ -20,6 +20,7 @@ async function pageFor(b, w = 1440, h = 900) {
       console.log(m.text().slice(0, 160));
     }
   });
+  await p.clock.setFixedTime(new Date("2026-12-17T09:00Z"));
   await p.goto(base);
   await p.locator("h1").waitFor();
   return p;
@@ -150,7 +151,7 @@ async function flows(engine) {
     const fill = (n, v) => label(n).fill(v);
     const show = (t) => p.getByText(t, { exact: true }).first().waitFor();
     const db = () =>
-      p.evaluate(() => JSON.parse(localStorage.getItem("cleanbury.lab.v2.1")));
+      p.evaluate(() => JSON.parse(localStorage.getItem("cleanbury.lab.v2.r2")));
     const snap = async (n) => {
       await p.waitForTimeout(120);
       if (engine === chromium) {
@@ -212,6 +213,26 @@ async function flows(engine) {
           }),
         ),
       );
+    async function finishActive() {
+      await nav(p, "day");
+      await btn("Resume active job");
+      await show("Field checklist");
+      for (const el of await p.locator("input[type=checkbox]").all())
+        if (!(await el.locator("..").innerText()).includes("Return visit"))
+          await el.check();
+      await fill(/Work performed/, "Finished original stop");
+      await btn("Complete Work");
+      await btn("Approve My Work");
+      await check(/I reviewed/);
+      await btn("Approve and complete visit");
+      await show("Create invoice");
+    }
+    async function setClock(dt) {
+      await p.locator("button.demo").click();
+      await fill(/Demo date/, dt);
+      await btn("Set demo clock");
+      await p.locator("dialog").waitFor({ state: "hidden" });
+    }
     await btn(/Avery Test/);
     await show("Log Contact");
     await measure("open");
@@ -224,6 +245,7 @@ async function flows(engine) {
     await fill("Street address", "12 Sample Way");
     await fill("City", "Glastonbury");
     await check(/Confirm Service Address/);
+    await sel("Property type", "Single Family House");
     await fill(/Square footage/, "950");
     await fill("HVAC systems", "1");
     await btn(/Fresh Home Bundle/);
@@ -244,6 +266,20 @@ async function flows(engine) {
     await btn("Open calendar");
     await p.locator(".highlight").first().click();
     await btn("Start visit");
+    await show("Open Active Job");
+    await close();
+    await finishActive();
+    const visit = data.visits[0];
+    await setClock(
+      visit.date +
+        "T" +
+        String(Math.floor(visit.time / 60)).padStart(2, "0") +
+        ":" +
+        String(visit.time % 60).padStart(2, "0"),
+    );
+    await nav(p, "calendar/" + visit.date + "/" + visit.id);
+    await p.locator(".highlight").first().click();
+    await btn("Start visit");
     await show("Field checklist");
     await p.setViewportSize({ width: 390, height: 844 });
     await btn("Complete Work");
@@ -253,6 +289,11 @@ async function flows(engine) {
     await fill(/Amount/, "25");
     await btn("Propose additional estimate");
     await btn(/Accept ·/);
+    await p.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem("cleanbury.lab.v2.r2")).jobs[0]
+          .extras[0]?.status === "Accepted",
+    );
     assert.equal((await db()).jobs[0].total, 30400);
     console.log("F PASS");
     for (const el of await p.locator("input[type=checkbox]").all())
@@ -270,18 +311,37 @@ async function flows(engine) {
       .locator("dialog")
       .getByRole("button", { name: "Create invoice" })
       .click();
+    await show("Approved extra work");
     await btn("Record payment");
     await fill(/Amount/, "50");
     await btn("Confirm simulation");
     await show("Balance $254");
+    await show("Partially paid");
+    const issued = (await db()).docs[0];
+    assert.deepEqual(
+      issued.lines.map((l) => l.qty * l.unit),
+      [27900, 2500],
+    );
+    assert.equal(issued.amount, 30400);
+    assert.equal(issued.status, "Issued");
     await snap("balance");
     await btn("Record payment");
     await btn("Confirm simulation");
     await show("Balance $0");
+    await show("Paid");
     await btn("Refund");
     await fill(/Amount/, "5");
+    await p
+      .getByRole("combobox", { name: "Original payment" })
+      .selectOption({ index: 1 });
+    await sel("Refund treatment", "Reverse payment · balance becomes due");
+    await fill("Notes", "Correction");
     await btn("Confirm simulation");
     await show("Balance $5");
+    const adjusted = (await db()).docs[0];
+    assert.equal(adjusted.events[2].id, issued.events[0].id);
+    assert.deepEqual(adjusted.lines, issued.lines);
+    assert.equal(new Set(adjusted.events.map((e) => e.id)).size, 3);
     await close();
     console.log("A G PASS");
     await reset();
@@ -304,6 +364,11 @@ async function flows(engine) {
     await btn("Tomorrow morning");
     await btn("Save reminder");
     await btn("Complete");
+    await p.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem("cleanbury.lab.v2.r2")).tasks[0]
+          .status === "Completed",
+    );
     await p.reload();
     await show("Log Contact");
     assert.equal((await db()).tasks[0].status, "Completed");
@@ -323,9 +388,11 @@ async function flows(engine) {
     assert.equal(await label("Phone").inputValue(), "(860) 555-0100");
     await btn("Link existing customer");
     await sel("Property", "11 Juniper Example Ln, Glastonbury, CT 06033");
+    await check(/Confirm Service Address/);
     await btn("Create lead");
     await btn("Book job");
-    await fill("Start time (ET)", "09:00");
+    await btn(/5 · Appointment/);
+    await fill("Start time (ET)", "13:30");
     await fill("Appointment date", data.horizon);
     await p.locator(".warn").first().waitFor();
     await snap("conflict");
@@ -339,6 +406,7 @@ async function flows(engine) {
     console.log("C E PASS");
     await close();
     await reset();
+    await finishActive();
     await nav(p, "day");
     await btn("Navigate");
     await snap("navigate");
@@ -415,6 +483,7 @@ async function flows(engine) {
     await btn("Revise estimate");
     await fill(/Amount/, "220");
     await btn("Confirm simulation");
+    await show(/Revision 1/);
     await show("Revise estimate");
     await close();
     await nav(p, "reports");
@@ -438,7 +507,9 @@ async function flows(engine) {
   }
 }
 (async () => {
-  for (let engine of [chromium, firefox, webkit]) {
+  for (let engine of [chromium, firefox, webkit].filter(
+    (e) => !process.argv[3] || e.name() === process.argv[3],
+  )) {
     try {
       await (process.argv[2] === "matrix" ? matrix : flows)(engine);
     } catch (e) {

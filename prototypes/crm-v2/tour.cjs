@@ -13,9 +13,9 @@ require("node:fs").mkdirSync(__dirname + "/shots", { recursive: true });
     p.setDefaultTimeout(4500);
     p.on("pageerror", (e) => err.push(e.message));
     p.on("request", (r) => {
-      if (!r.url().startsWith("http://127.0.0.1:17862/")) outside.push(r.url());
+      if (!r.url().startsWith("http://127.0.0.1:17863/")) outside.push(r.url());
     });
-    await p.goto("http://127.0.0.1:17862/#home");
+    await p.goto("http://127.0.0.1:17863/#home");
     await p.locator("h1").waitFor();
     const route = async (hash) => {
       await p.evaluate((hash) => (location.hash = hash), hash);
@@ -57,6 +57,15 @@ require("node:fs").mkdirSync(__dirname + "/shots", { recursive: true });
     await route("jobs");
     await p.locator(".action").first().click();
     await p.waitForTimeout(250);
+    const v = await p.evaluate(() =>
+      JSON.parse(localStorage.getItem("cleanbury.lab.v2.r2")).visits.find(
+        (v) => v.worker === "Jamie Lane",
+      ),
+    );
+    await p.locator("button.demo").click();
+    await p.getByLabel(/Demo date/).fill(v.date + "T10:00");
+    await btn("Set demo clock");
+    await p.locator("dialog").waitFor({ state: "hidden" });
     await btn("Start job");
     await p.getByText("Field checklist", { exact: true }).waitFor();
     for (const el of await p.locator("input[type=checkbox]").all())
@@ -95,7 +104,7 @@ require("node:fs").mkdirSync(__dirname + "/shots", { recursive: true });
     assert.equal(
       await p.evaluate(
         () =>
-          JSON.parse(localStorage.getItem("cleanbury.lab.v2.1")).jobs.length,
+          JSON.parse(localStorage.getItem("cleanbury.lab.v2.r2")).jobs.length,
       ),
       22,
     );
