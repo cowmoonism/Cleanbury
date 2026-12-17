@@ -1,5 +1,9 @@
 # Verification record and strategy
 
+## Commercial regression
+
+Build before test:site to synchronize the generated asset tree. The browser marketing suite intercepts every request, including simulated configuration failure, 503, 403, corrected ZIP, close during a pending request and late confirmation. The launch suite uses synthetic transports for rejection, overload, outage and uncertain response. The staff suite checks a customer without a property and subsequent address entry. Timings are observations on synthetic data. No production notification is authorized by these commands. Windows Chromium desktop and mobile compare reference pixels. Other platforms still run functional and axe gates.
+
 ### Statewide website update · 2026-12-16
 
 Run npm run test:browser after build. The marketing spec intercepts all requests on an isolated test origin and checks territory, phone-only and combined contacts, proof refresh, retries and keyboard gallery controls. Staff tests cover email-only, address persistence, consent, outbox, CMS approval, preview, unpublishing and restoration. Keep live checks read-only. Native SMS routing, keyboard zoom and autofill still need devices. See [coverage, SEO and rollback](STATEWIDE.md).

@@ -1,5 +1,7 @@
 # Cleanbury Platform
 
+For the active commercial scope start with [release readiness](docs/RELEASE_READINESS.md), [operations](docs/RUNBOOK.md) and [recovery](docs/DISASTER_RECOVERY.md). The following internal milestones describe isolated environments. The limited production exception covers the website, request handling, Owner CRM and delivery only.
+
 The [financial module](docs/FINANCIAL_MODULE.md) is released internally in v0.12.0. Start the [scanner](docs/SECURITY.md) before using the private media workflow. Financial delivery is disabled.
 
 The [Technician Portal](docs/TECHNICIAN_PORTAL.md) ships internally in v0.11.0 for synthetic local use. Checklist contents remain provisional.

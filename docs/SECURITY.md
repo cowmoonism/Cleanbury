@@ -1,5 +1,9 @@
 # Security requirements and verification plan
 
+## Hosted exception
+
+Apply [the restricted production allowlist](ADR/0007-limited-launch.md) before interpreting earlier local-only notes. Compare the server checks and negative suites against [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/). Internal review only. Keep the CLI override while Prisma config pins an affected version per [the upstream advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw). Re-evaluate on upgrade with a clean strict install, audit, migration, recovery and build tests.
+
 ### Statewide website update · 2026-12-16
 
 Only reviewed static WebP derivatives enter public assets. Pair IDs and service scope are fixed. Keep the live CMS role disabled, the existing quarantine boundaries intact and originals outside the repository. ZIP hints never authorize requests. Proof renewal obtains a new timed challenge before retry with the same idempotency key. Never log customer fields or proofs. See [coverage, SEO and rollback](STATEWIDE.md).

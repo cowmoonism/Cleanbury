@@ -1,5 +1,24 @@
 # Recovery plan and acceptance drill
 
+## Hosted exception and continuity plan · December 2026
+
+For loss of the provider the accepted objectives are **24 hours RPO** and **4 hours RTO from detection**. Earlier targets below were proposals. They are not guarantees. A powered-off workstation can violate both. Monitor actual verified archive age separately from recovery time. The database drill excludes service reconstruction, credentials, DNS and validation.
+
+The scheduled backup checks every 15 minutes for a daily export after local 02:00. An encrypted file uses AES-256-GCM with RSA-OAEP wrapping. Verify the SHA-256 sidecar then authenticate on decryption. Review retention at day 29, keep independent exports up to 30 days. This is a manual review, not automatic erasure. Protect the current private recovery file offline apart from the phrase. Keep old keys for their matching archives. Keep the sealed application recovery bundle separately. Never place secrets or export links in tickets.
+
+For an approved drill use the latest authenticated archive, bounded safe extraction, an ephemeral read-only PostgreSQL 17 container with tmpfs and no network, no application, jobs, SMS, mail or worker. Restore with constraints. Check completed migrations, tables, owners with MFA, counts, publication, revisions, relationships and queue outcomes. Record elapsed time and aggregate discrepancies only. Discard the container. Test grants separately because portable restore omits ownership and privileges. Never load a live backup into development.
+
+For an incident preserve writes and establish a cutoff. Confirm the restore decision with the owner. Obtain authorization before paid recovery resources or cutover. Recreate separate protected roles and credentials inside the provider. Validate restored content, access and reconciliation of post-cutoff leads before enabling writes. Reconcile uncertain deliveries individually before starting a worker. Preserve the old database and backups.
+
+| Option | Monthly increment (USD, before usage and taxes) | Security, reliability and recovery work |
+|---|---|---|
+| Existing PC | 0 in new hosting | Encrypted off-provider export. Manual key custody and rotation. Requires PC, power, network and scheduling. Medium recovery effort. |
+| [Render PITR](https://render.com/docs/postgresql-backups) | Included on paid DB. Separate recovered instance can cost extra | Hobby three-day window. Managed and quick to initiate but same account failure domain. Test access and grants before cutover. |
+| [R2 Standard](https://developers.cloudflare.com/r2/pricing/) with existing uploader | 0 within 10 GB-month and operation allowances | Independent encrypted objects with write-only scoped credentials, retention locks and separate read access. PC still schedules. Low volume today, check rate and operation allowances before enrollment. |
+| [Render scheduled job](https://render.com/docs/cronjobs) plus independent storage | Minimum 1 per month plus usage and storage | Daily encrypted export without the PC. Provider outage can still prevent new copies. Use a scoped export key, public encryption key only, restricted object writes and an external age alarm. Medium setup. |
+
+Recommended staged change after approval: independent bucket and restricted writer, parallel daily copies, compare checksums and restore one object with offline custody. Add a scheduled runner, missed-run alert outside Render, then observe during a PC outage before retiring any local schedule. Review storage growth, access logs and costs monthly. No option provisioned by this plan.
+
 Only isolated synthetic databases are authorized here. Production recovery objectives
 are proposals for the owner (B-10). Aim for at most one hour of lost writes (RPO)
 and four hours to restore service (RTO). Propose daily encrypted off-host base

@@ -1,5 +1,16 @@
 # Website and worker operations
 
+## Current limited production operations
+
+Use this as the operating and incident runbook. Earlier local procedures still apply to isolated work only. [Release and rollback](RELEASE_READINESS.md) · [Recovery](DISASTER_RECOVERY.md). Baseline hosting is USD 21.50 monthly before tax and metered extras per [Render](https://render.com/pricing). Never change capacity, DNS or credentials as a diagnostic step.
+
+- Each day verify HTTPS, intake availability without submitting, CRM queue, deployment state and latest encrypted backup. Reconcile requests against notifications. Review incomplete inquiries after 90 days and logs after 30 days with the owner. No bulk deletes.
+- Each minute the local health job checks the home page, health, delivery and resource metrics. A 204 on delivery means the heartbeat is fresh and no overdue or failed delivery meets the SQL alarm criteria. It does not count every queued request. A single instance turnover near a confirmed deployment may be transient. Check events, both health endpoints and the new metrics window. Verify automatic clearing after the ten-minute lookback. Treat repeat turnover, missing metrics, failures or persistent symptoms as incidents even during rollout.
+- Escalate repeated 5xx or 429, failed delivery, missed heartbeat, disk at 70%, sustained CPU or memory above 80%, growing connections, stale backup or a missed monitor run. Begin backup investigation before 24 hours even though the existing stale alarm fires after 26. Check certificate renewal monthly. Review burst CPU and queue age before expanding traffic. Check pool pressure, expensive queries and limits before proposing paid changes.
+- For availability regressions record UTC onset, safe status codes and deployed revision. Check Render events and DB availability. Roll back only a confirmed faulty Web change. For Telegram failures use CRM as the source of truth. Check the worker and recipient, then reconcile any prior receipt before manual retry. If a lead seems absent, search privately by reference and time before considering resubmission.
+- For suspected exposure contain the affected path, notify the owner privately, preserve redacted audit evidence and assess affected records and legal obligations. Obtain authorization for secret rotation or recovery. Revoke affected sessions when authorized. Reverify MFA, permissions and backups. Document closure and review the timeline. No emergency bypass.
+- Move availability and TLS checks to an independent always-on location after approval. Monitor missed signals as well as 5xx and delivery status. Use a separate alert route from the bot and Render. Keep protected metrics and recovery jobs separate from public probes. Validate notification receipt with a synthetic failure before retiring the PC.
+
 ## v0.9 local update
 
 Stop this demo's worker and web process. Verify a fresh encrypted backup by restoring

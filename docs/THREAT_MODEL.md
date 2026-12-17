@@ -1,5 +1,9 @@
 # Initial threat model
 
+## Receipt ambiguity
+
+A lost browser response can conceal a committed write. Preserve the same serialized body and key in memory across a dialog close. Keep the reference visible if the first response arrives late. Changed input or a new tab is a separate operation. Before retrying outside the same page check CRM. The outbox isolates failed delivery from the lead commit. Treat lost provider responses and expired leases as reconciliation cases. Never infer that a failure means nothing was received.
+
 ## Technician Portal
 
 | Threat | Mitigation and evidence | Residual |

@@ -1,5 +1,7 @@
 # Actionable tasks
 
+The public launch has moved into [stabilization](RELEASE_READINESS.md). Keep individual device, recovery, finance and capacity gates in [the debt register](TECH_DEBT.md). Historical launch tasks below are not authorization to change production.
+
 ### Statewide website update · 2026-12-16
 
 Release the reviewed web projection only. Verify 30 pages plus legal routes, HTTPS, asset hashes, intake configuration, worker, backup health and protected CI. Capture owner evidence locally without customer or admin data. See [coverage, SEO and rollback](STATEWIDE.md).

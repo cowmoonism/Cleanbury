@@ -1,5 +1,9 @@
 # Cleanbury • Аудит публичного сайта
 
+## Acceptance follow-up · December 2026
+
+See [current scope and evidence](RELEASE_READINESS.md). A repeat check covered the deployed projection, link map, sitemap and contact actions. CB-14, CB-15 and CB-19 have implementation and regression evidence. A separate failure case, losing service and ZIP across modal retry, is tracked as TD-040. Physical device verification remains separate.
+
 ### Statewide website update · 2026-12-16
 
 Scope includes all public and legal routes. Compare keyboard, narrow layouts, pricing, coverage, indexed routes and project evidence. Independent review here is a new user-journey and code check by the implementer. No third-party certification. Owner evidence stays offline. Local events cleanbury:click_call, click_sms, estimate_open, estimate_submit, lead_created, gallery_open, zip_check and zip_check_success carry no payload and have no collector. Only a confirmed reference signals acceptance. Contact clicks indicate intent only. See [coverage, SEO and rollback](STATEWIDE.md).
