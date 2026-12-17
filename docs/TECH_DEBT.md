@@ -118,5 +118,5 @@ application/rollback probe, build and full CI. Keep it if any condition fails.
 ## Public website hotfix, 2026-12-16
 
 - TD-038 P2. The owner reproduced iOS focus zoom with 12px fields. Add a real Safari device gate for keyboard, autofill, safe areas, rotation and pinch zoom before each future form release. Browser geometry checks now cover the 16px minimum and scroll restoration but cannot reproduce the native keyboard.
-- TD-039 P2. Generic inquiry descriptions provide little guidance across secondary service pages. Obtain approved, distinct scope and access details from the owner before replacing the shared copy. Do not invent prices or local offices.
+- TD-039 P2. Contextual estimate prompts now replace the generic introductions. Obtain approved, distinct examples of scope and access from the owner before expanding the secondary service pages. Do not invent prices or local offices.
 - TD-003 follow-up. Keep the original static demonstration isolated. Test the rendered public footer and restricted projection independently of the source HTML. Roll back only Web to the last healthy reviewed commit if readiness, intake or links regress. Preserve the database, outbox, environment and Worker.

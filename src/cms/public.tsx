@@ -40,6 +40,36 @@ const attr: Fields = {
   "stroke-width": "strokeWidth",
   maxlength: "maxLength",
 };
+// Replace only the shared legacy prompt. Published edits take precedence.
+const legacyPrompt =
+  "Contact Cleanbury to discuss your system, access and service requirements.";
+const prompts: Record<string, string> = {
+  "duct-repair":
+    "Which rooms are affected? Tell us about any loose connections or visible damage.",
+  blower:
+    "Tell us where the air handler is located and when the blower was last serviced, if known.",
+  cap: "Tell us whether the chimney cap is missing, loose or damaged and how many flues you have.",
+  "chimney-repair":
+    "Describe the damage you noticed and where it appears on the chimney.",
+  waterproof:
+    "Tell us where you noticed moisture and whether it appears after rain.",
+  "commercial-duct":
+    "Share the building type, approximate floor area and number of HVAC systems.",
+  "bird-guard":
+    "Where does the dryer vent exit the building? Let us know if a guard is already installed.",
+  deep: "Tell us about long drying times, the length of the vent run and any previous cleaning.",
+  "dryer-install":
+    "Is this a new dryer location or a replacement vent? Describe the route to the outside.",
+  "dryer-repair":
+    "Tell us where the vent runs and which sections appear loose or damaged.",
+  coil: "Tell us where the indoor unit is located and what prompted your cleaning request.",
+  fireplace:
+    "Describe the type of fireplace, how often you use it and when it was last cleaned.",
+  hvac: "Which parts of your HVAC system need attention? Include the number of units and their locations.",
+  filter:
+    "Share the filter size and quantity if known, and tell us where the filters are located.",
+  uv: "Tell us about your HVAC equipment and whether you already have a UV unit installed.",
+};
 function properties(input: Fields, biz: Fields) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) {
@@ -140,8 +170,10 @@ export function Website({
   const seo = site["SEO/" + slug],
     page = site["Pages/" + slug],
     biz = site[settings];
-  const offers = keys(site, "Services").map((k) => site[k]);
-  const service = offers.find((row) => row.page === slug);
+  const serviceKeys = keys(site, "Services");
+  const offers = serviceKeys.map((k) => site[k]);
+  const serviceKey = serviceKeys.find((k) => site[k].page === slug);
+  const service = serviceKey ? site[serviceKey] : undefined;
   const media = (id: string) =>
     preview ? "/api/cms?image=" + id : "/api/images/" + id;
   const source = page.image ? page : service;
@@ -175,7 +207,14 @@ export function Website({
           : part,
       );
     if ("item" in part) {
-      const value = text(site[part.item][part.field]);
+      const published = text(site[part.item][part.field]);
+      const value =
+        online &&
+        published === legacyPrompt &&
+        part.item.startsWith("Services/") &&
+        ["description", "short description"].includes(part.field)
+          ? (prompts[part.item.slice("Services/".length)] ?? published)
+          : published;
       return part.original
         ? part.original.replace(part.original.trim(), () => value)
         : value;
@@ -386,13 +425,11 @@ export function Website({
   }
   const title = text(seo.title),
     description =
-      online &&
-      service &&
-      seo.description ===
-        "Contact Cleanbury to discuss your system, access and service requirements."
+      online && service && seo.description === legacyPrompt
         ? service.name +
           " in Connecticut, Massachusetts and Rhode Island. " +
-          text(seo.description)
+          (prompts[serviceKey?.slice("Services/".length) ?? ""] ??
+            text(seo.description))
         : text(seo.description);
   const businessId = origin + "/#business";
   const entity = !online
