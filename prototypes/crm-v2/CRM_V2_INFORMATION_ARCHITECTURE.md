@@ -27,3 +27,13 @@ Global search via slash or the search button covers names, contact details, addr
 - A job groups visits, approved extras and related documents. A completed visit can leave a job open. A closed job can still have unpaid invoices. History and estimates are distinct from current balances.
 - Keep the pipeline click-based. Moving cards by drag would obscure validation, keyboard operation and the moment of commitment. Moving a visit uses a validated scheduling form.
 - Show all small synthetic queues. Server pagination, personal saved filters and bulk actions require separate design if the queue grows.
+
+## Revision 2 · data ownership
+
+The lead owns the original request. The customer owns contact details and reusable properties. Booking copies the selected property into a job snapshot. Linking a customer retains working address and scope. Explicit replacement clears the old quote and verification. A job owns current scope and the visit owns performance and appointment history. An estimate or invoice has its own historical amounts. The lead links to the current job and separately displays its approved outcome.
+
+A qualified lead can have a job awaiting scheduling. Confirming the appointment sets Booked. Cancelling the visit returns the job to scheduling. Cancelling the whole job leaves history and offers reschedule, qualification or loss. Booking history and current activity have different denominators. The report uses lead creation for qualification and lifetime conversion, job creation for job volume, first confirmation for appointment counts, close date for completions, issue date for positive fully settled jobs and transaction date for cash. Reassigning a slot retains its ID. Rebooking after cancellation creates a new visit. Unconfirmed locations demand a fresh decision.
+
+The 13 TSX files share a single local bundle. app contains shell, shared controls and navigation. dashboard, leads, booking, calendar, jobs, customers, finance, reports and dialogs render views. model contains Eastern conversion, price and field rules. fixtures generates samples. state owns persistence reads, scheduling predicates and projections. The shell serializes saves with Web Locks when available, checks the previous snapshot and pauses on stale or failed writes. Without Web Locks the check alone cannot eliminate races. The clock starts at 11:45 AM Eastern on a working day. Switching to live time does not regenerate data.
+
+The demo uses its own origin, port 17863, and key cleanbury.lab.v2.r2. Reset explicitly replaces local records. Keep the prior demo isolated. Roll back for comparison by opening 75ef6a5 on 17862, without migrating any browser records.

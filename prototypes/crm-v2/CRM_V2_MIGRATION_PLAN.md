@@ -22,3 +22,12 @@ Prefer additive nullable columns and new append-only events. Test against synthe
 - P1 before pilot. Split the combined TSX compilation unit into typed view models and commands. Add strict type checks, field-level errors, interrupted-form recovery, concurrency handling, safe timezone conversion, complete empty/loading/error behavior and accessibility tests on physical devices.
 - P1 before reports. Resolve job versus visit attribution, discounts on mixed estimates, time and expense approvals, refund semantics and task retention. Validate performance under the existing service limits.
 - P2 after measured demand. Consider saved searches, pagination, multi-stop optimization or larger team tools. No new vendor or charge is assumed.
+
+## Revision 2 · debt before implementation
+
+1. Keep the presentation experiment separate. The small build script concatenates TSX in order and transpiles without semantic checks. Split the large dialog dispatcher by command and use real module exports before reuse. Preserve keyboard focus and the six booking sections.
+2. Define opaque lead, job, visit, property, document and receipt IDs. Type money as integer cents plus currency, local dates separately from UTC instants, and use discriminated unions for appointment, document, payment and refusal transitions. Mark historical snapshots readonly.
+3. Replace untyped state and optional lookups with validated projection schemas, typed selectors and exhaustive command handlers. Enable strict, noUncheckedIndexedAccess and exactOptionalPropertyTypes with tsc --noEmit. Add compile-time negative cases and server contract tests.
+4. Treat all browser state as disposable. Use authenticated server projections, ownership checks, transactional locks, server time, request idempotency and expected versions. Reconcile stale tabs without overwriting another edit. No demo import. Recheck DST, workday rules, lead cancellation and appointment reassignment under concurrency.
+5. Have the owner and finance reviewer approve credit versus reversal, void and replacement, tax configuration and report definitions before any real money workflow. Review address coverage and manual exceptions separately. Keep current production behavior unchanged.
+6. Repeat with operators on physical iOS and Android devices and assistive technology. Test viewport occlusion, long translations, back navigation with unsaved input and recovery after quota failure. Obtain separate approval before any integration.

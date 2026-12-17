@@ -19,3 +19,7 @@ Use Title for a single screen heading. Card, JobList, Schedule, PersonRow and Do
 Field wraps native inputs, selects, dates and times. The local browser controls picker appearance. The phone field keeps digit positions across formatting and deletion. Quote explains pricing as scope changes. Tabs expose pressed state. Tag and text pair color with meaning. Role preview routes restrict navigation. Native dialog hosts the drawer and its confirmation actions. Forms show a focused alert for invalid entries and a status message after save. Empty lists explain missing data. Initial HTML includes an opening state. Network wait and retry states require real contracts later.
 
 Mobile controls use larger buttons and a bottom safe-area allowance. Complete Work remains close to the thumb on long checklists. Test touch, zoom, screen-reader announcements, native keyboards, autofill and reduced viewport height on physical devices before reuse. A clean automated scan is only one accessibility signal.
+
+## Revision 2 booking
+
+Preserve the existing typography and colors. On narrow screens collapse complete contact and property groups into editable summaries. Keep selected services visible. Add Service reveals the longer list. The primary action uses bottom safe area and visual viewport offsets. Very short layouts keep the action in flow. Validation opens the relevant section and focuses the alert. The Eastern clock is an explicit control in the context row.
