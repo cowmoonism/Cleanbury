@@ -25,6 +25,8 @@ type Edit = {
   visit?: Visit;
   job?: Job;
   history?: Board["events"];
+  checklist?: Board["checklist"];
+  report?: Board["report"];
   status?: string;
 };
 const modes = {
@@ -144,6 +146,8 @@ export function Dispatch({
         kind: "Visit details",
         visit: details.visits[0],
         history: details.events,
+        checklist: details.checklist,
+        report: details.report,
       });
     } catch {
       setError("Could not open this visit. Refresh the schedule.");
@@ -848,6 +852,19 @@ export function Dispatch({
                     <br />
                     {v.address}
                   </p>
+                  {!field &&
+                    !["COMPLETED", "NO_SHOW", "CANCELLED"].includes(
+                      v.stage,
+                    ) && (
+                      <p>
+                        <a href={"/admin/crm/properties/" + v.propertyId}>
+                          {v.confirmed
+                            ? "Address confirmed"
+                            : "Confirm Service Address"}
+                        </a>
+                        {!v.confirmed && " · Review before travel."}
+                      </p>
+                    )}
                   <p>{v.instructions}</p>
                   <p>{v.notes}</p>
                   {v.preference && <p>Customer preference · {v.preference}</p>}
@@ -871,6 +888,118 @@ export function Dispatch({
                       </a>
                     </p>
                   )}
+                  {v.own && edit.checklist?.length ? (
+                    <form
+                      method="post"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const f = new FormData(e.currentTarget),
+                          list = edit.checklist!;
+                        const results = list
+                          .flatMap((t) => t.items)
+                          .map((_, i) => ({
+                            result: String(f.get("result" + i)),
+                            comment: String(f.get("comment" + i)),
+                            photo: "",
+                          }));
+                        const report = {
+                          results,
+                          services: f.getAll("done"),
+                          notes: f.get("notes"),
+                          incomplete: f.get("incomplete"),
+                          problems: "",
+                          suggestions: [],
+                        };
+                        void save("submitWork", {
+                          ...version,
+                          templates: JSON.stringify(list.map((t) => t.version)),
+                          report: JSON.stringify(report),
+                        });
+                      }}
+                    >
+                      <h3>Complete Field Work</h3>
+                      {edit.checklist.map((t) => (
+                        <label key={t.code} className="crew">
+                          <input type="checkbox" value={t.code} name="done" />
+                          {t.name} performed
+                        </label>
+                      ))}
+                      {edit.checklist
+                        .flatMap((t) => t.items)
+                        .map((item, i) => (
+                          <fieldset key={i}>
+                            <legend>{item.label}</legend>
+                            <label>
+                              Result
+                              <select
+                                name={"result" + i}
+                                required={item.required}
+                              >
+                                <option value="">Choose result</option>
+                                {["Done", "Not done", "Not applicable"].map(
+                                  (s) => (
+                                    <option key={s}>{s}</option>
+                                  ),
+                                )}
+                              </select>
+                            </label>
+                            <label>
+                              Comment for skipped or incomplete items
+                              <input name={"comment" + i} maxLength={500} />
+                            </label>
+                          </fieldset>
+                        ))}
+                      <label>
+                        Work performed
+                        <textarea name="notes" required maxLength={1000} />
+                      </label>
+                      <label>
+                        Unable to complete / return visit required
+                        <textarea name="incomplete" maxLength={1000} />
+                      </label>
+                      <button disabled={busy}>Complete Field Work</button>
+                    </form>
+                  ) : null}
+                  {v.own && edit.report && (
+                    <form
+                      method="post"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void save("approveMyWork", {
+                          ...version,
+                          confirm: "yes",
+                        });
+                      }}
+                    >
+                      <h3>Review your work</h3>
+                      <p>{edit.report.notes}</p>
+                      <p>{edit.report.incomplete}</p>
+                      <p>
+                        Performed: {edit.report.services.join(", ") || "None"}
+                      </p>
+                      {edit.report.results.map((r, i) => (
+                        <p key={i}>
+                          {edit.checklist?.flatMap((t) => t.items)[i]?.label} ·{" "}
+                          {r.result || "Optional"} {r.comment}
+                        </p>
+                      ))}
+                      <label className="crew">
+                        <input type="checkbox" required />I reviewed my report.
+                        Complete this visit only. The job stays open.
+                      </label>
+                      <button disabled={busy}>Approve My Work</button>
+                    </form>
+                  )}
+                  {restricted &&
+                    !v.own &&
+                    ["IN_PROGRESS", "PAUSED", "ARRIVED", "EN_ROUTE"].includes(
+                      v.stage,
+                    ) && (
+                      <p>
+                        Owner assignment required. Link your actual profile
+                        under Technicians and confirm the service address.
+                      </p>
+                    )}
                   <div className="buttons">
                     {!field && ["SCHEDULED", "CONFIRMED"].includes(v.stage) && (
                       <>
@@ -907,7 +1036,11 @@ export function Dispatch({
                             open({ kind: "Change status", visit: v, status: s })
                           }
                         >
-                          {s === "CANCELLED" ? "Cancel visit" : pretty(s)}
+                          {s === "IN_PROGRESS" && v.own && v.stage === "ARRIVED"
+                            ? "Start Visit"
+                            : s === "CANCELLED"
+                              ? "Cancel visit"
+                              : pretty(s)}
                         </button>
                       ))}
                   </div>
@@ -1024,6 +1157,13 @@ export function Dispatch({
                   </small>
                   <fieldset>
                     <legend>Technicians · leave blank for unassigned</legend>
+                    {data.operator && !data.ownerProfile && (
+                      <p>
+                        Link My Owner account to your profile under{" "}
+                        <a href="/admin/crm/technicians">Technicians</a> and set
+                        working hours to assign yourself.
+                      </p>
+                    )}
                     {data.team
                       .filter((x) => x.enabled)
                       .map((x) => (
@@ -1034,6 +1174,7 @@ export function Dispatch({
                             value={x.id}
                             defaultChecked={v?.crew.some((a) => a.id === x.id)}
                           />
+                          {x.id === data.ownerProfile ? "Assign to me · " : ""}
                           {x.name} · {x.regions}
                         </label>
                       ))}

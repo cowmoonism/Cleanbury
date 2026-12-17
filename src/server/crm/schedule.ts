@@ -1,4 +1,7 @@
 import "server-only";
+import { operatorEnabled, ownerWork, restrictedCRM } from "./operator.ts";
+import { verified, siteFields, complete } from "./site.ts";
+import { templates } from "./checklist.ts";
 import { record } from "./field-log.ts";
 import { createHash } from "node:crypto";
 import type { Tx } from "../staff/runtime.ts";
@@ -15,9 +18,9 @@ import {
   openStages,
   hours,
 } from "../../crm/time.ts";
-import { check, fields, id, Invalid } from "./mutations.ts";
+import { check, fields, id, Conflict } from "./mutations.ts";
 
-export class Conflict extends Invalid {}
+export { Conflict };
 function requireFree(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Conflict(message);
 }
@@ -45,7 +48,13 @@ export const employee = {
 };
 export const present = {
   active: true,
-  OR: [{ userId: null }, { user: employee }],
+  OR: [
+    { userId: null },
+    { user: employee },
+    ...(operatorEnabled()
+      ? [{ user: { ...employee, role: "OWNER" as const } }]
+      : []),
+  ],
 };
 export const rules = {
   where: { removed: null },
@@ -192,6 +201,16 @@ export async function writeSchedule(
     });
     await tx.recordNote.create({ data: { activityId: a.id, body } });
   }
+  if (action === "submitWork" || action === "approveMyWork") {
+    const result = await ownerWork(tx, actor, role, action, b);
+    await audit(
+      "jobs",
+      result.jobId,
+      "visit_status",
+      result.id + " " + result.summary,
+    );
+    return result.id;
+  }
   if (action === "profile" || action === "hours") {
     const create = action === "profile" && !b.id;
     if (action === "profile") authorize(leadsTeam(role));
@@ -217,7 +236,13 @@ export async function writeSchedule(
             t?.userId === b.userId,
         );
         await tx.user.findFirstOrThrow({
-          where: { id: b.userId, ...employee },
+          where: {
+            id: b.userId,
+            ...employee,
+            ...(operatorEnabled() && actor === b.userId && role === "OWNER"
+              ? { role: "OWNER" }
+              : {}),
+          },
           select: { id: true },
         });
         requireFree(
@@ -430,7 +455,12 @@ export async function writeSchedule(
     where: { id: jobId },
     select: {
       stage: true,
-      property: { select: { customer: { select: { archivedAt: true } } } },
+      property: {
+        select: {
+          ...siteFields,
+          customer: { select: { archivedAt: true, phone: true, email: true } },
+        },
+      },
     },
   });
   requireFree(
@@ -448,6 +478,49 @@ export async function writeSchedule(
       "This status change is unavailable.",
     );
     if (field) authorize(fieldSteps.includes(b.status));
+    if (!["CANCELLED", "NO_SHOW", "PAUSED"].includes(b.status)) {
+      check(
+        complete(job.property) &&
+          !!(job.property.customer.email || job.property.customer.phone),
+        "Please enter the complete service address before confirming this appointment.",
+      );
+      check(
+        verified(job.property),
+        b.status === "CONFIRMED"
+          ? "Please confirm the service address before confirming this appointment."
+          : "Please confirm the service address before starting this visit.",
+      );
+    }
+    if (b.status === "IN_PROGRESS") {
+      const assigned = await tx.technician.findMany({
+        where: { id: { in: previous } },
+        select: { userId: true, user: { select: { role: true } } },
+      });
+      const own =
+        role === "OWNER" &&
+        operatorEnabled() &&
+        assigned.length === 1 &&
+        assigned[0].userId === actor;
+      check(
+        own ||
+          (!restrictedCRM() &&
+            assigned.some((t) => t.user?.role === "TECHNICIAN")),
+        "Assign a linked technician or enable Owner-Operator and assign only yourself before starting.",
+      );
+      if (own) {
+        const list = await templates(
+          tx,
+          await tx.jobLine.findMany({
+            where: { jobId },
+            select: { name: true, serviceCode: true },
+          }),
+        );
+        check(
+          !list.some((t) => t.items.some((i) => i.photo)),
+          "A required photo cannot be collected in Owner mode. Review the checklist before starting.",
+        );
+      }
+    }
     check(
       previous.length || b.status === "CANCELLED",
       "Assign a technician first.",
@@ -499,7 +572,13 @@ export async function writeSchedule(
         where: { id: old.id, version: old.version },
         data: {
           ...s,
-          stage: changed || !crew.length ? "SCHEDULED" : old.stage,
+          stage:
+            changed ||
+            !crew.length ||
+            !verified(job.property) ||
+            previous.join() !== crew.join()
+              ? "SCHEDULED"
+              : old.stage,
           version: { increment: 1 },
         },
       })
