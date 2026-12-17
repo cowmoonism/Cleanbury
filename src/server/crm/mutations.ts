@@ -1,4 +1,6 @@
 import "server-only";
+import { changeSite, complete, proof } from "./site.ts";
+import { uniqueServices } from "./money.ts";
 import { heldServices } from "../launch.ts";
 import { openStages } from "../../crm/time.ts";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
@@ -8,6 +10,7 @@ import type { Tx } from "../staff/runtime.ts";
 import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
 
 export class Invalid extends Error {}
+export class Conflict extends Invalid {}
 export function check(
   ok: unknown,
   message = "Check the submitted fields.",
@@ -172,18 +175,46 @@ export async function mutate(
       });
       return existing;
     }
+    if (action === "edit" || action === "confirmSite") {
+      const k = id(b.id);
+      const changed = await changeSite(
+        tx,
+        actor,
+        k,
+        customerId,
+        b.version,
+        action === "edit" ? address(b) : undefined,
+      );
+      const event = await audit(
+        "properties",
+        k,
+        action === "edit" ? "edited" : "snapshot",
+      );
+      if (changed || action === "confirmSite")
+        await tx.recordNote.create({
+          data: {
+            activityId: event.id,
+            body: changed
+              ? "Address changed. Future appointments need confirmation."
+              : "Service address confirmed at property revision " + b.version,
+          },
+        });
+      return k;
+    }
     const data = address(b);
-    const prop =
-      action === "edit"
-        ? await tx.property.update({
-            where: { id: id(b.id), customerId, archivedAt: null },
-            data,
-            select: { id: true },
-          })
-        : await tx.property.create({
-            data: { customerId, ...data },
-            select: { id: true },
-          });
+    if (action === "convert")
+      check(
+        complete(data),
+        "Please enter the complete service address before confirming this appointment.",
+      );
+    const prop = await tx.property.create({
+      data: {
+        customerId,
+        ...data,
+        ...(action === "convert" ? proof(actor, 1) : {}),
+      },
+      select: { id: true },
+    });
     await audit(
       "properties",
       prop.id,
@@ -196,6 +227,7 @@ export async function mutate(
     propertyId: string,
     codes: string[],
     leadId?: string,
+    intent?: { createdBy: string; requestKey: string; digest: string },
   ) {
     check(
       role !== "DISPATCHER" &&
@@ -205,6 +237,7 @@ export async function mutate(
           !codes.some((code) => heldServices.includes(code))) &&
         new Set(codes).size === codes.length,
     );
+    uniqueServices(codes);
     const at = new Date();
     const selected = await tx.service.findMany({
       where: { code: { in: codes }, active: true },
@@ -233,7 +266,7 @@ export async function mutate(
       return { name: entry.name, serviceCode: entry.code, ...entry.prices[0] };
     });
     const saved = await tx.job.create({
-      data: { reference: ref("JB"), customerId, propertyId, leadId },
+      data: { reference: ref("JB"), customerId, propertyId, leadId, ...intent },
       select: { id: true },
     });
     await tx.jobLine.createMany({
@@ -331,13 +364,45 @@ export async function mutate(
   }
   const propertyKeys = locationKeys + " sizeSqFt hvac dryer chimney access";
   if (entity === "properties") {
-    check(action === "edit" || action === "create");
-    fields(b, propertyKeys + " customerId" + (action === "edit" ? " id" : ""));
+    check(["create", "edit", "confirmSite"].includes(action));
+    fields(
+      b,
+      action === "confirmSite"
+        ? "id version customerId"
+        : propertyKeys +
+            " customerId" +
+            (action === "edit" ? " id version" : ""),
+    );
     await active(b.customerId);
     return place(b.customerId);
   }
   if (entity === "jobs" && action === "create") {
-    fields(b, "customerId propertyId codes leadId");
+    fields(b, "customerId propertyId codes leadId requestKey");
+    check(role !== "DISPATCHER" && b.codes);
+    const requestKey = id(b.requestKey);
+    const digest = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "jobs.create",
+          actor,
+          b.customerId,
+          b.propertyId,
+          b.leadId || null,
+          b.codes.split(",").sort(),
+        ]),
+      )
+      .digest("hex");
+    const saved = await tx.job.findUnique({
+      where: { createdBy_requestKey: { createdBy: actor, requestKey } },
+      select: { id: true, digest: true },
+    });
+    if (saved) {
+      if (saved.digest !== digest)
+        throw new Conflict(
+          "This job request already exists with different details. Review the original job.",
+        );
+      return saved.id;
+    }
     await active(b.customerId);
     check(b.propertyId);
     await place(b.customerId, b.propertyId);
@@ -357,11 +422,60 @@ export async function mutate(
       b.propertyId,
       b.codes.split(","),
       b.leadId || undefined,
+      { createdBy: actor, requestKey, digest },
     );
   }
   const key = id(b.id);
+  if (entity === "leads" && ["edit", "assign", "convert"].includes(action)) {
+    const existing = await tx.lead.findUniqueOrThrow({
+      where: { id: key },
+      select: { status: true, work: { select: { version: true } } },
+    });
+    if (["CONVERTED", "LOST"].includes(existing.status)) throw Error();
+    if (String(existing.work?.version || 0) !== b.version)
+      throw new Conflict(
+        "This lead has been updated. Please review the latest information before saving.",
+      );
+    if (action === "edit") {
+      fields(b, "id version " + contactKeys + " " + locationKeys);
+      const clean = normalize(
+        {
+          firstName: b.firstName,
+          lastName: b.lastName,
+          email: b.email,
+          phone: b.phone,
+          street: b.street,
+          unit: b.unit,
+          city: b.city,
+          state: b.state,
+          zip: b.zip,
+          requestedCode: "duct",
+        },
+        { source: "demo", requestKey: randomUUID() },
+      );
+      check(
+        clean,
+        "Enter a name and valid phone or email. Check the address fields.",
+      );
+      const working = {
+        ...contact(b),
+        street: clean.street || "",
+        unit: clean.unit || "",
+        city: clean.city || "",
+        state: clean.state || "",
+        zip: clean.zip || "",
+      };
+      await tx.leadWork.upsert({
+        where: { leadId: key },
+        create: { leadId: key, working },
+        update: { working, version: { increment: 1 } },
+      });
+      await audit(entity, key, "edited");
+      return key;
+    }
+  }
   if (action === "status") {
-    fields(b, "id status");
+    fields(b, "id status from");
     const lead = entity === "leads";
     const old = lead
       ? (
@@ -380,6 +494,15 @@ export async function mutate(
       transitions[old]?.includes(b.status),
       "This status change is unavailable. Refresh the record.",
     );
+    if (!lead && old !== b.from)
+      throw new Conflict(
+        "This job changed. Refresh before changing its status.",
+      );
+    if (lead && b.status === "LOST")
+      await tx.leadWork.updateMany({
+        where: { leadId: key },
+        data: { followUp: null, version: { increment: 1 } },
+      });
     if (!lead && ["CANCELLED", "COMPLETED"].includes(b.status))
       check(
         !(await tx.visit.count({
@@ -421,7 +544,7 @@ export async function mutate(
     return key;
   }
   if (action === "assign") {
-    fields(b, "id assigneeId followUp");
+    fields(b, "id assigneeId followUp version");
     await tx.lead.findFirstOrThrow({
       where: { id: key, status: { in: ["NEW", "CONTACTED", "QUALIFIED"] } },
       select: { id: true },
@@ -442,7 +565,7 @@ export async function mutate(
     await tx.leadWork.upsert({
       where: { leadId: key },
       create: { leadId: key, ...values },
-      update: values,
+      update: { ...values, version: { increment: 1 } },
     });
     await audit(entity, key, "assignment");
     return key;
@@ -450,7 +573,7 @@ export async function mutate(
   check(action === "convert");
   fields(
     b,
-    "id customerId propertyId reviewed confirmed makeJob " +
+    "id version customerId propertyId reviewed confirmed makeJob " +
       contactKeys +
       " " +
       propertyKeys,
@@ -466,6 +589,10 @@ export async function mutate(
     where: { id: key, status: "QUALIFIED", customerId: null },
     data: { customerId, propertyId, status: "CONVERTED" },
     select: { id: true },
+  });
+  await tx.leadWork.updateMany({
+    where: { leadId: key },
+    data: { followUp: null, version: { increment: 1 } },
   });
   await audit(entity, key, "converted");
   if (b.makeJob === "yes")

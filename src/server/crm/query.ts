@@ -1,4 +1,6 @@
 import "server-only";
+import { siteFields, complete, verified } from "./site.ts";
+import { today } from "../../crm/time.ts";
 import { serviceFilter } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import {
@@ -17,14 +19,7 @@ import { check, fields, id } from "./mutations.ts";
 import type { LeadStatus, JobStage } from "../../../generated/prisma/client.ts";
 
 const person = { id: true, firstName: true, lastName: true } as const;
-const address = {
-  id: true,
-  street: true,
-  unit: true,
-  city: true,
-  state: true,
-  zip: true,
-} as const;
+const address = siteFields;
 const lead = {
   id: true,
   reference: true,
@@ -38,6 +33,8 @@ const lead = {
     select: {
       assigneeId: true,
       followUp: true,
+      version: true,
+      working: true,
       assignee: { select: { name: true } },
     },
   },
@@ -67,17 +64,31 @@ const leadRows = (
     lastName: string | null;
     requested: { name: string };
     status: string;
-    work: { assignee: { name: string } | null; followUp: Date | null } | null;
+    work: {
+      working: unknown;
+      assignee: { name: string } | null;
+      followUp: Date | null;
+    } | null;
   }[],
 ) =>
   r.map((l) => ({
     id: l.id,
     cells: [
       l.reference,
-      name(l),
+      l.work?.working
+        ? name(l.work.working as { firstName: string; lastName: string | null })
+        : name(l),
       l.requested.name,
       l.work?.assignee?.name || "Unassigned",
-      time(l.work?.followUp) || "—",
+      l.work?.followUp
+        ? time(l.work.followUp) +
+          " · " +
+          (time(l.work.followUp) < today()
+            ? "Overdue"
+            : time(l.work.followUp) === today()
+              ? "Due today"
+              : "Upcoming")
+        : "—",
     ],
     status: l.status,
   }));
@@ -190,7 +201,10 @@ export async function read(
         label: "Awaiting follow-up",
         area: "leads",
         count: await tx.lead.count({
-          where: { status: { in: ["CONTACTED", "QUALIFIED"] } },
+          where: {
+            status: { in: ["NEW", "CONTACTED", "QUALIFIED"] },
+            work: { followUp: { not: null } },
+          },
         }),
         filter: "FOLLOW_UP",
       },
@@ -334,14 +348,26 @@ export async function read(
         { source: search },
         { requested: { name: search } },
         { work: { assignee: { name: search } } },
+        ...(b.q
+          ? ["firstName", "lastName", "phone", "email"].map((k) => ({
+              work: {
+                working: {
+                  path: [k],
+                  string_contains: b.q,
+                  mode: "insensitive" as const,
+                },
+              },
+            }))
+          : []),
       ],
+      ...(filter === "FOLLOW_UP" ? { work: { followUp: { not: null } } } : {}),
       ...(filter === "WEBSITE_NEW"
         ? { status: "NEW" as const, source: "website" }
         : filter
           ? {
               status: {
                 in: (filter === "FOLLOW_UP"
-                  ? ["CONTACTED", "QUALIFIED"]
+                  ? ["NEW", "CONTACTED", "QUALIFIED"]
                   : [filter]) as LeadStatus[],
               },
             }
@@ -444,6 +470,7 @@ export async function read(
       id: true,
       reference: true,
       stage: true,
+      closedSite: true,
       property: { select: { ...address, customer: { select: person } } },
       items: { select: { name: true } },
     },
@@ -457,7 +484,7 @@ export async function read(
       cells: [
         j.reference,
         name(j.property.customer),
-        place(j.property),
+        j.closedSite || place(j.property),
         j.items.map((i) => i.name).join(", "),
       ],
       status: j.stage,
@@ -524,6 +551,13 @@ async function detail(
       customerId: l.customerId || "",
       propertyId: l.propertyId || "",
       requestedCode: l.requestedCode,
+      version: String(l.work?.version || 0),
+      ...Object.fromEntries(
+        Object.entries((l.work?.working || {}) as Data).map(([k, x]) => [
+          k,
+          x || "",
+        ]),
+      ),
     };
     v.facts = [
       ["Service", l.requested.name],
@@ -545,6 +579,20 @@ async function detail(
       ],
       ["Original message", l.comments || ""],
     ];
+    const w = v.fields;
+    v.subtitle = [w.firstName, w.lastName].filter(Boolean).join(" ");
+    w.addressState =
+      !w.street && !w.unit && !w.city
+        ? "Address missing"
+        : complete({
+              street: w.street,
+              city: w.city,
+              state: w.state,
+              zip: w.zip,
+              unit: w.unit,
+            })
+          ? "Address provided"
+          : "Address incomplete";
     if (l.source === "website") {
       const meta = await tx.websiteSubmission.findUnique({
         where: { leadId: key },
@@ -605,6 +653,7 @@ async function detail(
       select: {
         reference: true,
         stage: true,
+        closedSite: true,
         createdAt: true,
         updatedAt: true,
         property: { select: { ...address, customer: { select: person } } },
@@ -618,7 +667,7 @@ async function detail(
     v.fields = { status: j.stage };
     v.subtitle = name(j.property.customer);
     v.facts = [
-      ["Service address", place(j.property)],
+      ["Service address", j.closedSite || place(j.property)],
       ["Created", time(j.createdAt)],
       ["Last status update", time(j.updatedAt)],
     ];
@@ -633,7 +682,11 @@ async function detail(
         id: j.property.customer.id,
         label: name(j.property.customer),
       },
-      { area: "properties", id: j.property.id, label: place(j.property) },
+      {
+        area: "properties",
+        id: j.property.id,
+        label: j.closedSite || place(j.property),
+      },
     );
     if (j.lead)
       related.push({ area: "leads", id: j.lead.id, label: j.lead.reference });
@@ -677,6 +730,12 @@ async function detail(
       v.title = p.street;
       v.subtitle = name(p.customer);
       v.fields = {
+        version: String(p.version),
+        addressState: verified(p)
+          ? "Address confirmed"
+          : complete(p)
+            ? "Address provided"
+            : "Address incomplete",
         status: p.customer.archivedAt ? "ARCHIVED" : "ACTIVE",
         customerId: p.customer.id,
         street: p.street,
@@ -692,6 +751,15 @@ async function detail(
       };
       v.facts = [
         ["Address", place(p)],
+        [
+          "Verification",
+          v.fields.addressState +
+            " · v" +
+            p.addressVersion +
+            (p.confirmedAt
+              ? " · " + p.confirmedAt.toISOString().slice(0, 16) + " UTC"
+              : ""),
+        ],
         ["Size (sq ft)", v.fields.sizeSqFt],
         ["HVAC", p.hvac || ""],
         ["Dryer vent", p.dryer || ""],

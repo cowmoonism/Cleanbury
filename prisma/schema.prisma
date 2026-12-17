@@ -83,6 +83,11 @@ model Customer {
 }
 
 model Property {
+  version Int @default(1)
+  addressVersion Int @default(1)
+  confirmedVersion Int?
+  confirmedAt DateTime? @db.Timestamptz(3)
+  confirmedBy String?
   sizeSqFt   Int?
   hvac       String?   @db.VarChar(300)
   dryer      String?   @db.VarChar(300)
@@ -328,6 +333,8 @@ model Throttle {
 }
 
 model LeadWork {
+  version Int @default(1)
+  working Json?
   leadId     String    @id @db.Uuid
   lead       Lead      @relation(fields: [leadId], references: [id], onDelete: Restrict)
   assigneeId String?
@@ -423,6 +430,13 @@ model FinanceTax {
 }
 
 model Job {
+  revision Int @default(1)
+  provisional Json?
+  closedSite String?
+  createdBy String?
+  requestKey String? @db.Uuid
+  digest String?
+  @@unique([createdBy, requestKey])
   finance    FinanceDoc[]
   visits     Visit[]
   id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -656,6 +670,7 @@ model FieldTemplate {
 }
 
 model Visit {
+  closedSite String?
   entries      FieldEntry[]
   photos       FieldPhoto[]
   receipt      BookingReceipt?
@@ -694,4 +709,50 @@ model Assignment {
 
   @@index([technicianId, released])
   @@index([visitId, released])
+}
+
+model RunningCrew {
+ technicianId String @id @db.Uuid
+ visitId String @db.Uuid
+ @@index([visitId])
+}
+model ContactLog {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ leadId String @db.Uuid
+ actor String
+ outcome String
+ note String
+ nextStep String
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([leadId, createdAt])
+}
+model Callback {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ leadId String @db.Uuid
+ actor String
+ due DateTime @db.Timestamptz(3)
+ note String
+ version Int @default(1)
+ state String @default("Open")
+ operation String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ @@index([state,due])
+ @@index([leadId])
+}
+model CrmIntent {
+ actor String
+ key String @db.Uuid
+ digest String
+ result Json
+ @@id([actor,key])
+}
+model WorkAddition {
+ id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+ jobId String @db.Uuid
+ body String
+ cents Int
+ decision String @default("Proposed")
+ actor String
+ evidence String?
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@index([jobId])
 }

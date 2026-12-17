@@ -1,0 +1,135 @@
+import "server-only";
+import { local } from "../launch.ts";
+import type { Tx } from "../staff/runtime.ts";
+import type { Data } from "../../crm/shared.ts";
+import type { Report } from "../../crm/field.ts";
+import { templates, validateReport } from "./checklist.ts";
+import { record } from "./field-log.ts";
+import { check, Conflict, fields, id } from "./mutations.ts";
+import { siteFields, verified } from "./site.ts";
+
+export const operatorEnabled = () => process.env.OWNER_OPERATOR === "enabled";
+export const restrictedCRM = () =>
+  !local(process.env) ||
+  (process.env.APP_ENV === "test" && process.env.TEST_OWNER_SCOPE === "yes");
+
+export async function ownerWork(
+  tx: Tx,
+  actor: string,
+  role: string,
+  action: string,
+  b: Data,
+) {
+  if (!operatorEnabled() || role !== "OWNER") throw Error();
+  const submit = action === "submitWork";
+  fields(b, submit ? "id version report templates" : "id version confirm");
+  const v = await tx.visit.findFirstOrThrow({
+    where: { id: id(b.id) },
+    select: {
+      id: true,
+      stage: true,
+      version: true,
+      assignments: {
+        where: { released: null },
+        select: { technician: { select: { active: true, userId: true } } },
+      },
+      job: {
+        select: {
+          id: true,
+          stage: true,
+          items: {
+            select: { name: true, serviceCode: true },
+            orderBy: { serviceCode: "asc" },
+          },
+          property: {
+            select: {
+              ...siteFields,
+              customer: { select: { archivedAt: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (
+    v.assignments.length !== 1 ||
+    v.assignments[0].technician.userId !== actor ||
+    !v.assignments[0].technician.active
+  )
+    throw Error();
+  if (String(v.version) !== b.version)
+    throw new Conflict("Visit changed. Review the latest report.");
+  check(
+    !v.job.property.customer.archivedAt &&
+      ["OPEN", "IN_PROGRESS"].includes(v.job.stage) &&
+      verified(v.job.property),
+    "Review the job and confirm the service address first.",
+  );
+  let payload: object;
+  if (submit) {
+    check(v.stage === "IN_PROGRESS", "Start or resume this visit first.");
+    const list = await templates(tx, v.job.items);
+    check(
+      b.templates === JSON.stringify(list.map((t) => t.version)),
+      "Reload the current checklist.",
+    );
+    const report: Report = JSON.parse(b.report);
+    validateReport(report, list, [], true);
+    check(
+      report.notes.trim(),
+      "Describe the work performed or the reason for a return visit.",
+    );
+    payload = {
+      report,
+      templates: list,
+      photos: [],
+      operator: true,
+      from: v.stage,
+    };
+  } else {
+    if (
+      action !== "approveMyWork" ||
+      b.confirm !== "yes" ||
+      v.stage !== "SUBMITTED"
+    )
+      throw Error();
+    const entry = await tx.fieldEntry.findUniqueOrThrow({
+      where: { visitId_version: { visitId: v.id, version: v.version } },
+    });
+    if (
+      entry.actor !== actor ||
+      entry.action !== "submit" ||
+      !(entry.payload as { operator?: boolean }).operator
+    )
+      throw Error();
+    payload = {
+      from: v.stage,
+      selfApproval: true,
+      revision: v.version,
+      reason: "Owner explicitly approved own field work.",
+    };
+  }
+  const stage = submit ? "SUBMITTED" : "COMPLETED";
+  const next = await tx.visit.update({
+    where: { id: v.id, version: v.version },
+    data: {
+      stage,
+      version: { increment: 1 },
+      ...(!submit ? { finished: new Date() } : {}),
+    },
+  });
+  await record(tx, next, actor, submit ? "submit" : "approve", {
+    ...payload,
+    to: stage,
+    addressVersion: v.job.property.addressVersion,
+  });
+  return {
+    id: v.id,
+    jobId: v.job.id,
+    summary:
+      v.stage +
+      " to " +
+      stage +
+      (submit ? " · Owner field report" : " · Owner self-approval"),
+  };
+}

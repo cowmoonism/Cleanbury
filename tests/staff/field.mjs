@@ -95,6 +95,12 @@ export async function fieldSuite({
   await act(tech, "detail", { id, role: "OWNER" }, 400);
   await act(tech, "templates", {}, 403);
   await act(tech, "approve", { id }, 403);
+  await op(
+    tech,
+    "approveMyWork",
+    { id, version: String(own.version), confirm: "yes" },
+    403,
+  );
   await act(manager, "templates", {}, 403);
   const page = await pageFor(tech);
   await page.goto(origin + "/admin/field");

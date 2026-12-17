@@ -1,4 +1,8 @@
 import "server-only";
+import { operatorEnabled } from "./operator.ts";
+import { verified, siteFields } from "./site.ts";
+import { templates } from "./checklist.ts";
+import type { Report } from "../../crm/field.ts";
 import { serviceFilter } from "../launch.ts";
 import {
   openStages,
@@ -68,8 +72,7 @@ const work = {
   items: { select: { name: true, serviceCode: true } },
   property: {
     select: {
-      id: true,
-      street: true,
+      ...siteFields,
       unit: true,
       city: true,
       state: true,
@@ -95,6 +98,10 @@ type Work = {
   items: { name: string; serviceCode: string }[];
   property: {
     id: string;
+    confirmedAt: Date | null;
+    confirmedBy: string | null;
+    addressVersion: number;
+    confirmedVersion: number | null;
     street: string;
     unit: string | null;
     city: string;
@@ -119,6 +126,8 @@ function workInfo(j: Work, field: boolean) {
     c = p.customer,
     l = j.lead;
   return {
+    propertyId: field ? "" : p.id,
+    confirmed: verified(p),
     jobId: field ? "" : j.id,
     ref: j.reference,
     service: j.items.map((x) => x.name).join(", "),
@@ -217,6 +226,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
       start: true,
       end: true,
       stage: true,
+      closedSite: true,
       version: true,
       before: true,
       after: true,
@@ -234,6 +244,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           technician: {
             select: {
               name: true,
+              userId: true,
               active: true,
               user: {
                 select: { role: true, enabled: true, twoFactorEnabled: true },
@@ -317,7 +328,42 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
     (!t.user ||
       (t.user.enabled &&
         t.user.twoFactorEnabled &&
-        t.user.role === "TECHNICIAN"));
+        (t.user.role === "TECHNICIAN" ||
+          (t.user.role === "OWNER" && operatorEnabled()))));
+  const operator = role === "OWNER" && operatorEnabled();
+  if (operator) users.push({ id: actor, name: "My Owner account" });
+  const visit = b.id && visits[0];
+  const own =
+    operator &&
+    visit &&
+    visit.assignments.length === 1 &&
+    visit.assignments[0].technician.userId === actor;
+  const list =
+    own && visit.stage === "IN_PROGRESS"
+      ? await templates(
+          tx,
+          visit.job.items.sort((a, b) =>
+            a.serviceCode < b.serviceCode
+              ? -1
+              : a.serviceCode > b.serviceCode
+                ? 1
+                : 0,
+          ),
+        )
+      : [];
+  const entry =
+    own && visit.stage === "SUBMITTED"
+      ? await tx.fieldEntry.findFirst({
+          where: {
+            visitId: visit.id,
+            version: visit.version,
+            actor,
+            action: "submit",
+          },
+        })
+      : null;
+  const submitted = entry?.payload as
+    { operator?: boolean; report: Report; templates: typeof list } | undefined;
   return {
     day,
     start,
@@ -340,6 +386,12 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
             )
           : e.note?.body,
     })),
+    checklist: submitted?.operator ? submitted.templates : list,
+    report: submitted?.operator ? submitted.report : null,
+    operator,
+    ownerProfile: operator
+      ? team.find((t) => t.userId === actor)?.id || ""
+      : "",
     jobs: jobs.slice(0, 20).map((j) => workInfo(j, false)),
     team: team.map((t) => ({
       id: t.id,
@@ -356,6 +408,11 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
     })),
     visits: visits.slice(0, 500).map((v) => ({
       ...workInfo(v.job, field),
+      ...(v.closedSite ? { address: v.closedSite } : {}),
+      own:
+        operator &&
+        v.assignments.length === 1 &&
+        v.assignments[0].technician.userId === actor,
       id: v.id,
       version: v.version,
       stage: v.stage,

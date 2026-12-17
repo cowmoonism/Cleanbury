@@ -50,8 +50,12 @@ export default async function Screen({
   params: Promise<{ screen?: string[] }>;
 }) {
   const path = (await params).screen?.join("/") ?? "";
-  const restricted = !local(process.env);
-  if (restricted) {
+  const hosted = !local(process.env);
+  const restricted =
+    hosted ||
+    (process.env.APP_ENV === "test" && process.env.TEST_OWNER_SCOPE === "yes");
+  if (restricted && !portalAllowed(path)) notFound();
+  if (hosted) {
     let ok = false;
     try {
       ok =
