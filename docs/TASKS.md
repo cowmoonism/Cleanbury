@@ -1,10 +1,8 @@
 # Actionable tasks
 
-## Integration candidate
+## CRM 2.0 operations
 
-Operations must complete the [readiness gates](CRM2_READINESS.md) in an approved change window. Preserve existing delivery, verify the Owner profile and hours, and stop if the schema or grants differ. No autonomous hosted action.
-
-Use [88 RC2 scenarios](CRM2_TRACE.md#rc2-results) and [the timed rollback](CRM2_REHEARSAL.md) before considering [hosted prerequisites](CRM2_RC2.md#production-prerequisites). Preserve the active launch scope.
+Operations owns the [hosted change record](CRM2_LIVE.md). Recheck health and queue age at four and 24 hours, then review daily for seven days. Confirm the next independent export includes the 19-entry ledger. Keep reminder delivery off. Reconcile the actual start command before any Blueprint sync and confirm revocation of the temporary deployment credential. Do not replay the release inquiry.
 
 The public launch has moved into [stabilization](RELEASE_READINESS.md). Keep individual device, recovery, finance and capacity gates in [the debt register](TECH_DEBT.md). Historical launch tasks below are not authorization to change production.
 

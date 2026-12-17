@@ -1,5 +1,7 @@
 # CRM 2.0 · limited Owner release decision
 
+**Historical preflight.** See the [production change record](CRM2_LIVE.md) and [current rollback](DISASTER_RECOVERY.md#crm-20-application-rollback) before acting.
+
 December 17, 2026. Draft [PR #29](https://github.com/cowmoonism/Cleanbury/pull/29). Read this addendum before using the earlier [RC2 evaluation](CRM2_RC2.md), [rehearsal](CRM2_REHEARSAL.md) or [callback notes](CRM2_REMINDERS.md). No permission to merge, migrate or deploy is implied. The current website and current Owner workspace stay in service.
 
 ## Release boundary

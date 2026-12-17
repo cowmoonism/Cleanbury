@@ -2,7 +2,7 @@
 
 ## CRM 2.0 integration
 
-The [RC2](CRM2_RC2.md) limited Owner projection is under [release review](CRM2_READINESS.md). Retain manual callbacks. Activate only after the production gates, then review observed capacity. Finance and staff expansion remain separate.
+The [limited Owner deployment](CRM2_LIVE.md) keeps existing website delivery separate from the manual reminder list. Review the first operating day, seven-day capacity and restore evidence before expanding the scope. Finance and further staff remain separate decisions.
 
 ## Commercial scope
 

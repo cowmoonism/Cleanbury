@@ -1,8 +1,10 @@
 # Technical debt register
 
-## CRM 2.0 release gates
+## CRM 2.0 operations
 
-The [current risk matrix](CRM2_READINESS.md#residual-acceptance-register) supersedes the candidate-only disposition for deployment planning. The limited Owner switch, compatibility grants and recovery were exercised in isolation. Keep effective live ACLs, key custody, cutover, operational policy and alerting as gates. Until separately approved, callback delivery, staff expansion and finance are out of scope.
+- Operations must preserve the live Web command prefix during any approved infrastructure reconciliation. Blind sync could silently revert the interface. The [rollback command](DISASTER_RECOVERY.md#crm-20-application-rollback) intentionally removes it.
+- The ten-minute provider metric window can span successive planned deployments and trigger the workstation's 12-minute turnover warning. Check distinct instance creation timestamps, errors and health before classifying the alert. Keep alarms active. Provider memory usage is not direct process RSS.
+- Recheck private ACLs on any schema or role change. The [release checks](CRM2_LIVE.md) cover the limited scope only. Keep recovery keys separate and schedule actual order acceptance with the Owner. Further staffing, external callbacks and commercial finance remain excluded.
 
 Engineering owns the [RC2 risk and release register](CRM2_RC2.md#production-prerequisites). Rehearsal passed on synthetic records. Hosted grants, recovery, retention, scope, callback policy and capacity still gate expansion.
 
