@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## Website 2.0 candidate
+
+Follow the [verification and rollback sequence](WEBSITE2_RC.md). Operations must compare the authorized publication, rehearse the narrow grants against the current ledger and retain the active CRM start command. No preview sync or live tests in this phase.
+
 ## CRM 2.0 operations
 
 Operations owns the [hosted change record](CRM2_LIVE.md). Recheck health and queue age at four and 24 hours, then review daily for seven days. Confirm the next independent export includes the 19-entry ledger. Keep reminder delivery off. Reconcile the actual start command before any Blueprint sync and confirm revocation of the temporary deployment credential. Do not replay the release inquiry.

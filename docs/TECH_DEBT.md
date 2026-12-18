@@ -181,3 +181,9 @@ application/rollback probe, build and full CI. Keep it if any condition fails.
 - TD-038 P2. The owner reproduced iOS focus zoom with 12px fields. Add a real Safari device gate for keyboard, autofill, safe areas, rotation and pinch zoom before each future form release. Browser geometry checks now cover the 16px minimum and scroll restoration but cannot reproduce the native keyboard.
 - TD-039 P2. Contextual estimate prompts now replace the generic introductions. Obtain approved, distinct examples of scope and access from the owner before expanding the secondary service pages. Do not invent prices or local offices.
 - TD-003 follow-up. Keep the original static demonstration isolated. Test the rendered public footer and restricted projection independently of the source HTML. Roll back only Web to the last healthy reviewed commit if readiness, intake or links regress. Preserve the database, outbox, environment and Worker.
+
+## Website 2.0 candidate
+
+- TD-040 P1. Operations must compare the private published generation and any non-default legacy fields with the [editorial mapping](WEBSITE2_CMS.md) before switching. A missing slot could hide approved copy. Preserve revisions and use editorial review for differences.
+- TD-041 P2. Web charged memory including file cache reached the local limit under short mixed traffic. Repeat the [capacity sample](WEBSITE2_RC.md) over a longer window and monitor working set, restarts and delivery lag. Escalate capacity decisions to the owner. No automatic tier change.
+- TD-042 P3. Keep the reviewed route and campaign allowlists aligned with future releases. Unknown labels are discarded and can reduce marketing attribution. Maintain the existing privacy boundary.

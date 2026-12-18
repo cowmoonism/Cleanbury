@@ -1,5 +1,7 @@
 # Changelog
 
+**Unreleased** — [Website 2.0 candidate](docs/WEBSITE2_RC.md) integrates the reviewed presentation, CMS and estimate journeys behind a separate Web switch. No new release tag.
+
 ## [2.0.0] - 2026-12-17
 
 **CRM 2.0 limited Owner deployment**
