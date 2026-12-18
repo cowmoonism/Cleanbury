@@ -75,7 +75,9 @@ async function run(engine) {
         await page.setViewportSize({ width, height: width < 720 ? 844 : 960 });
         const bad = await page.evaluate(async (w) => {
           await new Promise((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(done)),
+            globalThis.requestAnimationFrame(() =>
+              globalThis.requestAnimationFrame(done),
+            ),
           );
           const bar = document.querySelector(".mobilebar");
           const flags = [];

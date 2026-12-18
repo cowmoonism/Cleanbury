@@ -63,12 +63,14 @@ async function run(engine) {
       const check = el("#coverage-form .btn");
       await check.scrollIntoViewIfNeeded();
       const point = await check.evaluate(async (el) => {
-        window.scrollBy({
-          top: el.getBoundingClientRect().bottom - innerHeight + 5,
+        globalThis.scrollBy({
+          top: el.getBoundingClientRect().bottom - globalThis.innerHeight + 5,
           behavior: "instant",
         });
         await new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(done)),
+          globalThis.requestAnimationFrame(() =>
+            globalThis.requestAnimationFrame(done),
+          ),
         );
         const r = el.getBoundingClientRect();
         return [r.left + r.width / 2, r.top + r.height / 2];
