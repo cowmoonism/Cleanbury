@@ -153,3 +153,7 @@ Released the reviewed PR #8 tree at a81f908. The private package version remains
 - Preserved the supplied static prototype: 30 HTML pages, shared CSS/JavaScript and README.txt.
 - Added Git ignore/attribute rules and annotated baseline tag; this records preservation date,
   not the unknown original development date. Forms remain browser-only previews.
+
+## Owner commercial workflow · unreleased
+
+Support the remaining 12 inquiry codes, individual labor and parts, explicit customer decisions and versioned in-visit changes without modifying the published catalog.

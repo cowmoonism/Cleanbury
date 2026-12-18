@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { ready, type Database } from "../../src/server/database.ts";
 import { acceptLead } from "../../src/server/lead.ts";
-import { initializeCatalog, currentPrice } from "../../src/server/catalog.ts";
+import {
+  quotedServices,
+  initializeCatalog,
+  currentPrice,
+} from "../../src/server/catalog.ts";
 import { sample, demonstration } from "./fixtures.ts";
 
 async function denied(client: pg.Client, sql: string, code = "42501") {
@@ -65,12 +69,24 @@ export async function pricing(owner: Database, app: Database, sql: pg.Client) {
     waterproof: null,
   };
   const rows = await app.servicePrice.findMany({
-    select: { serviceCode: true, cents: true, currency: true },
+    select: { serviceCode: true, cents: true, currency: true, kind: true },
   });
-  assert.equal(rows.length, 12);
+  assert.equal(rows.length, 24);
+  assert.equal(
+    rows.filter(
+      (r) =>
+        quotedServices.has(r.serviceCode) &&
+        r.kind === "QUOTE" &&
+        r.cents === null,
+    ).length,
+    12,
+  );
   assert.ok(
     rows.every(
-      (r) => r.currency === "USD" && r.cents === expected[r.serviceCode],
+      (r) =>
+        r.currency === "USD" &&
+        r.cents ===
+          (quotedServices.has(r.serviceCode) ? null : expected[r.serviceCode]),
     ),
   );
   const parts = await app.packageComponent.findMany({
@@ -130,9 +146,9 @@ export async function pricing(owner: Database, app: Database, sql: pg.Client) {
   });
   await initializeCatalog(owner);
   assert.equal(await currentPrice(app, "camera", date), null);
-  assert.equal(await app.servicePrice.count(), 14);
+  assert.equal(await app.servicePrice.count(), 26);
   console.log(
-    "PASS 12 prices, USD, package 27900 vs 31900, revisions and non-overwriting seed",
+    "PASS 12 public pricing records and 12 individual quote revisions, USD, package 27900 vs 31900, revisions and non-overwriting seed",
   );
 }
 
@@ -266,14 +282,11 @@ export async function verifyBusiness(
   assert.equal(await owner.property.count(), 2);
   assert.equal(
     await app.service.count({ where: { prices: { some: {} } } }),
-    13,
+    25,
   );
-  assert.equal(
-    await app.service.count({ where: { prices: { none: {} } } }),
-    13,
-  );
+  assert.equal(await app.service.count({ where: { prices: { none: {} } } }), 1);
   assert.equal(await app.service.count(), 26);
-  assert.equal(await app.servicePrice.count(), 14);
+  assert.equal(await app.servicePrice.count(), 26);
   const demo = await owner.lead.findFirstOrThrow({
     where: { source: "demo" },
     select: {

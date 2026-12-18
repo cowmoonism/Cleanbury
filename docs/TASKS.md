@@ -89,3 +89,7 @@ invoices, partial and full payment, adjustments, scoped histories, summaries and
 private PDFs. See [tests](TESTING.md) and [operating guide](FINANCIAL_MODULE.md).
 The Owner approved the internal milestone. B-04, B-06, TD-027,
 TD-030 and TD-033 to TD-035 block live use. Keep dispatch templates provisional.
+
+## Owner commercial workflow · unreleased
+
+Verify 23 original-code bookings, Owner change decisions and combined V1/V2 rollback before requesting publication.

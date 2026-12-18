@@ -1,3 +1,4 @@
+import { changeOrders } from "./change-orders.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { today, add, local } from "../../src/crm/time.ts";
@@ -197,6 +198,7 @@ export async function operationsSuite({
   assert.equal(await input("team").inputValue(), crew.id);
   await input("day").fill(day);
   await input("time").fill("12:00");
+  await page.locator('[name="approvalMethod"]').selectOption("Phone");
   await page.getByLabel("I reviewed").check();
   await form.getByText(/Preliminary · \$279.00/).waitFor();
   console.log("Booking filled", await height());
@@ -209,6 +211,7 @@ export async function operationsSuite({
     );
   const baseCounts = await counts();
   await input("day").fill(add(today(), -2));
+  await page.locator('[name="approvalMethod"]').selectOption("Phone");
   await page.getByLabel("I reviewed").check();
   await btn("Confirm booking").click();
   await page
@@ -217,8 +220,10 @@ export async function operationsSuite({
     .waitFor();
   assert.deepEqual(await counts(), baseCounts);
   await input("day").fill(day);
+  await page.locator('[name="approvalMethod"]').selectOption("Phone");
   await page.getByLabel("I reviewed").check();
   await input("time").fill("07:45");
+  await page.locator('[name="approvalMethod"]').selectOption("Phone");
   await page.getByLabel("I reviewed").check();
   await btn("Confirm booking").click();
   const conflict = page
@@ -228,6 +233,7 @@ export async function operationsSuite({
   assert.deepEqual(await counts(), baseCounts);
   await input("time").fill("12:00");
   await conflict.waitFor({ state: "hidden" });
+  await page.locator('[name="approvalMethod"]').selectOption("Phone");
   await page.getByLabel("I reviewed").check();
   let duplicate;
   await page.route("**/api/crm", async (route) => {
@@ -493,6 +499,7 @@ export async function operationsSuite({
   await input("custom").fill("650");
   await input("explanation").fill("Synthetic nonstandard scope");
   await page.getByLabel("I verified").check();
+  await page.locator('[name="approvalMethod"]').selectOption("Phone");
   await page.getByLabel("I reviewed").check();
   await btn("Confirm booking").click();
   await page.waitForURL("**/crm/jobs/*");
@@ -656,6 +663,7 @@ export async function operationsSuite({
     total: "31900",
     quote: JSON.stringify([offer("duct").revision, offer("dryer").revision]),
     reason: "Customer selected separate services",
+    approvalMethod: "Phone",
     consent: "yes",
   };
   if (offer("deodorize")) {
@@ -684,6 +692,7 @@ export async function operationsSuite({
     await changes.getByLabel(offer(c).name, { exact: true }).check();
   await changes.getByText(/Revised preliminary price.*319/).waitFor();
   await changes.getByLabel("Reason and approval details").fill(revision.reason);
+  await changes.locator('[name="approvalMethod"]').selectOption("Text message");
   await changes.getByLabel(/Customer approved the revised/).check();
   await snap("revision-390");
   await btn("Replace job").click();
@@ -708,15 +717,16 @@ export async function operationsSuite({
     400,
   );
   await op("revise", revision, 409);
+  const agreed = await changeOrders(op, updated.id, query);
   await api("dispatch", "transition", {
-    id: updated.visits[0].id,
-    version: String(updated.visits[0].version),
+    id: agreed.visits[0].id,
+    version: String(agreed.visits[0].version),
     status: "CANCELLED",
     reason: "Release test slot",
   });
   await op("close", {
     id: updated.id,
-    version: String(updated.revision),
+    version: String(agreed.revision),
     status: "CANCELLED",
     body: "Customer cancelled",
     requestKey: randomUUID(),

@@ -1,3 +1,4 @@
+import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import {
   v2,
@@ -468,6 +469,7 @@ export async function writeSchedule(
   const job = await tx.job.findFirstOrThrow({
     where: { id: jobId },
     select: {
+      provisional: true,
       stage: true,
       property: {
         select: {
@@ -553,9 +555,12 @@ export async function writeSchedule(
           prior?.templates ??
           (await templates(
             tx,
-            await tx.jobLine.findMany({
-              where: { jobId },
-              select: { name: true, serviceCode: true },
+            agreedItems({
+              provisional: job.provisional,
+              items: await tx.jobLine.findMany({
+                where: { jobId },
+                select: { name: true, serviceCode: true },
+              }),
             }),
           ));
         check(

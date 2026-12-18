@@ -195,6 +195,7 @@ async function completeDay(id) {
     after: "0",
     confirmed: "yes",
     review: "yes",
+    approvalMethod: "Phone",
     reviewed: "yes",
     total: "9900",
     quote: JSON.stringify([x.revision]),

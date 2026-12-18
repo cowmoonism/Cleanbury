@@ -119,7 +119,7 @@ async function install() {
  NOT has_table_privilege('cb_crm','"PaymentEntry"','SELECT') AND
  NOT has_table_privilege('cb_auth','"StaffInvite"','INSERT') AS scoped`);
     assert(
-      result.prices === 12 &&
+      result.prices === 24 &&
         result.pages === 30 &&
         result.sites === 1 &&
         !result.incomplete &&

@@ -116,3 +116,7 @@ The v0.10 import preserves the approved company, service and policy baseline abo
 Displaying an area grants no operating authority. Publishing local editorial copy
 does not settle any B-series decision. Keep changes to prices, offers, warranty
 language and product claims under explicit owner review.
+
+## Owner commercial workflow · unreleased
+
+Owner-approved individual job pricing may change with documented customer agreement within existing rules. It does not revise the public tariff.

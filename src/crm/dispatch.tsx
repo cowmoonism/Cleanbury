@@ -18,6 +18,7 @@ import {
 } from "./time.ts";
 import "./workspace.css";
 import "./dispatch.css";
+import { OrderChanges } from "./order.tsx";
 type Tech = Board["team"][number];
 type Visit = Board["visits"][number];
 type Job = Board["jobs"][number];
@@ -916,6 +917,28 @@ export function Dispatch({
                 <>
                   <span className={"state " + v.stage}>{pretty(v.stage)}</span>
                   <h3>{v.service}</h3>
+                  {modern &&
+                    v.own &&
+                    role === "OWNER" &&
+                    ["IN_PROGRESS", "PAUSED", "ARRIVED", "CONFIRMED"].includes(
+                      v.stage,
+                    ) && (
+                      <OrderChanges
+                        key={v.id + v.version}
+                        jobId={v.jobId}
+                        ready={() =>
+                          !unsaved.current ||
+                          confirm(
+                            "A saved change requires a fresh checklist. Continue?",
+                          )
+                        }
+                        done={() => {
+                          unsaved.current = false;
+                          reload((n) => n + 1);
+                          void inspect(v);
+                        }}
+                      />
+                    )}
                   {modern && (
                     <>
                       <p>

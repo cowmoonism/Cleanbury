@@ -47,9 +47,10 @@ export function cents(value: string) {
 export function uniqueServices(codes: string[]) {
   check(
     codes.length === new Set(codes).size &&
+      !(codes.includes("duct") && codes.includes("residential-duct")) &&
       !(
         codes.includes("fresh-home") &&
-        codes.some((c) => ["dryer", "duct"].includes(c))
+        codes.some((c) => ["dryer", "duct", "residential-duct"].includes(c))
       ),
     "Duplicate service or package component.",
   );

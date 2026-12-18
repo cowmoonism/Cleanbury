@@ -1,3 +1,4 @@
+import { quotedServices } from "../../../server/catalog.ts";
 import { operations, enabled } from "../../../server/crm/operations.ts";
 import { restrictedCRM } from "../../../server/crm/operator.ts";
 import { liveAreas } from "../../../server/launch.ts";
@@ -168,7 +169,11 @@ export async function POST(req: Request) {
             action === "create" &&
             data.codes
               ?.split(",")
-              .some((c) => ["fresh-home", "deodorize"].includes(c))) ||
+              .some(
+                (c) =>
+                  quotedServices.has(c) ||
+                  ["fresh-home", "deodorize"].includes(c),
+              )) ||
             (area === "leads" && action === "createJob"))
         )
           throw new Invalid("Use Book job to review this service.");

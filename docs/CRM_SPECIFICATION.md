@@ -151,3 +151,7 @@ Owner sees Website CMS in CRM navigation. The editor uses server-confirmed state
 and keeps a separate change summary. The publishing queue lists pending work.
 Publication changes catalog availability for new intake and leaves historical
 job lines intact. See [acceptance instructions](WEBSITE_CMS.md).
+
+## Owner commercial workflow · unreleased
+
+The Owner can record quoted lines and customer-approved scope changes from My Day. See [commercial changes](CRM_COMMERCIAL.md) for decision history and release controls.

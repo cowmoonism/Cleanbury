@@ -1,0 +1,66 @@
+.price-tools,
+.price-summary,
+.customer-quote {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.price-tools {
+  padding-block: 10px;
+}
+.price-tools label {
+  display: block;
+  font-size: 16px;
+}
+.price-tools :is(input:not([type="checkbox"]), select) {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.price-tools button {
+  white-space: normal;
+  min-height: 44px;
+  max-width: 100%;
+  height: auto;
+}
+.price-tools summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 8px;
+}
+.price-tools :is(aside, .price-summary) {
+  background: #edf5ed;
+  border-radius: 12px;
+  padding: 14px;
+  color: #17382d;
+}
+.price-summary p,
+.price-summary h3 {
+  margin: 0;
+}
+dialog.customer-quote:not([open]) {
+  display: none;
+}
+dialog.customer-quote[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  color: #183d30;
+  background: white;
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 0;
+  font: 17px/1.45 system-ui;
+}
+dialog.customer-quote::backdrop {
+  background: #10382e;
+}

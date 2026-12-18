@@ -68,6 +68,36 @@ export type Offer = {
   revision: string;
 };
 export const dollars = (n: number) => "$" + (n / 100).toFixed(2);
+export const approvalMethods = [
+  "In person",
+  "Phone",
+  "Text message",
+  "Email",
+  "Signed estimate",
+];
+export const quoteFields =
+  "approvalMethod overrides rates materials materialNote";
+export function money(value: string) {
+  if (!/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(value)) return 0;
+  const [whole, frac = ""] = value.split(".");
+  return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+}
+export const restrictedWork = (value: string) =>
+  /envirocon|sanitiz|sanitis|antimicrobial|disinfect/.test(
+    value.toLowerCase().replace(/[^a-z]/g, ""),
+  );
+export function parseRates(raw: string): Data {
+  try {
+    const v = JSON.parse(raw || "{}");
+    if (
+      v &&
+      Object.getPrototypeOf(v) === Object.prototype &&
+      Object.values(v).every((x) => typeof x === "string")
+    )
+      return v;
+  } catch {}
+  return { invalid: "" };
+}
 export function preliminary(offers: Offer[], b: Data) {
   const codes = b.codes?.split(",").filter(Boolean) || [];
   const selected = codes.map((code) => offers.find((x) => x.code === code));
@@ -79,24 +109,34 @@ export function preliminary(offers: Offer[], b: Data) {
     b.hvac === "1";
   const dryer = home && b.dryer === "Standard";
   const bundle = codes.includes("fresh-home");
-  let error =
+  const hasDuct = codes.some((c) => ["duct", "residential-duct"].includes(c));
+  const overrides = b.overrides?.split(",").filter(Boolean) || [];
+  let error = "";
+  if (
     !codes.length ||
+    codes.length > 12 ||
     selected.some((x) => !x) ||
-    new Set(codes).size !== codes.length
-      ? "Choose available services once."
-      : bundle &&
-          (!duct || !dryer || codes.some((c) => ["duct", "dryer"].includes(c)))
-        ? "Bundle requires one standard residential HVAC system up to 1,000 sq ft and a standard dryer vent. Remove separate cleaning lines."
-        : codes.includes("deodorize") && b.odor !== "yes"
-          ? "Confirm permitted non-antimicrobial odor control only."
-          : "";
+    new Set(codes).size !== codes.length ||
+    codes.some((c) => ["sanitize", "other"].includes(c))
+  )
+    error = "Choose available services once.";
+  else if (
+    codes.includes("residential-duct") &&
+    (!home || codes.includes("duct"))
+  )
+    error = "Use one duct cleaning service for a residential property.";
+  else if (bundle && (!duct || !dryer || hasDuct || codes.includes("dryer")))
+    error =
+      "Bundle requires one standard residential HVAC system up to 1,000 sq ft and a standard dryer vent. Remove separate cleaning lines.";
+  else if (codes.includes("deodorize") && b.odor !== "yes")
+    error = "Confirm permitted non-antimicrobial odor control only.";
   const lines = selected.flatMap((x) => {
     if (!x) return [];
     const standard =
       x.code === "fresh-home"
-        ? x.cents === 27900
+        ? x.kind === "FIXED" && x.cents === 27900
         : x.kind === "STARTING" &&
-          (x.code === "duct"
+          (["duct", "residential-duct"].includes(x.code)
             ? duct
             : x.code === "dryer"
               ? dryer
@@ -105,46 +145,98 @@ export function preliminary(offers: Offer[], b: Data) {
                 : x.code === "deodorize"
                   ? home && b.hvac === "1"
                   : x.code === "camera" && home && !!b.chimney);
-    if (!standard && x.code === "fresh-home")
+    if (x.code === "fresh-home" && !standard)
       error = "Check the package revision.";
-    return [{ ...x, amount: standard ? x.cents : null }];
+    return [
+      {
+        ...x,
+        amount: standard && !overrides.includes(x.code) ? x.cents : null,
+        agreed: 0,
+      },
+    ];
   });
-  const manual = lines.some((l) => l.amount === null);
-  const subtotal = lines.reduce((n, l) => n + (l.amount || 0), 0);
-  const custom =
-    manual && /^\d{1,7}(\.\d{1,2})?$/.test(b.custom)
-      ? Math.round(+b.custom * 100)
-      : 0;
   if (
-    manual &&
-    (!custom ||
-      !b.explanation ||
-      custom <
-        lines.reduce(
-          (n, l) =>
-            n +
-            (l.amount === null && ["PLUS_PARTS", "STARTING"].includes(l.kind)
-              ? l.cents || 0
-              : 0),
-          0,
-        ))
+    overrides.some(
+      (code) => !lines.some((x) => x.code === code && x.kind === "STARTING"),
+    )
+  )
+    error ||= "Only starting prices can be adjusted.";
+  const individual = lines.filter((x) => x.amount === null);
+  const manual = !!individual.length;
+  const rates = parseRates(b.rates);
+  if (
+    Object.keys(rates).some((c) => !individual.some((l) => l.code === c)) ||
+    (b.custom && individual.length !== 1)
+  )
+    error ||= "Review the individual lines.";
+  for (const l of lines) {
+    const value =
+      l.amount ?? money(individual.length === 1 ? b.custom : rates[l.code]);
+    if (!value || value < (l.cents ?? 0))
+      error ||=
+        "Enter the individual quote at or above any applicable starting price.";
+    l.agreed = value;
+  }
+  const explanation = (b.explanation || "").trim();
+  if (manual && (!explanation || explanation.length > 400))
+    error ||= "Describe the work and explain the individual price.";
+  const parts = lines.some((l) =>
+    ["PLUS_PARTS", "PARTS_LABOR"].includes(l.kind),
+  );
+  const materials = money(b.materials);
+  const materialNote = (b.materialNote || "").trim();
+  if (
+    (parts || b.materials || materialNote) &&
+    (!materials || !materialNote || materialNote.length > 400)
   )
     error ||=
-      "Enter the individual quote for nonstandard lines, including parts, and explain it.";
+      "Describe the parts or materials and enter their cost separately.";
+  if (restrictedWork(explanation + " " + materialNote))
+    error ||= "Restricted treatments cannot be ordered.";
+  const subtotal = lines.reduce((n, l) => n + (l.amount ?? 0), 0);
+  const custom = individual.reduce((n, l) => n + l.agreed, 0);
   if (b.policy && (!discounts.includes(b.policy) || bundle || manual))
     error ||= "A discount requires eligible standard starting prices only.";
   const discount = b.policy ? Math.floor((subtotal + 5) / 10) : 0;
-  const total = subtotal + custom - discount;
-  if (total > 999999999) error = "Check the quote amount.";
+  const total = subtotal + custom + materials - discount;
+  if (total <= 0 || total > 999999999) error ||= "Check the quote amount.";
   return {
     lines,
     subtotal,
     manual,
     custom,
-    explanation: manual ? b.explanation : "",
+    explanation: manual ? explanation : "",
+    materials,
+    materialNote,
     discount,
     policy: b.policy || "",
     total,
     error,
   };
+}
+export type Quote = ReturnType<typeof preliminary> & {
+  scope: Data;
+  previousJob?: string;
+  approval?: string;
+  approved?: { at: string; method: string; actor: string };
+};
+export type QuoteChange = {
+  before: Quote;
+  proposed: Quote;
+  decision: string;
+  method: string;
+  actor: string;
+  at: string;
+  reason: string;
+  extras: number;
+  visitId: string;
+};
+export function agreedItems(job: {
+  items: { name: string; serviceCode: string }[];
+  provisional: unknown;
+}) {
+  const q = job.provisional as Quote | null;
+  return (
+    q?.lines?.map((l) => ({ name: l.name, serviceCode: l.code })) ?? job.items
+  );
 }

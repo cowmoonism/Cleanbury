@@ -1,3 +1,4 @@
+import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { Tx } from "../staff/runtime.ts";
@@ -50,6 +51,7 @@ const shape = {
   job: {
     select: {
       reference: true,
+      provisional: true,
       items: {
         orderBy: { serviceCode: "asc" as const },
         select: { serviceCode: true, name: true },
@@ -79,7 +81,7 @@ function summary(v: Row, field: boolean): Stop {
     version: v.version,
     start: local(v.start),
     end: local(v.end),
-    services: v.job.items.map((i) => i.name),
+    services: agreedItems(v.job).map((i) => i.name),
     crew: v.assignments.map((a) => a.technician.name),
     address:
       field && ["COMPLETED", "CANCELLED", "NO_SHOW"].includes(v.stage)
@@ -273,7 +275,7 @@ export async function portal(
   const pinned = entries.find((e) => ["draft", "submit"].includes(e.action));
   const list = pinned
     ? (pinned.payload as unknown as { templates: Template[] }).templates
-    : await templates(tx, visit.job.items);
+    : await templates(tx, agreedItems(visit.job));
   const photos = canRead
     ? await tx.fieldPhoto.findMany({
         where: { visitId },
