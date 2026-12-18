@@ -6,6 +6,7 @@ GRANT SELECT ON "Category","Service","ServicePrice","PackageComponent" TO cb_crm
 GRANT SELECT (id,name,role,enabled,"twoFactorEnabled") ON "User" TO cb_crm;
 GRANT SELECT (id,"userId","verifiedAt","expiresAt","seenAt","createdAt") ON "Session" TO cb_crm;
 GRANT SELECT (id,reference,"firstName","lastName",phone,email,street,unit,city,state,zip,"requestedCode","preferredDate","preferredStart","preferredEnd",comments,source,status,"customerId","propertyId","createdAt","updatedAt") ON "Lead" TO cb_crm;
+GRANT SELECT ("consentAt","consentVersion","utmSource","utmMedium","utmCampaign","utmTerm","utmContent") ON "Lead" TO cb_crm;
 GRANT INSERT (reference,"requestKey",digest,"firstName","lastName",phone,email,street,unit,city,state,zip,"requestedCode","preferredDate","preferredStart","preferredEnd",comments,source,"updatedAt"), UPDATE(status,"customerId","propertyId","updatedAt") ON "Lead" TO cb_crm;
 GRANT SELECT, INSERT ("firstName","lastName",phone,email,"updatedAt"), UPDATE ("firstName","lastName",phone,email,"updatedAt","archivedAt") ON "Customer" TO cb_crm;
 GRANT SELECT, INSERT ("customerId",street,unit,city,state,zip,"sizeSqFt",hvac,dryer,chimney,access,"updatedAt"), UPDATE (street,unit,city,state,zip,"sizeSqFt",hvac,dryer,chimney,access,"updatedAt") ON "Property" TO cb_crm;

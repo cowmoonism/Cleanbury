@@ -14,6 +14,11 @@ export type Revision = {
 };
 export const settings = "Business Settings/company";
 export const promotion = "Promotions/discount";
+export const travelFAQ = {
+  question: "Do you charge travel fees?",
+  answer:
+    "No. Cleanbury serves every ZIP code in Connecticut, Massachusetts and Rhode Island without travel fees or mileage surcharges. Service pricing depends on the scope of work, and any additional charges must be approved before work begins.",
+};
 export const mediaCategories = [
   "Brand assets",
   "Website images",
@@ -41,6 +46,18 @@ export const fixed = [
   "eligibility",
   "additional",
 ];
+export function protectedCommercialField(item: string, field: string) {
+  return (
+    item.startsWith("Pricing/") ||
+    item === promotion ||
+    item === "Services/sanitize" ||
+    (item.startsWith("Services/") &&
+      ["name", "category", "active", "components", "page"].includes(field)) ||
+    (item === "Pages/faq" && /^Text [3-6]$/.test(field)) ||
+    (["FAQ/3", "FAQ/4"].includes(item) && field === "answer") ||
+    (item === "SEO/air-duct-sanitizing" && field === "indexing")
+  );
+}
 export const special = (key: string) =>
   key.startsWith("Pricing/")
     ? "price"

@@ -496,6 +496,8 @@ model WebsiteSubmission {
   leadId      String  @id @db.Uuid
   lead        Lead    @relation(fields: [leadId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   page        String  @db.VarChar(96)
+  landingPage String? @db.VarChar(96)
+  ctaPage     String? @db.VarChar(96)
   destination String  @db.VarChar(12)
   property    String? @db.VarChar(500)
 }

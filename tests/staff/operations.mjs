@@ -11,7 +11,14 @@ import {
 import { probeOperations } from "../../scripts/operations-load.mjs";
 import { mock, processOne } from "../../src/server/delivery.ts";
 import pg from "pg";
-export async function operationsSuite({ origin, page, owner, query, pid }) {
+export async function operationsSuite({
+  origin,
+  page,
+  owner,
+  query,
+  pid,
+  bundle,
+}) {
   assert.equal(origin, "http://127.0.0.1:17848");
   const api = async (area, action, data = {}, status = 200) => {
     const r = await owner.post(origin + "/api/crm", {
@@ -151,26 +158,24 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
     start: "08:00",
     end: "19:00",
   });
-  const guest = await page
-    .context()
-    .browser()
-    .newContext({ viewport: { width: 390, height: 844 } });
-  const customer = await guest.newPage();
-  await customer.goto(origin);
-  await customer.locator(".mobilebar .quote").click();
-  await input("name", customer).fill("Taylor");
-  await input("email", customer).fill("taylor" + slug + "@example.invalid");
-  await input("zip", customer).fill("06033");
-  await customer.locator("#service-select").selectOption("fresh-home");
-  await input("consent", customer).check();
-  await btn("Get My Free Estimate", customer).click();
-  await customer.getByText(/Thank you!/).waitFor({ timeout: 10000 });
-  await guest.close();
-  const { id } = await one(
-    'SELECT id FROM "Lead" WHERE email=$1',
-    "taylor" + slug + "@example.invalid",
-  );
+  // Continue the actual mobile Website 2.0 inquiry through closeout.
+  const { id } = bundle;
   await goto("leads/" + id);
+  const originalSubmission = page.locator("section.tile").filter({
+    has: page.getByRole("heading", { name: "Original submission" }),
+  });
+  await originalSubmission
+    .locator(".item")
+    .filter({ hasText: "Fresh Home Bundle" })
+    .waitFor();
+  await originalSubmission
+    .locator(".item")
+    .filter({ hasText: "service-request-v2" })
+    .waitFor();
+  await originalSubmission
+    .locator(".item")
+    .filter({ hasText: "DELIVERED" })
+    .waitFor();
   await contact();
   await page.getByRole("link", { name: "Book job" }).click();
   const form = page.locator(".editor");
@@ -421,6 +426,31 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   );
   const info = await op("job", { id: jobId });
   assert.equal(info.stage, "COMPLETED");
+  const finalLead = await op("detail", { id });
+  assert.equal(finalLead.view.fields.status, "CONVERTED");
+  assert.equal(finalLead.job.id, jobId);
+  assert.equal(finalLead.contacts.length, 1);
+  assert.equal(
+    Object.fromEntries(finalLead.view.facts)["Form page"],
+    "pricing.html",
+  );
+  assert.equal(
+    (
+      await one(
+        `SELECT count(*)::int AS n FROM "Job" j
+     JOIN "Lead" l ON l.id=j."leadId" AND l."customerId"=j."customerId" AND l."propertyId"=j."propertyId"
+     JOIN "Property" p ON p.id=j."propertyId" AND p."confirmedVersion"=p."addressVersion"
+     JOIN "Visit" v ON v."jobId"=j.id
+     JOIN "Assignment" a ON a."visitId"=v.id AND a."technicianId"=$3
+     JOIN "OutboxEvent" o ON o."leadId"=l.id AND o.type='lead.created' AND o.state='DELIVERED'
+     WHERE l.id=$1 AND v.id=$2 AND v.stage='COMPLETED' AND j.stage='COMPLETED'`,
+        id,
+        visitId,
+        crew.id,
+      )
+    ).n,
+    1,
+  );
   assert.equal(info.completed.length, 1);
   assert.equal(
     (
@@ -443,7 +473,7 @@ export async function operationsSuite({ origin, page, owner, query, pid }) {
   await input("street").fill("33 Second Street");
   if (!(await page.getByLabel("Search by name").isVisible()))
     await page.getByText(/Find existing customer/).click();
-  await page.getByLabel("Search by name").fill("taylor" + slug);
+  await page.getByLabel("Search by name").fill(bundle.email.split("@")[0]);
   await page.getByRole("button", { name: /Link Taylor/ }).click();
 
   assert.equal(await input("street").inputValue(), "33 Second Street");

@@ -11,7 +11,6 @@ import { createHmac } from "node:crypto";
 import { earlyResponse } from "../../../server/request-budget.ts";
 import { database } from "../../../server/database.ts";
 import { acceptLead, normalize, businessDate } from "../../../server/lead.ts";
-import manifest from "../../../../docs/foundation-baseline.json";
 export const runtime = "nodejs";
 
 function settings(req: Request) {
@@ -34,7 +33,8 @@ function settings(req: Request) {
   return {
     origin,
     mode,
-    live,
+    // Rehearse the hosted proof on local V2 without ever changing destination.
+    requireProof: live || process.env.WEBSITE_V2 === "enabled",
     key: INTAKE_KEY,
     destination: INTAKE_DESTINATION,
   };
@@ -65,15 +65,12 @@ export async function GET(req: Request) {
       select: { code: true, name: true },
       orderBy: { name: "asc" },
     });
-    return reply(
-      200,
-      s.live
-        ? {
-            services: services.filter((o) => !heldServices.includes(o.code)),
-            challenge: challenge(s.key),
-          }
-        : { services },
-    );
+    return reply(200, {
+      services: s.requireProof
+        ? services.filter((o) => !heldServices.includes(o.code))
+        : services,
+      ...(s.requireProof ? { challenge: challenge(s.key) } : {}),
+    });
   } catch {
     return reply(503);
   }
@@ -123,13 +120,13 @@ export async function POST(req: Request) {
   try {
     const proof = req.headers.get("x-request-proof") || "";
     if (
-      s.live &&
+      s.requireProof &&
       (!validChallenge(proof, s.key) ||
         req.headers.get("sec-fetch-site") !== "same-origin")
     )
       return reply(403);
     if (
-      s.live &&
+      s.requireProof &&
       !(await allowed(
         createHmac("sha256", s.key)
           .update("form:" + proof)
@@ -138,19 +135,16 @@ export async function POST(req: Request) {
       ))
     )
       return limited();
-    if (!(await allowed("site", s.live ? 60 : 180))) return limited();
+    if (!(await allowed("site", s.requireProof ? 60 : 180))) return limited();
     const raw = await read(req).catch(() => null);
     if (raw === undefined) return reply(413);
     if (!raw || Object.getPrototypeOf(raw) !== Object.prototype)
       return reply(400);
-    const { page, property, company, consent, ...input } = raw;
+    const { page, landingPage, ctaPage, property, company, consent, ...input } =
+      raw;
     if (
-      (s.live && heldServices.includes(input.requestedCode)) ||
       typeof input.zip !== "string" ||
       !/^[0-9]{5}$/.test(input.zip) ||
-      typeof page !== "string" ||
-      !page.endsWith(".html") ||
-      !Object.hasOwn(manifest.files, page) ||
       consent !== true ||
       company !== "" ||
       (property !== undefined &&
@@ -170,11 +164,13 @@ export async function POST(req: Request) {
       source: "website" as const,
       requestKey: key,
       consent: {
-        version: s.live ? "service-request-v2" : "service-request-v1",
+        version: s.requireProof ? "service-request-v2" : "service-request-v1",
         at: new Date(),
       },
       web: {
         page,
+        landingPage,
+        ctaPage,
         destination: s.destination as "MOCK" | "LIVE",
         property: property?.trim() || undefined,
       },
@@ -182,6 +178,7 @@ export async function POST(req: Request) {
     const data = normalize(input, ctx);
     if (
       !data ||
+      (s.requireProof && heldServices.includes(data.requestedCode)) ||
       (s.mode === "synthetic" &&
         (data.firstName !== "Synthetic" ||
           !data.email?.endsWith("@example.invalid") ||

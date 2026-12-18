@@ -255,9 +255,13 @@ export async function intake(owner: Database, app: Database, sql: pg.Client) {
   );
 }
 
-export async function verifyBusiness(owner: Database, app: Database) {
+export async function verifyBusiness(
+  owner: Database,
+  app: Database,
+  withWebsite = false,
+) {
   assert.ok(await ready(app));
-  assert.deepEqual(await counts(owner), [2, 2, 2]);
+  assert.deepEqual(await counts(owner), withWebsite ? [3, 3, 3] : [2, 2, 2]);
   assert.equal(await owner.customer.count(), 2);
   assert.equal(await owner.property.count(), 2);
   assert.equal(

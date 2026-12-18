@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 490" fill="none" stroke="#184637" stroke-width="2.4" stroke-linejoin="round">
+<title>Illustration of a New England home</title>
+<defs>
+<pattern id="boards" width="10" height="11" patternUnits="userSpaceOnUse"><path d="M0 1H10" stroke="#9fb4a0" stroke-width="1"/></pattern>
+<pattern id="roof" width="30" height="14" patternUnits="userSpaceOnUse" patternTransform="skewX(-24)"><path d="M0 1H30M0 8H30M7 1V8M22 8V15" stroke="#769887" stroke-width="1"/></pattern>
+<g id="window"><path fill="#245942" d="M-10 0H48V54H-10z"/><path fill="#fffef4" d="M0 -3H38V57H0z"/><path fill="#cbe3d2" d="M4 1H34V51H4z"/><path d="M19 1V51M4 13H34M4 26H34M4 39H34M-4 57H42" stroke-width="1.6"/></g>
+<g id="pine"><path d="M0 0L-24 66 -12 61 -35 112 -21 107 -46 162 -29 156 -59 214 -4 201V238H4V201L55 215 30 159 44 164 20 108 35 114 11 60 23 65Z"/><path d="M0 40V212M-26 134L0 154 26 137M-33 179L0 202 35 182M-13 83L0 96 13 81" stroke-width="1.4"/></g>
+<g id="bush"><path d="M0 0Q-9-24 13-27Q21-50 44-32Q67-41 66-23Q91-18 86 0Z"/><path d="M15 -8L20 -13M31 -21L35 -25M48 -6L55 -13M66 -14L69 -16" stroke-width="1.3"/></g>
+</defs>
+<path fill="#e3edda" stroke="none" d="M53 384C-4 129 101 47 258 71S538-43 630 117Q696 221 632 391Z"/>
+<circle cx="509" cy="122" r="70" fill="#efd990" stroke="none"/>
+<path stroke="#fffdf6" stroke-width="6" stroke-linecap="round" d="M90 145H212M130 131H230M483 109H627M572 94H643"/>
+<path d="M308 75q10 -3 15 5q5 -10 16 -9m13 25q9 -5 12 2q6 -10 15 -8"/>
+<g fill="#aac6a6" stroke="#568267"><use href="#pine" transform="translate(104 98) scale(1.23)"/><use href="#pine" transform="translate(589 156) scale(.95)"/><use href="#pine" transform="translate(641 224) scale(.68)"/></g>
+<use href="#pine" transform="translate(50 214) scale(.8)" fill="#6e966e"/>
+<path d="M25 390Q120 373 230 388T673 388L647 409Q303 461 70 416Z" fill="#b5ce91" stroke="none"/>
+<path fill="#bd664b" d="M196 203V78H231V198M191 76H236V90H191Z"/>
+<path d="M196 100H231M196 112H231M196 124H231M209 90V100M220 100V112M209 112V124"/>
+<path id="front" fill="#fffdf1" d="M121 388V237L323 127 462 216V388Z"/>
+<use href="#front" fill="url(#boards)"/>
+<path id="top" fill="#275742" d="M104 245L184 120H403L469 245Z"/><use href="#top" fill="url(#roof)"/>
+<path d="M104 246H465" stroke-width="8"/>
+<path d="M302 389V235L401 115 501 235V389" fill="#e8edde"/>
+<path d="M302 389V235L401 115 501 235V389" fill="url(#boards)"/>
+<path fill="#fcf9ea" d="M283 245L401 102 519 245 508 251 401 121 294 251Z"/>
+<path fill="#214a3b" d="M162 212V174L187 147 212 174V212ZM235 212V174L260 147 285 174V212Z"/>
+<use href="#window" transform="translate(175 173) scale(.64)"/><use href="#window" transform="translate(248 173) scale(.64)"/>
+<use href="#window" x="157" y="288"/><use href="#window" x="233" y="288"/>
+<use href="#window" x="382" y="190"/>
+<use href="#window" transform="translate(326 291) scale(.8)"/><use href="#window" transform="translate(446 291) scale(.8)"/>
+<path d="M377 388V289Q401 265 425 289V388Z" fill="#29634c"/>
+<path d="M385 307H417V330H385ZM385 300Q400 279 417 300Z" fill="#ffe9ab"/><path d="M401 306V330M385 319H417M389 343H413V375H389Z"/>
+<circle cx="418" cy="339" r="2" fill="white"/>
+<path fill="#fbf8e7" d="M365 381H437V387H446V395H356V387H365ZM501 388V266H585V388Z"/>
+<path fill="#31684f" d="M500 222H550L606 277H500Z"/><use href="#window" x="524" y="297"/>
+<path d="M49 391H357M447 391H661M62 404H302M469 404H620M147 417H242M413 417H557" stroke-width="1.5"/>
+<g fill="#8ab075"><use href="#bush" x="81" y="390"/><use href="#bush" x="263" y="390"/><use href="#bush" x="497" y="390"/></g>
+<g fill="#497858"><use href="#bush" x="178" y="391"/><use href="#bush" x="558" y="390"/></g>
+<path fill="#fffdf1" stroke="none" d="M363 397H441L325 447H192Z"/>
+</svg>

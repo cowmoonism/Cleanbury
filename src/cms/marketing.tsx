@@ -120,11 +120,7 @@ export function Coverage({ home }: { home: boolean }) {
     </section>
   );
 }
-export const travelFAQ = {
-  question: "Do you charge travel fees?",
-  answer:
-    "No. Cleanbury serves every ZIP code in Connecticut, Massachusetts and Rhode Island without travel fees or mileage surcharges. Service pricing depends on the scope of work, and any additional charges must be approved before work begins.",
-};
+export { travelFAQ } from "./model.ts";
 
 export function DuctBenefits({
   name,

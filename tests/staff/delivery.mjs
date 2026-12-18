@@ -201,6 +201,18 @@ export async function deliverySuite({
       { requestedCode: "fake" },
       { consent: false },
       { page: "../index.html" },
+      { page: "not-a-page.html" },
+      { page: "privacy?utm_source=google" },
+      { landingPage: "index.html" },
+      { landingPage: "/admin", ctaPage: "terms" },
+      { landingPage: "index.html", ctaPage: "https://example.invalid/" },
+      { landingPage: "index.html", ctaPage: "pricing.html#bundle" },
+      { landingPage: "index.html", ctaPage: "terms", utmTerm: "8605550101" },
+      {
+        landingPage: "index.html",
+        ctaPage: "terms",
+        utmCampaign: "user@example.invalid",
+      },
       { source: "manual" },
       { comments: "x".repeat(2001) },
     ])
@@ -222,6 +234,11 @@ export async function deliverySuite({
     assert.deepEqual(Object.keys(a), ["reference"]);
     assert.deepEqual(await submit(sample, 200, key), a);
     await submit({ ...sample, firstName: "Changed" }, 409, key);
+    await submit(
+      { ...sample, landingPage: "index.html", ctaPage: "terms" },
+      409,
+      key,
+    );
     const after = await counts();
     for (const k of Object.keys(prior)) assert.equal(+after[k], +prior[k] + 1);
     const check = await query(
@@ -235,6 +252,10 @@ export async function deliverySuite({
     assert.equal(check.rows[0].consentVersion, "service-request-v1");
     assert.equal(check.rows[0].utmSource, "synthetic");
     const lead = await crm(owner, { area: "leads", id: check.rows[0].id });
+    const legacy = Object.fromEntries(lead.facts);
+    assert.equal(legacy["Source page"], "index.html");
+    assert.equal(legacy["Landing page"], undefined);
+    assert.equal(legacy["CTA page"], undefined);
     assert.ok(lead.related.some((r) => r.area === "notifications"));
     const { id } = (await crm(owner, { q: a.reference })).rows[0];
     await crm(tech, { id }, 403);

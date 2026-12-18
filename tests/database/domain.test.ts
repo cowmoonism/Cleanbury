@@ -3,6 +3,53 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { databaseUrl } from "../../prisma/settings.ts";
 import { normalize, businessDate } from "../../src/server/lead.ts";
+import {
+  campaignFields,
+  validRoute,
+} from "../../assets/website-attribution.js";
+import manifest from "../../docs/foundation-baseline.json" with { type: "json" };
+
+test("attribution accepts only internal public pages and known campaign labels", () => {
+  const pages = Object.keys(manifest.files).filter((name) =>
+    name.endsWith(".html"),
+  );
+  pages.push("before-after.html", "privacy", "terms");
+  assert.equal(pages.length, 33);
+  for (const page of pages) assert.ok(validRoute(page));
+  for (const page of [
+    "/",
+    "index.html?utm_source=google",
+    "privacy#info",
+    "../terms",
+    "https://example.invalid/",
+    "admin",
+    "not-a-page.html",
+    "telegram-test.html",
+    "assets/main.js",
+    "__proto__",
+    null,
+    ["terms"],
+  ])
+    assert.equal(validRoute(page), false);
+  const safe = new URLSearchParams(
+    "utm_source=Google&utm_medium=cpc&utm_campaign=spring-cleaning&utm_term=air-duct-cleaning&utm_content=hero&gclid=ignore",
+  );
+  assert.deepEqual(campaignFields(safe), {
+    utmSource: "google",
+    utmMedium: "cpc",
+    utmCampaign: "spring-cleaning",
+    utmTerm: "air-duct-cleaning",
+    utmContent: "hero",
+  });
+  assert.deepEqual(
+    campaignFields(
+      new URLSearchParams(
+        "utm_source=google&utm_source=bing&utm_campaign=SampleName&utm_term=8605550123&utm_medium=https%3A%2F%2Fexample.invalid&utm_content=visit%40example.invalid",
+      ),
+    ),
+    {},
+  );
+});
 
 const ctx = { requestKey: randomUUID(), source: "test" as const };
 const valid = {
@@ -10,6 +57,24 @@ const valid = {
   phone: "(202) 555-0112",
   requestedCode: "duct",
 };
+test("V1 drops unknown campaign text and V2 rejects it before acceptance", () => {
+  const web = { page: "index.html", destination: "MOCK" as const };
+  const input = {
+    ...valid,
+    utmSource: "google",
+    utmCampaign: "not-a-campaign",
+  };
+  const legacy = normalize(input, { ...ctx, web });
+  assert.equal(legacy?.utmCampaign, undefined);
+  assert.equal(legacy?.utmSource, "google");
+  assert.equal(
+    normalize(input, {
+      ...ctx,
+      web: { ...web, landingPage: "privacy", ctaPage: "terms" },
+    }),
+    undefined,
+  );
+});
 test("strict input, minimal contact and normalized search fields", () => {
   const data = normalize(
     { ...valid, email: "Case@EXAMPLE.invalid", state: "ct", zip: "06033" },

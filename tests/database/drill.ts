@@ -7,6 +7,7 @@ import {
   createCipheriv,
   createDecipheriv,
   randomBytes,
+  randomUUID,
 } from "node:crypto";
 import {
   readFileSync,
@@ -17,6 +18,7 @@ import {
 } from "node:fs";
 import pg from "pg";
 import { connect } from "../../src/server/database.ts";
+import { acceptLead } from "../../src/server/lead.ts";
 import { initializeCatalog } from "../../src/server/catalog.ts";
 import { privileges, pricing, intake, verifyBusiness } from "./checks.ts";
 
@@ -42,6 +44,21 @@ assert.ok(migrations.length >= 2);
 mkdirSync(".local", { recursive: true });
 const root = mkdtempSync("./.local/drill-");
 const ownerUrl = url("cb_migrate", source);
+const priorRequest = {
+  firstName: "Synthetic",
+  email: "upgrade@example.invalid",
+  requestedCode: "duct",
+  zip: "06033",
+  utmSource: "google",
+  utmCampaign: "legacy-unlisted",
+};
+const priorContext = {
+  requestKey: randomUUID(),
+  source: "website" as const,
+  consent: { version: "service-request-v1", at: new Date() },
+  web: { page: "pricing.html", destination: "TEST" as const },
+};
+let priorReference: string;
 function deploy(config = "prisma.config.ts") {
   execFileSync(
     process.execPath,
@@ -120,6 +137,27 @@ async function inspect(name: string, restored: boolean) {
       await initializeCatalog(owner);
       await pricing(owner, app, sql);
       await intake(owner, app, sql);
+      // Stop at the 19-entry CRM 2.0 ledger and create a real pre-upgrade
+      // submission. The TEST destination cannot be claimed as MOCK or LIVE.
+      assert.equal(migrations[19], "20261219010000_website_attribution");
+      for (const part of migrations.slice(1, 19))
+        cpSync(
+          "prisma/migrations/" + part,
+          root + "/prisma/migrations/" + part,
+          { recursive: true },
+        );
+      deploy(root + "/prisma.config.ts");
+      assert.equal(
+        (
+          await sql.query(
+            'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL',
+          )
+        ).rowCount,
+        19,
+      );
+      const before = await acceptLead(owner, priorRequest, priorContext);
+      assert.equal(before.status, "accepted");
+      priorReference = before.reference;
       deploy();
       deploy();
       await sql.query(access);
@@ -144,11 +182,60 @@ async function inspect(name: string, restored: boolean) {
       }),
       2,
     );
-    await verifyBusiness(owner, app);
+    await verifyBusiness(owner, app, true);
+    const replay = await acceptLead(app, priorRequest, {
+      ...priorContext,
+      consent: { ...priorContext.consent, at: new Date() },
+      web: {
+        page: priorContext.web.page,
+        landingPage: undefined,
+        ctaPage: undefined,
+        destination: "TEST",
+      },
+    });
+    assert.equal(replay.status, "accepted");
+    assert.equal(replay.reference, priorReference);
+    assert.equal(
+      (
+        await acceptLead(
+          app,
+          { ...priorRequest, utmCampaign: "different" },
+          priorContext,
+        )
+      ).status,
+      "conflict",
+    );
+    assert.deepEqual(
+      (
+        await sql.query(
+          `SELECT w.page,w."landingPage",w."ctaPage",w.destination,l."utmSource",l."utmCampaign",
+       l."consentAt",o.attempts,o.state FROM "WebsiteSubmission" w
+       JOIN "Lead" l ON l.id=w."leadId" JOIN "OutboxEvent" o ON o."leadId"=l.id
+       WHERE l.reference=$1`,
+          [priorReference],
+        )
+      ).rows,
+      [
+        {
+          page: "pricing.html",
+          landingPage: null,
+          ctaPage: null,
+          destination: "TEST",
+          utmSource: "google",
+          utmCampaign: null,
+          consentAt: priorContext.consent.at,
+          attempts: 0,
+          state: "PENDING",
+        },
+      ],
+    );
+    console.log(
+      "PASS website upgrade from migration 19, preserved consent, receipt, nullable attribution and event isolation",
+    );
     console.log(
       "PASS " +
         name +
-        " schema checksums, indexes, constraints, 2 customers, 2 properties, 2 leads, 2 events, 2 audits, 14 price revisions, bundle 27900",
+        " schema checksums, indexes, constraints, 2 customers, 2 properties, 3 leads, 3 events, 3 audits, 14 price revisions, bundle 27900",
     );
     if (restored) {
       const workerUrl = url("cb_worker", name);

@@ -10,7 +10,12 @@ export default [
     ],
   },
   {
-    files: ["**/*.mjs", "assets/main.js"],
+    files: [
+      "**/*.mjs",
+      "assets/main.js",
+      "assets/website.js",
+      "assets/website-attribution.js",
+    ],
     ...js.configs.recommended,
     languageOptions: {
       ecmaVersion: "latest",
@@ -34,6 +39,12 @@ export default [
           "URLSearchParams",
           "crypto",
           "AbortSignal",
+          "window",
+          "ResizeObserver",
+          "requestAnimationFrame",
+          "cancelAnimationFrame",
+          "TextEncoder",
+          "Event",
         ].map((name) => [name, "readonly"]),
       ),
     },

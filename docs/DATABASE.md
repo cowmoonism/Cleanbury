@@ -1,5 +1,36 @@
 # Database model and integrity
 
+## Website 2.0 source attribution
+
+Migration 20261219010000_website_attribution follows the 19-entry CRM 2.0
+ledger. It adds two nullable columns to the immutable WebsiteSubmission,
+keeps page for the form route and accepts the two extensionless legal routes.
+PostgreSQL checks route shape and paired presence. The application checks
+the exact [public route and campaign labels](API.md#website-20-estimate-requests).
+Old records have null landingPage and ctaPage. No historic data is inferred
+or rewritten. The lead, consent, catalog FK, request digest, audit and outbox
+remain in the same transaction.
+
+For a separately approved upgrade, first verify the current ledger and a
+restorable backup. Apply the migration as the migration owner before deploying
+the new Web code, including when planning to keep the old website initially.
+The exclusive ALTER uses a five-second lock timeout. Constraint validation
+runs after that lock is released. Check both constraints are validated before
+continuing. Apply only [the scoped delta](../prisma/website-attribution-access.sql)
+to the existing restricted roles. It grants runtime insertion of the two new
+columns and CRM read access to the seven existing consent and campaign columns.
+Keep the deployed Owner restrictions and worker privileges intact. Full local
+development grants are for isolated tests. Verify the actual grants, both
+website generations and Owner detail reads on a disposable restore first.
+
+Rollback uses the Website 1.0 Web setting with the same CRM, additive schema
+and grants. Keep new rows, delivery attempts, published revisions and staff
+rights. Do not replay messages or drop the columns. On a failed migration,
+pause the rollout and inspect the ledger, locks and constraint validation
+before a forward repair. The [database drill](../tests/database/drill.ts)
+checks migration and restored replay. The [staff suite](../tests/staff/suite.mjs)
+checks browser intake, role isolation, delivery and Web rollback.
+
 ## 20261215010000_field
 
 Apply with the existing migration owner, then reapply scoped grants. No new
