@@ -401,7 +401,7 @@ ${coverage}${more("/service-areas.html", "Check your ZIP")}</div>${illustration 
       p === "/" && hero?.key === "return-1" && !illustration,
       preview,
     ) +
-    `<body id="home">${preview ? '<p role="status" class="wrap">Unpublished preview · Requests disabled</p><div inert class="draft">' : ""}<a class="skip" href="#main">Skip to content</a>
+    `<body id="home">${preview ? '<p role="status" class="wrap">Unpublished preview · Requests disabled</p><div inert class="draft">' : ""}<a class="skip" tabindex="0" href="#main">Skip to content</a>
  <div class="strip" role="region" aria-label="Service area and hours"><div class="wrap"><a href="/service-areas.html">${icon("pin")}CT, MA &amp; RI <span>·</span> No travel fees</a><span>${icon("clock")}${esc(biz.shortHours)} ET</span>${contact("sms", "Text Us")}</div></div>
  <header><div class="wrap">${logo}<nav id="nav" aria-label="Main">${nav(p)}</nav>${contact()}${action()}<button class="round menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div></header>
  <main id="main" tabindex="-1">${content(p)}</main>

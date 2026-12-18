@@ -45,7 +45,8 @@ async function submit(browser, origin, scenario, customer) {
       : page === "privacy"
         ? "?utm_source=someone%40example.invalid&utm_term=8605550198"
         : "";
-    await tab.goto(origin + "/" + (home ? "" : page) + tags);
+    const navigation = await tab.goto(origin + "/" + (home ? "" : page) + tags);
+    assert.equal(navigation?.status(), 200, page);
     if (home) {
       await click('main a[href="/' + page + '"]:visible');
       await tab.waitForURL(origin + "/" + page);
@@ -69,6 +70,18 @@ async function submit(browser, origin, scenario, customer) {
     } else if (page.endsWith(".html")) {
       await click('main [data-estimate="' + service + '"]');
     } else {
+      const alias = await context.request.get(origin + "/" + page + ".html", {
+        maxRedirects: 0,
+      });
+      assert.equal(alias.status(), 308);
+      assert.equal(
+        new URL(alias.headers().location, origin).href,
+        origin + "/" + page,
+      );
+      assert.equal(
+        (await context.request.get(origin + "/api/site/" + page)).status(),
+        404,
+      );
       await click("[data-estimate]:visible");
     }
     await tab.locator("#estimate [type=submit]:enabled").waitFor();

@@ -1,32 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Keep the old legal routes intact when the public presentation is rolled back.
 export function proxy(request: NextRequest) {
-  if (process.env.WEBSITE_V2 !== "enabled") return NextResponse.next();
-  const path = request.nextUrl.pathname;
-  if (path.startsWith("/api/site/"))
-    return new NextResponse(null, {
-      status: 404,
-      headers: { "X-Robots-Tag": "noindex, nofollow" },
-    });
-  if (path.endsWith(".html"))
-    return new NextResponse(null, {
-      status: 308,
-      headers: {
-        location: path.slice(0, -5),
-        "X-Robots-Tag": "noindex, nofollow",
-      },
-    });
-  const destination = request.nextUrl.clone();
-  destination.pathname = "/api/site" + request.nextUrl.pathname;
-  return NextResponse.rewrite(destination);
+  const enabled = process.env.WEBSITE_V2 === "enabled";
+  if (request.nextUrl.pathname.startsWith("/api/site/")) {
+    return enabled
+      ? new NextResponse(null, {
+          status: 404,
+          headers: { "X-Robots-Tag": "noindex, nofollow" },
+        })
+      : NextResponse.next();
+  }
+  // Resolve the route locally in beforeFiles. A URL rewrite can re-enter the
+  // direct API guard when the listener and the public host differ.
+  const headers = new Headers(request.headers);
+  headers.set("x-website-policy", enabled ? "enabled" : "off");
+  return NextResponse.next({ request: { headers } });
 }
-export const config = {
-  matcher: [
-    "/privacy",
-    "/terms",
-    "/privacy.html",
-    "/terms.html",
-    "/api/site/:path*",
-  ],
-};
+export const config = { matcher: ["/privacy", "/terms", "/api/site/:path*"] };

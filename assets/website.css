@@ -1994,21 +1994,25 @@ dialog {
 
 @media (max-width: 360px) and (max-height: 600px) {
   .hero .heroInner {
-    padding-top: 12px;
+    padding-top: 8px;
   }
   .hero h1 {
-    font-size: 32px;
+    font-size: 30px;
     margin: 6px 0;
   }
   .hero .lead {
     margin: 6px 0;
     line-height: 1.35;
   }
+  .hero .actions .btn {
+    min-height: 44px;
+    padding-block: 9px;
+  }
   .hero .quick {
-    margin-block: 10px;
+    margin-block: 6px;
   }
   .hero .actions {
-    margin-top: 10px;
+    margin-top: 6px;
   }
 }
 
