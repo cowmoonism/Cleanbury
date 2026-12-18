@@ -130,3 +130,7 @@ See [testing](TESTING.md) and [debt](TECH_DEBT.md). Fixed templates limit editor
 scope. A new page type or commercial rule requires reviewed import and renderer changes.
 The history API pages results. The editor currently loads the complete current site
 and media metadata. Benchmark and paginate larger datasets before rollout.
+
+## Owner commercial workflow · unreleased
+
+The 12 operational quote revisions with no default amount are excluded from public Pricing keys. Order-level amounts never feed the CMS.

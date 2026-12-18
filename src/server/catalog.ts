@@ -43,6 +43,22 @@ const offers: [string, string, string, PriceKind, number | null][] = [
   ["waterproof", "Chimney Waterproofing", "chimney", "QUOTE", null],
 ];
 
+// Operational quote revisions never introduce an amount into the public CMS.
+export const quotedServices = new Set([
+  "blower",
+  "chimney-repair",
+  "coil",
+  "commercial-duct",
+  "dryer-install",
+  "dryer-repair",
+  "duct-repair",
+  "fireplace",
+  "hvac",
+  "inspection",
+  "residential-duct",
+  "uv",
+]);
+
 // Only add prices and components to offers created by this transaction.
 export async function initializeCatalog(db: Database) {
   await db.$transaction(async (tx) => {
@@ -55,8 +71,7 @@ export async function initializeCatalog(db: Database) {
       ],
       skipDuplicates: true,
     });
-    // The rest of the approved website selector accepts inquiries only.
-    // Leave prices absent until a catalog revision is approved.
+    // Other is the sole unpriced inquiry without an operational identity.
     const inquiries = [
       ["hvac", "HVAC Cleaning", "air"],
       ["other", "Other service", "general"],
@@ -76,14 +91,21 @@ export async function initializeCatalog(db: Database) {
       data: [{ code: "general", name: "General inquiries" }],
       skipDuplicates: true,
     });
-    await tx.service.createMany({
-      data: inquiries.map(([code, name, categoryCode]) => ({
-        code,
-        name,
-        categoryCode,
-      })),
-      skipDuplicates: true,
-    });
+    for (const [code, name, categoryCode] of inquiries) {
+      const { count } = await tx.service.createMany({
+        data: [{ code, name, categoryCode }],
+        skipDuplicates: true,
+      });
+      if (count && quotedServices.has(code))
+        await tx.servicePrice.create({
+          data: {
+            serviceCode: code,
+            kind: "QUOTE",
+            cents: null,
+            effectiveFrom: new Date(),
+          },
+        });
+    }
     for (const [code, name, categoryCode, kind, cents] of offers) {
       const bundle = code === "fresh-home";
       const { count } = await tx.service.createMany({

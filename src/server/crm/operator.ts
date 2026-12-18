@@ -1,3 +1,4 @@
+import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { deskEnabled, local } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
@@ -67,6 +68,7 @@ export async function ownerWork(
         select: {
           id: true,
           stage: true,
+          provisional: true,
           items: {
             select: { name: true, serviceCode: true },
             orderBy: { serviceCode: "asc" },
@@ -99,7 +101,12 @@ export async function ownerWork(
   if (submit) {
     check(v.stage === "IN_PROGRESS", "Start or resume this visit first.");
     const previous = v2() ? await ownerSubmission(tx, actor, v.id) : undefined;
-    const list = previous?.templates ?? (await templates(tx, v.job.items));
+    const items = agreedItems(v.job);
+    const list =
+      previous?.templates.map((t) => t.code).join() ===
+      items.map((x) => x.serviceCode).join()
+        ? previous!.templates
+        : await templates(tx, items);
     check(
       b.templates === JSON.stringify(list.map((t) => t.version)),
       "Reload the current checklist.",

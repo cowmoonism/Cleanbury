@@ -189,3 +189,8 @@ application/rollback probe, build and full CI. Keep it if any condition fails.
 - TD-042 P3. Keep the reviewed route and campaign allowlists aligned with future releases. Unknown labels are discarded and can reduce marketing attribution. Maintain the existing privacy boundary.
 - TD-043 P1 for same-service booking coverage. Twelve public inquiry codes have no operational price revision. The booking editor now explains the restriction. Keep the original inquiry intact and obtain customer agreement for a different scope. Adding a revision or changing the booking model requires a separate business decision. No placeholder prices.
 - TD-044 P2. Keep the legacy fragment and visual viewport regressions in the Website 2.0 gate. Real keyboard overlays and assistive technology remain separate device checks.
+
+TD-043 is addressed in the dependent candidate only. Confirm the migration and all original service identities before closing it in production.
+
+- TD-045 P1 before financial activation or binary rollback with changed jobs. Historical JobLine rows remain at booking. Reconcile the latest approved scope and separate extras before any future document issuance. Freeze changes on incompatible versions. No payment or invoice activation in this release.
+- TD-046 P2. Review JSON history growth and response size with actual revision counts. Keep every approved and declined snapshot. Do not truncate history to save space.

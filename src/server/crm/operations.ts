@@ -1,3 +1,4 @@
+import { templates } from "./checklist.ts";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { check, Conflict, fields, id, mutate } from "./mutations.ts";
@@ -14,6 +15,13 @@ import {
   personKeys,
   postal,
   preliminary,
+  agreedItems,
+  approvalMethods,
+  quoteFields,
+  restrictedWork,
+  money,
+  type Quote,
+  type QuoteChange,
   selectData,
   specs,
 } from "../../crm/operations.ts";
@@ -37,14 +45,32 @@ async function offers(tx: Tx) {
     },
     orderBy: { name: "asc" },
   });
+  const base = rows.find((s) => s.code === "duct")?.prices[0];
   return rows.flatMap(({ code, name, prices }) =>
-    prices.map((p) => ({
-      code,
-      name,
-      cents: p.cents,
-      kind: String(p.kind),
-      revision: p.effectiveFrom.toISOString(),
-    })),
+    prices
+      .filter(
+        () =>
+          code !== "residential-duct" ||
+          (base?.kind === "STARTING" && base.cents !== null),
+      )
+      .map((p) => ({
+        ...(code === "residential-duct" && base
+          ? {
+              cents: base.cents,
+              kind: String(base.kind),
+              revision:
+                p.effectiveFrom.toISOString() +
+                "/" +
+                base.effectiveFrom.toISOString(),
+            }
+          : {
+              cents: p.cents,
+              kind: String(p.kind),
+              revision: p.effectiveFrom.toISOString(),
+            }),
+        code,
+        name,
+      })),
   );
 }
 const people = { firstName: true, lastName: true, phone: true, email: true };
@@ -147,6 +173,7 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
       },
       job: {
         select: {
+          provisional: true,
           items: { select: { name: true, serviceCode: true } },
           property: { select: { ...siteFields, customer: { select: people } } },
         },
@@ -211,7 +238,9 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
         title: name(p.customer),
         phone: personal ? p.customer.phone : null,
         address: personal ? v.closedSite || location(p) : "",
-        text: v.job.items.map((i) => i.name).join(", "),
+        text: agreedItems(v.job)
+          .map((i) => i.name)
+          .join(", "),
       };
     }),
   };
@@ -283,7 +312,8 @@ async function jobInfo(tx: Tx, key: string) {
   const done = reports.flatMap(
     (e) => (e.payload as { report: { services: string[] } }).report.services,
   );
-  const completed = j.items
+  const items = agreedItems(j);
+  const completed = items
     .filter((i) => done.includes(i.serviceCode))
     .map((i) => i.name);
   const replacedBy =
@@ -293,16 +323,14 @@ async function jobInfo(tx: Tx, key: string) {
     canReturn:
       j.stage === "CANCELLED" &&
       (!replacedBy || (await canReturn(tx, replacedBy))),
-    choices: j.stage === "OPEN" && j.provisional ? await offers(tx) : [],
+    choices:
+      ["OPEN", "IN_PROGRESS"].includes(j.stage) && j.provisional
+        ? await offers(tx)
+        : [],
     completed,
     ...j,
-    provisional: j.provisional as
-      | (ReturnType<typeof preliminary> & {
-          scope: Data;
-          previousJob?: string;
-          approval?: string;
-        })
-      | null,
+    items,
+    provisional: j.provisional as (Quote & { history?: QuoteChange[] }) | null,
     visits: j.visits.map((v) => ({ ...v, start: local(v.start) })),
     additions,
   };
@@ -440,10 +468,149 @@ async function change(
   const key = id(b.id);
   const note = (body: string, area: "jobs" | "leads" = "leads") =>
     mutate(tx, actor, own, area, "note", { id: key, body }, randomUUID());
+  if (a === "changeOrder") {
+    fields(
+      b,
+      "id version requestKey codes total quote custom explanation policy odor reason consent decision slots siteVersion sizeSqFt hvac dryer chimney " +
+        quoteFields,
+    );
+    const j = await jobInfo(tx, key);
+    const active = j.visits.filter(
+      (v) => !["CANCELLED", "NO_SHOW"].includes(v.stage),
+    );
+    if (
+      String(j.revision) !== b.version ||
+      String(j.property.version) !== b.siteVersion ||
+      JSON.stringify(active.map((v) => [v.id, v.version])) !== b.slots
+    )
+      throw new Conflict("Job or visit changed. Review the current total.");
+    check(
+      j.provisional &&
+        ["OPEN", "IN_PROGRESS"].includes(j.stage) &&
+        active.every((v) =>
+          [
+            "CONFIRMED",
+            "SCHEDULED",
+            "EN_ROUTE",
+            "ARRIVED",
+            "IN_PROGRESS",
+            "PAUSED",
+          ].includes(v.stage),
+        ),
+      "Use Correct my work before revising a submitted report. Approved work is locked.",
+    );
+    check(
+      !j.additions.some((x) => x.decision === "Proposed"),
+      "Resolve pending extra work first.",
+    );
+    check(
+      b.reason &&
+        b.reason.length <= 400 &&
+        !restrictedWork(b.reason) &&
+        approvalMethods.includes(b.approvalMethod) &&
+        ["Approved", "Declined"].includes(b.decision) &&
+        b.consent === "yes",
+      "Record the customer decision, method and reason.",
+    );
+    const { history = [], ...before } = j.provisional;
+    const scope = {
+      ...before.scope,
+      ...selectData(b, "sizeSqFt hvac dryer chimney odor"),
+    };
+    check(
+      (!b.sizeSqFt || /^[1-9]\d{0,7}$/.test(b.sizeSqFt)) &&
+        (!b.hvac || /^[1-9]\d?$/.test(b.hvac)) &&
+        [b.dryer, b.chimney].every((x) => !x || x.length <= 100),
+      "Verify the property details.",
+    );
+    const price = preliminary(j.choices, { ...b, ...scope });
+    check(
+      !price.error &&
+        String(price.total) === b.total &&
+        JSON.stringify(price.lines.map((x) => x.revision)) === b.quote,
+      price.error || "Price changed. Refresh and review.",
+    );
+    const accepted = b.decision === "Approved";
+    const at = new Date().toISOString();
+    const method = b.approvalMethod;
+    const proposed = {
+      ...price,
+      scope,
+      ...(accepted ? { approved: { actor, at, method } } : {}),
+      ...(before.previousJob ? { previousJob: before.previousJob } : {}),
+    };
+    const extras = j.additions
+      .filter((x) => x.decision === "Approved" && !x.withdrawal)
+      .reduce((sum, x) => sum + x.cents, 0);
+    const visit = active.find(
+      (v) => v.stage === "IN_PROGRESS" || v.stage === "PAUSED",
+    );
+    if (accepted && visit) {
+      const assignment = await tx.visit.findFirst({
+        where: {
+          id: visit.id,
+          assignments: {
+            some: {
+              released: null,
+              technician: { active: true, userId: actor },
+            },
+          },
+        },
+        select: { id: true },
+      });
+      check(assignment, "Active work requires your own assignment.");
+      const list = await templates(
+        tx,
+        agreedItems({ items: [], provisional: proposed }),
+      );
+      check(
+        !list.some((t) => t.items.some((i) => i.photo)),
+        "The new checklist requires a photo.",
+      );
+      await tx.visit.update({
+        where: { id: visit.id, version: visit.version },
+        data: { version: { increment: 1 } },
+      });
+    }
+    const entry = {
+      before,
+      proposed,
+      decision: b.decision,
+      method,
+      actor,
+      at,
+      reason: b.reason,
+      extras,
+      visitId: visit?.id || "",
+    };
+    await tx.job.update({
+      where: { id: key, revision: j.revision },
+      data: {
+        revision: { increment: 1 },
+        provisional: {
+          ...(accepted ? proposed : before),
+          history: [...history, entry],
+        },
+      },
+    });
+    await note(
+      b.decision +
+        " change order · " +
+        method +
+        " · " +
+        (before.total + extras) +
+        " to " +
+        (price.total + extras) +
+        " cents",
+      "jobs",
+    );
+    return { id: key };
+  }
   if (a === "revise") {
     fields(
       b,
-      "id version requestKey codes total quote custom explanation policy odor reason consent slots siteVersion",
+      "id version requestKey codes total quote custom explanation policy odor reason consent slots siteVersion " +
+        quoteFields,
     );
     const source = await tx.job.findUniqueOrThrow({
       where: { id: key },
@@ -462,7 +629,6 @@ async function change(
         revision: true,
         stage: true,
         provisional: true,
-        finance: { take: 1, select: { id: true } },
         visits: {
           orderBy: { id: "asc" },
           select: {
@@ -495,7 +661,6 @@ async function change(
       throw new Conflict("Job or schedule changed. Refresh and review.");
     check(
       source.stage === "OPEN" &&
-        !source.finance.length &&
         source.provisional &&
         !source.visits.some((v) => v.arrived) &&
         slots.every((v) => ["SCHEDULED", "CONFIRMED"].includes(v.stage)) &&
@@ -504,7 +669,11 @@ async function change(
       "Only an unstarted quote with one or no appointment and no financial documents can be replaced.",
     );
     check(
-      b.reason && b.reason.length <= 400 && b.consent === "yes",
+      b.reason &&
+        b.reason.length <= 400 &&
+        !restrictedWork(b.reason) &&
+        approvalMethods.includes(b.approvalMethod) &&
+        b.consent === "yes",
       "Record the reason and confirm customer approval.",
     );
     const scope = (source.provisional as { scope: Data }).scope;
@@ -571,6 +740,11 @@ async function change(
           scope: { ...scope, odor: b.odor || "" },
           previousJob: key,
           approval: b.reason,
+          approved: {
+            actor,
+            at: new Date().toISOString(),
+            method: b.approvalMethod,
+          },
         },
       },
     });
@@ -684,16 +858,13 @@ async function change(
           +b.amount > 0,
         "Describe the proposed work and quote in dollars.",
       );
-      check(
-        !/envirocon|sanitiz|antimicrobial|disinfect/i.test(b.body),
-        "Restricted treatments cannot be added.",
-      );
+      check(!restrictedWork(b.body), "Restricted treatments cannot be added.");
       await tx.workAddition.create({
         data: {
           jobId: key,
           actor,
           body: b.body,
-          cents: Math.round(+b.amount * 100),
+          cents: money(b.amount),
         },
       });
       await note("Additional work proposed", "jobs");
@@ -926,7 +1097,8 @@ async function change(
   fields(
     b,
     details +
-      " id version requestKey assigneeId codes day time duration before after team confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote",
+      " id version requestKey assigneeId codes day time duration before after team confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote " +
+      quoteFields,
   );
   check(
     !b.sizeSqFt || /^[1-9]\d{0,7}$/.test(b.sizeSqFt),
@@ -980,7 +1152,9 @@ async function change(
   if (a === "save") return { id: key };
   check(lead.status !== "NEW", "Record the contact result before booking.");
   check(
-    b.review === "yes" && b.confirmed === "yes",
+    b.review === "yes" &&
+      approvalMethods.includes(b.approvalMethod) &&
+      b.confirmed === "yes",
     "Confirm the address and booking summary.",
   );
   const warning = postal(b.zip, b.state);
@@ -1095,6 +1269,11 @@ async function change(
       provisional: {
         ...price,
         scope: selectData(b, specs + " kind odor checked"),
+        approved: {
+          actor,
+          at: new Date().toISOString(),
+          method: b.approvalMethod,
+        },
       },
     },
   });

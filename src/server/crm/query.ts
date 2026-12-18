@@ -1,3 +1,4 @@
+import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { campaignValue } from "../../../assets/website-attribution.js";
 import { siteFields, complete, verified } from "./site.ts";
@@ -473,7 +474,8 @@ export async function read(
       stage: true,
       closedSite: true,
       property: { select: { ...address, customer: { select: person } } },
-      items: { select: { name: true } },
+      provisional: true,
+      items: { select: { name: true, serviceCode: true } },
     },
   });
   return {
@@ -486,7 +488,9 @@ export async function read(
         j.reference,
         name(j.property.customer),
         j.closedSite || place(j.property),
-        j.items.map((i) => i.name).join(", "),
+        agreedItems(j)
+          .map((i) => i.name)
+          .join(", "),
       ],
       status: j.stage,
     })),

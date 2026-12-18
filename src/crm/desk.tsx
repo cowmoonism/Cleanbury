@@ -19,6 +19,15 @@ import {
 import { discounts } from "./finance.ts";
 import { today, add, local, openStages } from "./time.ts";
 import type { Data } from "./shared.ts";
+import { api, InvalidInput } from "./order-api.ts";
+import {
+  Pricing,
+  ApprovalMethod,
+  OrderChanges,
+  History,
+  resetRates,
+  orderDraft,
+} from "./order.tsx";
 import "./desk.css";
 
 const root = "/admin/crm/";
@@ -165,30 +174,6 @@ export function Shell({
       </nav>
     </div>
   );
-}
-class InvalidInput extends Error {}
-async function api<T>(action: string, b: Data = {}): Promise<T> {
-  let res, r;
-  try {
-    res = await fetch("/api/crm", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ area: "operations", action, ...b }),
-    });
-    r = await res.json();
-  } catch {
-    throw Error(
-      "Connection lost. Your entries are here. Retry to check the original request.",
-    );
-  }
-  if (
-    (res.status === 400 ||
-      (action === "book" && res.status === 409 && r.conflict === "slot")) &&
-    r.error
-  )
-    throw new InvalidInput(r.error);
-  if (!res.ok) throw Error(r.error || "Refresh and check access.");
-  return r;
 }
 function useRecord<T>(action: string, id = "") {
   const [value, set] = useState<T>(),
@@ -685,7 +670,14 @@ function ReplaceScope({
   save: (action: string, data: Data) => Promise<unknown>;
 }) {
   const [codes, setCodes] = useState(j.items.map((x) => x.serviceCode));
-  const [input, edit] = useState<Data>({ policy: j.provisional?.policy || "" });
+  const [input, edit] = useState<Data>(() =>
+    j.provisional
+      ? selectData(
+          orderDraft(j.provisional),
+          "custom explanation rates overrides policy materials materialNote",
+        )
+      : {},
+  );
   const slots = j.visits
     .filter((v) => !["CANCELLED", "NO_SHOW"].includes(v.stage))
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -704,6 +696,10 @@ function ReplaceScope({
     codes: codes.join(","),
   };
   const p = preliminary(j.choices, draft);
+  function change(k: string, v: string) {
+    if (k === "codes") setCodes(v.split(",").filter(Boolean));
+    edit({ ...input, ...resetRates(k, v, draft, j.choices), [k]: v });
+  }
   return (
     <details>
       <summary>Change services before work</summary>
@@ -739,10 +735,12 @@ function ReplaceScope({
               type="checkbox"
               checked={codes.includes(x.code)}
               onChange={() =>
-                setCodes(
-                  codes.includes(x.code)
+                change(
+                  "codes",
+                  (codes.includes(x.code)
                     ? codes.filter((c) => c !== x.code)
-                    : [...codes, x.code],
+                    : [...codes, x.code]
+                  ).join(","),
                 )
               }
             />{" "}
@@ -774,28 +772,11 @@ function ReplaceScope({
             ))}
           </select>
         </label>
-        {p.manual && (
-          <>
-            <label>
-              Custom portion in USD
-              <input
-                inputMode="decimal"
-                required
-                onChange={(e) => edit({ ...input, custom: e.target.value })}
-              />
-            </label>
-            <label>
-              Reason for individual price
-              <input
-                maxLength={400}
-                required
-                onChange={(e) =>
-                  edit({ ...input, explanation: e.target.value })
-                }
-              />
-            </label>
-          </>
-        )}
+        <Pricing b={draft} p={p} change={change} />
+        <ApprovalMethod
+          value={input.approvalMethod}
+          change={(k, v) => edit({ ...input, [k]: v })}
+        />
         <p role="status">
           {p.error || "Revised preliminary price · " + dollars(p.total)}
         </p>
@@ -858,6 +839,20 @@ export function Closeout({ id }: { id: string }) {
     >
       <h2>Job progress</h2>
       <Scope j={j} />
+      {j.provisional && <History q={j.provisional} />}
+      {j.provisional &&
+        ["OPEN", "IN_PROGRESS"].includes(j.stage) &&
+        !j.visits.some((v) => ["SUBMITTED", "COMPLETED"].includes(v.stage)) && (
+          <OrderChanges
+            key={"edit" + j.revision}
+            job={j}
+            jobId={j.id}
+            done={() => {
+              dirty.current = false;
+              window.location.reload();
+            }}
+          />
+        )}
       <ReplaceScope key={j.revision} j={j} busy={busy} save={save} />
       <h3>Additional work</h3>
       {j.additions.map((x) => (
@@ -1270,6 +1265,7 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
     s.working.current = true;
     set((old) => ({
       ...old,
+      ...resetRates(k, v, old, d.catalog),
       review: "",
       ...("street unit city state zip".split(" ").includes(k)
         ? {
@@ -1682,12 +1678,7 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
             </details>
             {codes.includes("deodorize") &&
               check("odor", "Permitted non-antimicrobial odor control only")}
-            {price.manual && (
-              <>
-                {input("custom", "Individual lines total (USD)")}
-                {input("explanation", "Scope and quote basis")}
-              </>
-            )}
+            <Pricing b={b} change={change} p={price} />
             {(price.manual || codes.includes("fresh-home")) && !b.policy ? (
               <small>
                 Packages and individual quotes are excluded from discounts.
@@ -1701,9 +1692,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
               </p>
             ) : (
               <p>
-                Base {dollars(price.subtotal)} + individual{" "}
-                {dollars(price.custom)} − discount {dollars(price.discount)} ·
-                No travel charge
+                Base {dollars(price.subtotal)} + materials{" "}
+                {dollars(price.materials)} + individual {dollars(price.custom)}{" "}
+                − discount {dollars(price.discount)} · No travel charge
               </p>
             )}
           </section>
@@ -1774,7 +1765,11 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
               {price.error ? "Review required" : dollars(price.total)}
             </strong>
             <p>No invoice or payment will be created.</p>
-            {check("review", "I reviewed the service, scope and timing")}
+            <ApprovalMethod value={b.approvalMethod} change={change} />
+            {check(
+              "review",
+              "I reviewed the service, scope and timing and recorded the customer’s approval of this amount",
+            )}
           </section>
         </>
       )}
@@ -1836,6 +1831,27 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
                 "Unassigned"}
             </span>
             <h2>{d.view.facts?.[0][1]}</h2>
+            {d.catalog
+              .filter((x) => x.code === f.requestedCode)
+              .map((x) => (
+                <p key={x.code}>
+                  {x.kind === "FIXED"
+                    ? "Fixed"
+                    : x.kind === "STARTING"
+                      ? "Starting price"
+                      : x.kind === "PLUS_PARTS"
+                        ? "Labor plus parts"
+                        : x.kind === "PARTS_LABOR"
+                          ? "Filter plus labor"
+                          : x.kind === "CONDITION_QUOTE"
+                            ? "Based on condition"
+                            : "Individual quote"}{" "}
+                  {x.cents ? dollars(x.cents) : ""} ·{" "}
+                  {["FIXED", "STARTING"].includes(x.kind)
+                    ? "Verify scope and eligibility."
+                    : "Agree the work and enter the individual price when booking."}
+                </p>
+              ))}
             <Reach phone={f.phone} email={f.email} />
             <p>
               {[f.street, f.unit, f.city, f.state, f.zip]

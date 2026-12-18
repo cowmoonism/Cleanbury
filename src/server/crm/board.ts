@@ -1,3 +1,4 @@
+import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { operatorEnabled, v2, ownerSubmission } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
@@ -135,8 +136,10 @@ function workInfo(j: Work, field: boolean, owner = false, extra = 0) {
     confirmed: verified(p),
     jobId: field ? "" : j.id,
     ref: j.reference,
-    service: j.items.map((x) => x.name).join(", "),
-    codes: j.items.map((x) => x.serviceCode),
+    service: agreedItems(j)
+      .map((x) => x.name)
+      .join(", "),
+    codes: agreedItems(j).map((x) => x.serviceCode),
     city: p.city,
     state: p.state,
     address: [p.street, p.unit, p.city, p.state, p.zip]
@@ -365,19 +368,17 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           visit.stage === "SUBMITTED" ? visit.version : undefined,
         )
       : undefined;
-  const list = submitted
+  const reuse =
+    submitted &&
+    visit &&
+    submitted.templates.map((t) => t.code).join() ===
+      agreedItems(visit.job)
+        .map((x) => x.serviceCode)
+        .join();
+  const list = reuse
     ? submitted.templates
     : own && visit.stage === "IN_PROGRESS"
-      ? await templates(
-          tx,
-          visit.job.items.sort((a, b) =>
-            a.serviceCode < b.serviceCode
-              ? -1
-              : a.serviceCode > b.serviceCode
-                ? 1
-                : 0,
-          ),
-        )
+      ? await templates(tx, agreedItems(visit.job))
       : [];
   return {
     day,
@@ -403,7 +404,9 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
     })),
     correction:
       visit && visit.stage === "IN_PROGRESS"
-        ? (submitted?.report ?? null)
+        ? reuse
+          ? submitted.report
+          : null
         : null,
     checklist: list,
     report:

@@ -1,3 +1,4 @@
+import { quotedServices } from "../src/server/catalog.ts";
 import { readFileSync } from "node:fs";
 import type { Database } from "../src/server/database.ts";
 import type { Site } from "../src/cms/model.ts";
@@ -59,7 +60,7 @@ export async function initializeWebsite(db: Database) {
       )
         throw Error("Review catalog mapping");
       row.category = categoryCode;
-      if (p) {
+      if (p && !quotedServices.has(code)) {
         if (p.effectiveFrom > new Date())
           throw Error("Review scheduled prices");
         content["Pricing/" + code] = {

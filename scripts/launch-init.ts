@@ -68,7 +68,7 @@ async function initialize() {
     await initializeCatalog(db);
     if (!(await initializeWebsite(db))) throw Error();
     if (
-      (await db.servicePrice.count()) !== 12 ||
+      (await db.servicePrice.count()) !== 24 ||
       (
         await db.servicePrice.findFirst({
           where: { serviceCode: "fresh-home" },

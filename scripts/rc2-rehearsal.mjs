@@ -383,6 +383,7 @@ async function repeatCustomer(prior) {
     sizeSqFt: "950",
     hvac: "1",
     review: "yes",
+    approvalMethod: "Phone",
     confirmed: "yes",
     codes: "duct",
     total: "22000",
