@@ -1,5 +1,7 @@
 # Limited launch | pre-opening record
 
+Current hosted scope and start command are in the [Website 2.0 release record](WEBSITE2_LIVE.md).
+
 **Historical pre-opening record.** The earlier NO GO applied to the closed rehearsal. The owner subsequently approved the limited launch. Public intake and indexing are active. Use [current acceptance](RELEASE_READINESS.md). Do not replay bootstrap, DNS, invitation or deployment instructions below on existing resources.
 
 Protected main ec98c1a passed CI after PR 20. The production apex and www have valid certificates. HTTP and www redirect permanently to the HTTPS apex with path and query preserved. The owner confirmed one Telegram receipt for each private test and access via the authenticated deep link, a recovery code and TOTP. Both events showed one successful attempt each. The temporary workers were removed. Keep intake and indexing closed until acceptance. The approved $21.50 configuration includes a private fixed 5 GB PostgreSQL 17 instance in Virginia. Keep preview independent. See [ADR](ADR/0007-limited-launch.md) and [treatment review](TREATMENT_REVIEW.md).

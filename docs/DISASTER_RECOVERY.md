@@ -1,5 +1,21 @@
 # Recovery plan and acceptance drill
 
+## Website 2.0 and commercial orders, v2.1.0
+
+Use [the live release record](WEBSITE2_LIVE.md) as the starting point. Disable automatic deployment and Blueprint sync throughout. A website-only regression calls for removing only `WEBSITE_V2=enabled` from **Web Start Command** and deploying the same verified revision. Keep the delivery service untouched.
+
+```sh
+env OWNER_OPERATOR=enabled OWNER_DESK_SCOPE=manual CRM_V2=enabled node --max-old-space-size=300 node_modules/next/dist/bin/next start -H 0.0.0.0 -p $PORT
+```
+
+Confirm the legacy layout on the 32 prior pages, form availability, public and delivery health, sign-in enforcement, current agreed totals and the pending queue. Preserve all new inquiries, attribution, agreements, receipts and published revisions. Do not resubmit the test.
+
+For incorrect quote, visit or commercial data, pause operational edits. Restrict writes using the approved private emergency procedure and verify denials. Keep durable intake and delivery independent where safe. Reconcile approved and declined changes against bookings and completed work. A previous binary may read only the original JobLine and therefore cannot safely resume writes for changed jobs. Prefer a reviewed forward fix. No automatic CRM downgrade or reverse DDL.
+
+For loss of data, preserve current writes and exports. Restore the latest verified independent archive into a separate, isolated PostgreSQL 17 instance, without network or delivery. Verify decryption, checksums, ledger and grants appropriate to that archive. Reapply only missing reviewed migrations and grants. Reconcile all newer inquiries, deliveries, agreements, MFA and audit history before a separately approved cutover. Never overwrite the live database or replay sent messages. The temporary migration worker has been removed and its authorization is spent.
+
+The CRM 2.0 rollback section below is a historical procedure for the earlier schema. It must not be applied to commercial orders.
+
 ## CRM 2.0 application rollback
 
 See the [hosted record](CRM2_LIVE.md) for the two approved application stages. To disable the new desk, pause Owner editing and remove the three nonsecret flags from **Web Start Command**. Restore the exact command below and deploy the same application merge. Do not edit credentials or disable intake. Changing only the Environment tab cannot override the explicit command prefix.

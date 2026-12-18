@@ -1,10 +1,8 @@
 # Development roadmap
 
-## Website 2.0
+## Website 2.0 and CRM commercial workflow
 
-A future decision on inquiry-only booking belongs to the catalog and operations scope. Website hardening preserves these boundaries.
-
-Review the [integrated candidate](WEBSITE2_RC.md) independently of CRM deployment. Reconcile the publication, native devices, recovery and protected change window before a future switch.
+[Version 2.1.0](WEBSITE2_LIVE.md) enables the public website and limited Owner workflow. All 23 eligible service codes can retain their original identity. Monitor first use and native device behavior. Additional staff, finance, treatment eligibility and publishing permissions remain outside this release.
 
 ## CRM 2.0 integration
 

@@ -184,13 +184,11 @@ application/rollback probe, build and full CI. Keep it if any condition fails.
 
 ## Website 2.0 candidate
 
-- TD-040 P1. Operations must compare the private published generation and any non-default legacy fields with the [editorial mapping](WEBSITE2_CMS.md) before switching. A missing slot could hide approved copy. Preserve revisions and use editorial review for differences.
+- TD-040 checked for publication 1. All 12 price entries matched and no unpublished heads were found. Repeat the [editorial mapping](WEBSITE2_CMS.md) review on future publication changes. Preserve draft isolation.
 - TD-041 P2. Web charged memory including file cache reached the local limit under short mixed traffic. Repeat the [capacity sample](WEBSITE2_RC.md) over a longer window and monitor working set, restarts and delivery lag. Escalate capacity decisions to the owner. No automatic tier change.
 - TD-042 P3. Keep the reviewed route and campaign allowlists aligned with future releases. Unknown labels are discarded and can reduce marketing attribution. Maintain the existing privacy boundary.
-- TD-043 P1 for same-service booking coverage. Twelve public inquiry codes have no operational price revision. The booking editor now explains the restriction. Keep the original inquiry intact and obtain customer agreement for a different scope. Adding a revision or changing the booking model requires a separate business decision. No placeholder prices.
+- TD-043 addressed for the approved catalog in [v2.1.0](WEBSITE2_LIVE.md). Twelve quote-only revisions have no default amount. All 23 service identities passed isolated booking and completion on the released tree. The live check stopped at an individual quote without creating a job.
 - TD-044 P2. Keep the legacy fragment and visual viewport regressions in the Website 2.0 gate. Real keyboard overlays and assistive technology remain separate device checks.
-
-TD-043 is addressed in the dependent candidate only. Confirm the migration and all original service identities before closing it in production.
 
 - TD-045 P1 before financial activation or binary rollback with changed jobs. Historical JobLine rows remain at booking. Reconcile the latest approved scope and separate extras before any future document issuance. Freeze changes on incompatible versions. No payment or invoice activation in this release.
 - TD-046 P2. Review JSON history growth and response size with actual revision counts. Keep every approved and declined snapshot. Do not truncate history to save space.
