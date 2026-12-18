@@ -1,8 +1,12 @@
 # Changelog
 
-**Unreleased** — [Website 2.0 candidate](docs/WEBSITE2_RC.md) integrates the reviewed presentation, CMS and estimate journeys behind a separate Web switch. No new release tag.
+## [2.1.0] - 2026-12-18
 
-The candidate restores public fragment targets, clarifies residential duct copy and inquiry-only booking, and improves quote recovery and mobile keyboard positioning.
+**Website 2.0 and Owner commercial workflow**
+
+- Integrate the approved [Website 2.0](docs/WEBSITE2_RC.md) behind the Web-only switch, including legacy fragments, mobile estimate recovery, published CMS content and attributed inquiries.
+- Support all 23 available service choices and [Owner-approved changes](docs/CRM_COMMERCIAL.md) with individual estimates, materials, optional eligible bundles and preserved approval history. Keep Sanitizing unavailable and financial delivery disabled.
+- Migrations 20 and 21 add attribution, commercial history and missing quote-only revisions. Preserve the existing prices and delivery worker. Roll back presentation separately from order processing.
 
 ## [2.0.0] - 2026-12-17
 
