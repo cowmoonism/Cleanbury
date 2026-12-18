@@ -245,6 +245,13 @@ async function configure() {
   return loading;
 }
 
+function showRetryNotice() {
+  notice.hidden = !uncertain;
+  if (uncertain)
+    notice.textContent =
+      "Your previous request may have arrived. Editing your details starts a new request.";
+}
+
 function begin(trigger, code = trigger.dataset.estimate) {
   if (dialog.open) return;
   if (trigger.getClientRects().length) trigger.focus({ preventScroll: true });
@@ -271,13 +278,15 @@ function begin(trigger, code = trigger.dataset.estimate) {
         fields.requestedCode.value = choice;
       galleryChoice = "";
       if (checkedZip && !fields.zip.value) fields.zip.value = checkedZip;
+      else if (lookup?.contains(trigger) && !fields.zip.value)
+        fields.zip.value = lookup.elements.zip.value;
       clearFieldError();
     }
     submit.disabled = true;
     configure()
       .then(() => {
         submit.disabled = false;
-        if (!uncertain) notice.hidden = true;
+        showRetryNotice();
       })
       .catch(() => {
         notice.hidden = false;
@@ -293,9 +302,17 @@ if (params.get("estimate") === "1") {
   const entry = all("header [data-estimate], .mobilebar [data-estimate]").find(
     (btn) => btn.getClientRects().length,
   );
-  const service = params.get("service");
-  if (entry)
-    begin(entry, services.has(service) ? service : entry.dataset.estimate);
+  const requested = params.getAll("service");
+  if (entry) {
+    if (!requested.length) begin(entry);
+    else
+      begin(
+        entry,
+        requested.length === 1 && services.has(requested[0])
+          ? requested[0]
+          : "",
+      );
+  }
 }
 
 // Keep the caret next to the same digit while formatting pasted and edited
@@ -503,11 +520,7 @@ form.onsubmit = async (event) => {
     for (const input of fields) input.disabled = false;
   }
   if (!reference) {
-    if (uncertain) {
-      notice.hidden = false;
-      notice.textContent =
-        "Your previous request may have arrived. Editing your details starts a new request.";
-    }
+    showRetryNotice();
     return announce(error);
   }
   uncertain = false;
@@ -555,6 +568,27 @@ function revealFocusedControl() {
       dialog.scrollTop += (rect.top + end - top - bottom) / 2;
   });
 }
-window.addEventListener("resize", revealFocusedControl);
-window.visualViewport?.addEventListener("resize", revealFocusedControl);
+// On mobile a keyboard can shrink only the visual viewport. Keep the dialog
+// scroll range usable without moving it while the visitor is pinch zooming.
+function fitDialog() {
+  const viewport = window.visualViewport;
+  if (
+    viewport &&
+    viewport.scale === 1 &&
+    viewport.height < window.innerHeight
+  ) {
+    dialog.style.top = viewport.offsetTop + "px";
+    dialog.style.bottom =
+      Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) +
+      "px";
+    dialog.style.maxHeight = viewport.height * 0.88 + "px";
+  } else {
+    dialog.style.top = dialog.style.bottom = dialog.style.maxHeight = "";
+  }
+  revealFocusedControl();
+}
+window.addEventListener("resize", fitDialog);
+window.visualViewport?.addEventListener("resize", fitDialog);
+window.visualViewport?.addEventListener("scroll", fitDialog);
+fitDialog();
 form.addEventListener("focusin", revealFocusedControl);

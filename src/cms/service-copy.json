@@ -21,7 +21,7 @@
   "residential-duct": {
     "summary": "A larger house or a separate system upstairs can change your duct cleaning estimate.",
     "description": "Moving into a house with no service records? A missing date alone is no reason to schedule cleaning. Visible debris coming through the vents is a more useful clue.",
-    "included": "Standard home cleaning covers every supply and return vent, with no fixed limit, and all accessible supply and return ducts. It includes before and after photos and a free visual HVAC check without disassembly.",
+    "included": "Standard home duct cleaning covers every supply and return vent, with no fixed limit, and all accessible supply and return ducts. It includes before and after photos and a free visual HVAC check without disassembly.",
     "excluded": "Standard home duct cleaning excludes the furnace and individual HVAC components.",
     "conditions": "Standard Air Duct Cleaning starts at {{duct}} for homes up to 1,000 sq. ft. with one HVAC system. Larger homes or additional systems need an individual estimate. Access can affect the price.",
     "compare": "Residential Air Duct Cleaning follows the same standard scope as Air Duct Cleaning. For offices and other business spaces, see Commercial Air Duct Cleaning.",

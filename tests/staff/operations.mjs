@@ -782,6 +782,26 @@ export async function operationsSuite({
     "Cancelled",
     "Open",
   ]);
+  // A generic website inquiry must never turn into a different service by default.
+  const inquiry = await one(
+    `SELECT l.id FROM "Lead" l JOIN "WebsiteSubmission" w ON w."leadId"=l.id WHERE w.page='privacy' AND l."requestedCode"='other' AND w.destination='MOCK' LIMIT 1`,
+  );
+  await goto("leads/" + inquiry.id);
+  await contact();
+  await page.getByRole("link", { name: "Book job" }).click();
+  await page
+    .getByRole("note")
+    .filter({ hasText: "no approved booking price" })
+    .waitFor();
+  assert.equal(
+    await page
+      .locator('.editor details input[type="checkbox"][value]:checked')
+      .count(),
+    0,
+  );
+  console.log(
+    "PASS inquiry-only booking explains the restriction and keeps the service selection empty",
+  );
   await checkLayout(page, layoutId);
   const samples = await probeOperations(owner, pid);
   assert.ok(samples.every((x) => x.errors === 0));

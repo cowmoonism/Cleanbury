@@ -2,6 +2,8 @@
 
 ## Website 2.0
 
+A future decision on inquiry-only booking belongs to the catalog and operations scope. Website hardening preserves these boundaries.
+
 Review the [integrated candidate](WEBSITE2_RC.md) independently of CRM deployment. Reconcile the publication, native devices, recovery and protected change window before a future switch.
 
 ## CRM 2.0 integration

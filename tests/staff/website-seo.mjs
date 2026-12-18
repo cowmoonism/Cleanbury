@@ -15,11 +15,25 @@ export function publicProjection(site) {
   const rows = offers(site);
   assert.equal(rows.filter((s) => s.available).length, 23);
   let eligibleCount = 0;
+  const fragments = {
+    index: ["pricing", "services", "areas", "about", "faq", "projects"],
+    services: ["offers", "air-duct", "dryer-vent", "chimney-fireplace", "hvac"],
+    pricing: ["pricing"],
+    "service-areas": ["areas"],
+    about: ["about", "loyalty", "maintenance"],
+    faq: ["faq", "discounts", "warranty"],
+    "air-duct-cleaning": ["projects"],
+    "dryer-vent-cleaning": ["projects"],
+  };
   for (const slug of slugs) {
     const path = pathFor(slug);
     assert.ok(validRoute(slug === "index" ? "index.html" : path.slice(1)));
     const args = { site, slug, online: true, preview: false, legal: "" };
     const output = website({ ...args, index: true });
+    const ids = [...output.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, path);
+    for (const id of fragments[slug] || [])
+      assert.ok(ids.includes(id), path + "#" + id);
     assert.doesNotMatch(
       output,
       /EnviroCON|Preview request|Nothing will be sent|prototype|sample request|local demonstration|simulate=|localhost|127\.0\.0\.1|assets\/main\.js/i,

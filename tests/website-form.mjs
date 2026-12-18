@@ -24,13 +24,15 @@ for (const engine of [chromium, firefox, webkit]) {
     const errors = [],
       posts = [];
     const gate = Promise.withResolvers();
-    let configCount = 0;
+    let configCount = 0,
+      unavailable = false;
     await context.route("**/*", async (route) => {
       const request = route.request(),
         target = new URL(request.url());
       if (target.origin === origin) {
         if (target.pathname === "/api/leads") {
           if (request.method() === "GET") {
+            if (unavailable) return route.fulfill({ status: 503, json: {} });
             configCount++;
             const services = [
               "duct",
@@ -196,11 +198,23 @@ for (const engine of [chromium, firefox, webkit]) {
     await send();
     await page.getByText(/could not confirm receipt/).waitFor();
     await close();
+    // Expire the proof while receipt is uncertain, then simulate a failed
+    // and a successful reconnect. Neither should change the request.
+    await page.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 3600000;
+    });
+    unavailable = true;
+    await open();
+    await page.getByText(/Online requests are unavailable/).waitFor();
+    await close();
+    unavailable = false;
     await filter("dryer");
     await tap("#photoQuote [data-estimate]");
     assert.equal(await service.inputValue(), "duct");
     assert(await el("#context").isVisible());
     await el("#estimate [type=submit]:enabled").waitFor();
+    assert.match(await el("#context").innerText(), /may have arrived/);
     await el("#estimate").evaluate((form) => {
       form.requestSubmit();
       form.requestSubmit();
@@ -216,7 +230,7 @@ for (const engine of [chromium, firefox, webkit]) {
       posts.every((p) => p.key === posts[0].key && p.body === posts[0].body),
     );
     assert.notEqual(posts[0].proof, posts[1].proof);
-    assert.equal(posts[1].proof, posts[2].proof);
+    assert.notEqual(posts[1].proof, posts[2].proof);
     assert.deepEqual(JSON.parse(posts[0].body), {
       requestedCode: "duct",
       firstName: "Synthetic",
@@ -319,6 +333,34 @@ for (const engine of [chromium, firefox, webkit]) {
       await close();
     }
 
+    await tap("#coverage-form [data-estimate]");
+    await service.selectOption("other");
+    await field("firstName").fill("Synthetic");
+    await phone.fill("8605550110 x123");
+    await field("consent").check();
+    await send();
+    assert.match(await result.innerText(), /US phone/);
+    await phone.fill("8605550110");
+    await send();
+    await page.getByText(/Request received/).waitFor();
+    await close();
+    await tap("#coverage-form [data-estimate]");
+    assert.equal(await field("zip").inputValue(), "00000");
+    assert.equal(await phone.inputValue(), "");
+    await close();
+
+    for (const [query, code] of [
+      ["", "duct"],
+      ["&service=fresh-home", "fresh-home"],
+      ["&service=sanitize", ""],
+      ["&service=dryer&service=duct", ""],
+    ]) {
+      await go("/air-duct-cleaning.html?estimate=1" + query);
+      assert(await el("#quote").isVisible());
+      assert.equal(await service.inputValue(), code);
+      await close();
+    }
+
     await go("/pricing.html");
     const choose = (code) => tap('main [data-estimate="' + code + '"]');
     await choose("dryer");
@@ -329,6 +371,29 @@ for (const engine of [chromium, firefox, webkit]) {
     await close();
     await choose("fresh-home");
     assert.equal(await service.inputValue(), "fresh-home");
+    // Simulate a soft keyboard that leaves the layout viewport intact.
+    await field("comments").focus();
+    const visible = await el("#quote").evaluate(async (dialog) => {
+      const viewport = globalThis.visualViewport;
+      Object.defineProperty(viewport, "height", {
+        configurable: true,
+        value: 410,
+      });
+      viewport.dispatchEvent(new Event("resize"));
+      await new Promise((done) =>
+        globalThis.requestAnimationFrame(() =>
+          globalThis.requestAnimationFrame(done),
+        ),
+      );
+      const rect = dialog.querySelector("textarea").getBoundingClientRect();
+      const top = dialog
+        .querySelector(".dialogHead")
+        .getBoundingClientRect().bottom;
+      delete viewport.height;
+      viewport.dispatchEvent(new Event("resize"));
+      return rect.top >= top - 1 && rect.bottom <= 411;
+    });
+    assert(visible, engine.name() + " visual viewport");
     for (const width of widths) {
       await page.setViewportSize({ width, height: width < 768 ? 410 : 760 });
       await field("comments").focus();

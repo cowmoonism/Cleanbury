@@ -151,7 +151,7 @@ export function website({
     return `<section class="pack"><div><span class="kicker">Save ${save}</span><h2>Fresh Home Bundle</h2><p>Standard Air Duct Cleaning + Dryer Vent Cleaning</p><p>Up to 1,000 sq. ft., one HVAC system and one standard dryer vent. Extras require approval. No other discounts or promotions.</p></div><div><p class="separate">Starting at ${money(combined)} separately</p><div class="total">${charge("fresh-home")}</div>${estimate("fresh-home", "Request bundle", "lime")}${more(by("fresh-home").url, "See bundle details")}</div></section>`;
   }
   const faq = (rows: [string, string][]) =>
-    `<div class="accord">${rows.map(([q, a]) => `<details><summary>${esc(q)}${icon("down")}</summary><p>${esc(a)}</p></details>`).join("")}</div>`;
+    `<div${p === "/" ? ' id="faq"' : ""} class="accord">${rows.map(([q, a]) => `<details><summary>${esc(q)}${icon("down")}</summary><p>${esc(a)}</p></details>`).join("")}</div>`;
   const help: [string, string, string[]][] = [
     [
       "My dryer needs a second cycle.",
@@ -226,7 +226,7 @@ export function website({
     return `<section class="hero"><div class="wrap heroInner"><div><span class="kicker">${icon("pin")} Glastonbury, Connecticut</span>
 <h1>${page.heading === "Air Duct, Dryer Vent & Chimney Cleaning" ? "Air Duct, <span>Dryer Vent &amp;</span> <em>Chimney Cleaning</em>" : esc(page.heading)}</h1>
 <p class="lead">${esc(page.introduction)}</p>
-<div class="quick">${Object.keys(sizeNotes)
+<div id="pricing" class="quick">${Object.keys(sizeNotes)
       .filter((id) => by(id).available)
       .map(
         (id) =>
@@ -235,11 +235,11 @@ export function website({
       .join("")}</div>
 <div class="actions">${estimate("", page.estimate)}${more("/pricing.html", "See pricing")}</div>
 </div>${illustration || shot(hero, true)}</div></section>
-<div class="wrap"><section class="offers"><div class="row"><h2>${esc(page.servicesHeading)}</h2>${more("/services.html", "All services")}</div>${essentials()}<div class="assurances"><span>${esc(page.benefit)}</span><a href="/before-after.html">Before &amp; after photos</a><a href="/faq.html#warranty">30-day workmanship warranty on eligible cleaning services</a></div></section>${pack()}${guide()}</div>
-${highlights.length ? `<section class="tint"><div class="wrap pad"><span class="kicker">On the job</span><div class="row"><h2>Inside the vents</h2>${more("/before-after.html", "See all projects")}</div>${album(highlights)}</div></section>` : ""}
+<div class="wrap"><section id="services" class="offers"><div class="row"><h2>${esc(page.servicesHeading)}</h2>${more("/services.html", "All services")}</div>${essentials()}<div class="assurances"><span>${esc(page.benefit)}</span><a href="/before-after.html">Before &amp; after photos</a><a href="/faq.html#warranty">30-day workmanship warranty on eligible cleaning services</a></div></section>${pack()}${guide()}</div>
+${highlights.length ? `<section id="projects" class="tint"><div class="wrap pad"><span class="kicker">On the job</span><div class="row"><h2>Inside the vents</h2>${more("/before-after.html", "See all projects")}</div>${album(highlights)}</div></section>` : ""}
 <div class="wrap"><section class="steps"><h2>How it works</h2><ol><li><h3>Choose a service</h3>Send your ZIP code and a way to reach you. You can ask for help choosing a service.</li><li><h3>Review the price</h3>We’ll review the work and access with you. Written estimates are available on request. You approve any extras before work begins.</li><li><h3>See the results</h3>We document standard air duct, dryer vent and chimney cleaning with before and after photos.</li></ol></section>
-<section class="two zone"><div><span class="kicker">Service areas</span><h2>From Glastonbury across three states</h2>${coverage}${more("/service-areas.html", "Check your ZIP")}${more("/about.html#maintenance", "Annual home maintenance")}</div>${map}</section>
-<section class="two"><div><span class="kicker">Why Cleanbury</span><h2>Know what’s covered</h2><p>Eligible cleaning work comes with a 30-day workmanship warranty. See the exclusions and the terms for our 10% discount.</p>${more("/faq.html", "Service terms & FAQ")}</div>${faq(t.faq.slice(0, 3))}</section></div>`;
+<section id="areas" class="two zone"><div><span class="kicker">Service areas</span><h2>From Glastonbury across three states</h2>${coverage}${more("/service-areas.html", "Check your ZIP")}${more("/about.html#maintenance", "Annual home maintenance")}</div>${map}</section>
+<section id="about" class="two"><div><span class="kicker">Why Cleanbury</span><h2>Know what’s covered</h2><p>Eligible cleaning work comes with a 30-day workmanship warranty. See the exclusions and the terms for our 10% discount.</p>${more("/faq.html", "Service terms & FAQ")}</div>${faq(t.faq.slice(0, 3))}</section></div>`;
   }
   function groups(pricing = false) {
     const cats = ["Air Duct", "Dryer Vent", "Chimney", "HVAC", "Bundle"];
@@ -250,7 +250,7 @@ ${highlights.length ? `<section class="tint"><div class="wrap pad"><span class="
             .filter((s) => s.available && s.category === cat)
             .map(
               (s) =>
-                `<div class="entry" data-service="${s.id}"><div><h3><a href="${s.url}">${esc(s.name)}</a></h3><p>${esc(pricing ? pricingNotes[s.id] || s.conditions : s.summary)}</p>${!pricing && ["duct", "dryer", "chimney", "fresh-home"].includes(s.id) ? `<p class="limits">${esc(sizeNotes[s.id] || `Save ${save}. Up to 1,000 sq. ft., one HVAC system and one standard dryer vent. No other discounts or promotions.`)}</p>` : ""}</div><strong>${esc(s.available ? s.price : "Unavailable")}</strong>${pricing && s.available ? estimate(s.id, "Estimate", "light") : more(s.url, "Details")}</div>`,
+                `<div${s.id === "fresh-home" ? ' id="offers"' : ""} class="entry" data-service="${s.id}"><div><h3><a href="${s.url}">${esc(s.name)}</a></h3><p>${esc(pricing ? pricingNotes[s.id] || s.conditions : s.summary)}</p>${!pricing && ["duct", "dryer", "chimney", "fresh-home"].includes(s.id) ? `<p class="limits">${esc(sizeNotes[s.id] || `Save ${save}. Up to 1,000 sq. ft., one HVAC system and one standard dryer vent. No other discounts or promotions.`)}</p>` : ""}</div><strong>${esc(s.available ? s.price : "Unavailable")}</strong>${pricing && s.available ? estimate(s.id, "Estimate", "light") : more(s.url, "Details")}</div>`,
             )
             .join("")}</section>`,
       )
@@ -315,7 +315,7 @@ ${highlights.length ? `<section class="tint"><div class="wrap pad"><span class="
         : s.category === "HVAC"
           ? "The equipment involved"
           : s.id === "residential-duct"
-            ? "What standard home cleaning covers"
+            ? "What standard home duct cleaning covers"
             : "What this service addresses";
     return `<div class="wrap"><nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/services.html">Services</a> / ${esc(title)}</nav>
  <section data-service="${s.id}" class="service ${items.length ? "withPhoto" : s.available ? "textService" : ""}"><div class="serviceBody">${intro(s.category === "Bundle" ? `Save ${save}` : s.category + " services", esc(title), esc(s.summary))}
@@ -384,7 +384,14 @@ ${coverage}${more("/service-areas.html", "Check your ZIP")}</div>${illustration 
         )
         .join("")}</div>
 <h2 id="loyalty">Referral Rewards &amp; Returning Customers</h2><p>${esc(page.returning)}</p></div>`;
-    return `<div class="wrap inner ${path === "/pricing.html" ? "pricingPage" : ""}">${illustration && path !== "/about.html" ? illustration : ""}${body}${path !== "/faq.html" && t.faq.length ? faq(t.faq) : ""}</div>`;
+    const legacyAnchor: Record<string, string> = {
+      "/about.html": "about",
+      "/faq.html": "faq",
+      "/pricing.html": "pricing",
+      "/service-areas.html": "areas",
+      "/services.html": "services",
+    };
+    return `<div${legacyAnchor[path] ? ` id="${legacyAnchor[path]}"` : ""} class="wrap inner ${path === "/pricing.html" ? "pricingPage" : ""}">${illustration && path !== "/about.html" ? illustration : ""}${body}${path !== "/faq.html" && t.faq.length ? faq(t.faq) : ""}</div>`;
   }
 
   const code = item?.available ? item.id : "";

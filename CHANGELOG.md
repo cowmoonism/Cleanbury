@@ -2,6 +2,8 @@
 
 **Unreleased** — [Website 2.0 candidate](docs/WEBSITE2_RC.md) integrates the reviewed presentation, CMS and estimate journeys behind a separate Web switch. No new release tag.
 
+The candidate restores public fragment targets, clarifies residential duct copy and inquiry-only booking, and improves quote recovery and mobile keyboard positioning.
+
 ## [2.0.0] - 2026-12-17
 
 **CRM 2.0 limited Owner deployment**

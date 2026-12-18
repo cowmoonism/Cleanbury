@@ -2,6 +2,8 @@
 
 ## Website 2.0 candidate
 
+Resolve TD-043 before claiming all public inquiries can be booked under their original codes. Keep the current inquiry-only model pending approval.
+
 Follow the [verification and rollback sequence](WEBSITE2_RC.md). Operations must compare the authorized publication, rehearse the narrow grants against the current ledger and retain the active CRM start command. No preview sync or live tests in this phase.
 
 ## CRM 2.0 operations
