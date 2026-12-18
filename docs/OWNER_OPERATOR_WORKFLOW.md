@@ -1,5 +1,15 @@
 # Owner-Operator · v1.0.1 candidate
 
+## Handling individual quotes and on-site changes
+
+Open the request in Leads. Verify the original service, customer, address, property details and contact outcome. For Individual quote, enter the agreed price, basis and confirmation method when booking. Do not treat a missing catalog amount as free. Keep the original request intact.
+
+Use My Day to review the assigned visit. Before additional paid work, review added and removed services, materials, adjustments, discounts and the new total with the customer. Use the customer view. Record the actual decision and method. If only some work is approved, revise the proposal to include only that work and obtain agreement on the revised total. A declined proposal leaves the prior agreement in effect.
+
+Choose Fresh Home Bundle only after eligibility is confirmed and the customer agrees. It replaces the eligible pair at $279. Never bill the pair twice or combine incompatible discounts. If disconnected, reopen the order and check the latest agreement before trying again. Report completed services, submit the work and review it as the linked Owner. Keep financial delivery off. For the full boundaries see [commercial workflow](CRM_COMMERCIAL.md).
+
+Production uses published site content. Owner access does not include live CMS editing. Request a reviewed content change instead of editing the database.
+
 ## Scope and identity
 
 One MFA Owner can be the actual sole field worker. The server checks OWNER_OPERATOR=enabled, the active assigned profile, the signed-in actor and the current visit revision. The switch defaults off. Link the existing profile in Technicians to My Owner account or create a single profile if absent. Set Eastern availability. Never share a login or invent a second worker. A duplicate account link conflicts. Assign to me selects that resource during scheduling. Manager and technician paths retain separate review.
