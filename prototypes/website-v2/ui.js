@@ -39,6 +39,26 @@ all("a[href^='tel:'],a[href^='sms:'],a[href^='mailto:']").forEach((a) => {
 all("figure").forEach((fig) => {
   const slider = one("input", fig),
     before = one(".badge", fig).textContent;
+  const slide = one(".slide", fig);
+  const pending = all("img", fig).map(
+    (img) =>
+      new Promise((resolve, reject) => {
+        if (img.complete) {
+          if (img.naturalWidth) resolve();
+          else reject();
+          return;
+        }
+        img.addEventListener("load", resolve, { once: true });
+        img.addEventListener("error", reject, { once: true });
+      }),
+  );
+  Promise.all(pending)
+    .then(() => slide.classList.remove("pending"))
+    .catch(() => {
+      slide.classList.add("unavailable");
+      one(".enlarge", fig).hidden = true;
+      one("figcaption span", fig).append(" (comparison could not load)");
+    });
   const badges = all(".badge", fig);
   slider.oninput = () => {
     const n = Number(slider.value);
@@ -92,10 +112,19 @@ all("[data-filter]").forEach(
       });
       one("#matches").textContent = total + " projects";
       const box = one("#photoQuote"),
-        request = one("button", box);
+        request = one("a", box);
       box.hidden = btn.dataset.filter === "All";
       const dryer = btn.dataset.filter === "Dryer vent";
-      request.dataset.estimate = dryer ? "dryer" : "duct";
+      for (const link of all(
+        "a[href^='/services.html?estimate=1'],a[href^='" +
+          location.origin +
+          "/services.html?estimate=1']",
+      )) {
+        const target = new URL(link.href);
+        if (box.hidden) target.searchParams.delete("service");
+        else target.searchParams.set("service", dryer ? "dryer" : "duct");
+        link.href = target.pathname + target.search;
+      }
       request.textContent = dryer
         ? "Estimate for Dryer Vent Cleaning"
         : "Estimate for Air Duct Cleaning";
@@ -111,7 +140,7 @@ if (lookup) {
     .then((r) => r.json())
     .catch(() => ({}));
   input.oninput = () => {
-    if (!uncertain && checkedZip && fields.zip.value === checkedZip)
+    if (!busy && !uncertain && checkedZip && fields.zip.value === checkedZip)
       fields.zip.value = "";
     checkedZip = "";
     label.textContent = "";
@@ -130,7 +159,7 @@ if (lookup) {
     checkedZip = zip;
     button.hidden = false;
     button.dataset.zip = zip;
-    if (!uncertain) fields.zip.value = zip;
+    if (!busy && !uncertain) fields.zip.value = zip;
   };
 }
 const form = one("#estimate"),
@@ -138,30 +167,57 @@ const form = one("#estimate"),
   message = one("#result"),
   fields = form.elements;
 const params = new URLSearchParams(location.search);
+const campaign = {};
+for (const part of ["Source", "Medium", "Term", "Campaign", "Content"]) {
+  const key = "utm_" + part.toLowerCase();
+  const value = params.get(key);
+  if (!value || !/^[a-zA-Z0-9 _.-]{1,100}$/.test(value)) continue;
+  campaign["utm" + part] = value;
+  for (const link of all('a[href^="/services.html?estimate=1"]')) {
+    const url = new URL(link.href);
+    url.searchParams.set(key, value);
+    link.href = url.pathname + url.search;
+  }
+}
+const entry = one("[data-estimate]");
+const services = new Set(
+  all("option", fields.requestedCode)
+    .map((option) => option.value)
+    .filter(Boolean),
+);
 let busy = false,
   uncertain = false,
-  retry = params.get("simulate") === "retry",
-  started = Date.now(),
+  unseen = false,
+  simulation = params.get("simulate"),
+  issued = 0,
+  uses = 0,
+  accepted = null,
   key = "",
   body = "";
 let previousContext = null;
-function begin(trigger) {
-  const code = trigger.dataset.estimate;
+function begin(trigger, code = trigger.dataset.estimate) {
+  if (!dialog.open && trigger.getClientRects().length)
+    trigger.focus({ preventScroll: true });
   const notice = one("#context");
   notice.hidden = true;
   if (!busy) {
+    if (unseen) {
+      unseen = false;
+      dialog.showModal();
+      message.focus();
+      return;
+    }
     if (form.hidden) {
       form.reset();
       form.hidden = false;
       message.textContent = "";
       key = "";
-      started = Date.now();
       previousContext = null;
     }
     if (uncertain) {
       notice.hidden = false;
       notice.textContent =
-        "Your previous request is still here. Check the service before retrying. Changing it will start a different sample request.";
+        "Your previous request is still here. Retry with the same details. Editing them starts a new sample request.";
     } else {
       if (
         trigger.closest(".entry,.three,.pack,#photoQuote") ||
@@ -172,16 +228,26 @@ function begin(trigger) {
       previousContext = code;
     }
   }
+  if (!issued) issued = Date.now();
   dialog.showModal();
   dialog.scrollTop = 0;
 }
 all("[data-estimate]").forEach((btn) => (btn.onclick = () => begin(btn)));
-if (params.get("estimate") === "1") begin(one("[data-estimate]"));
+if (entry && params.get("estimate") === "1") {
+  const service = params.get("service");
+  begin(
+    entry,
+    location.pathname === "/services.html" && services.has(service)
+      ? service
+      : entry.dataset.estimate,
+  );
+}
 fields.phone.oninput = (e) => {
   const input = e.target,
     raw = input.value;
   if (
     /[^\d\s().+-]/.test(raw) ||
+    (raw.includes("+") && !/^\s*\+\s*1[\d\s().-]*$/.test(raw)) ||
     input.selectionStart !== raw.length ||
     e.inputType?.includes("delete")
   )
@@ -196,76 +262,184 @@ fields.phone.oninput = (e) => {
         ? "(" + n.slice(0, 3) + ") " + n.slice(3)
         : n;
 };
+function clearFieldError() {
+  const input = one("[aria-invalid=true]", form);
+  if (!input) return;
+  input.removeAttribute("aria-invalid");
+  input.removeAttribute("aria-describedby");
+  form.after(message);
+  message.textContent = "";
+}
 function announce(text, target = message) {
+  clearFieldError();
+  if (target !== message) {
+    target.setAttribute("aria-invalid", "true");
+    target.setAttribute("aria-describedby", "result");
+    target.after(message);
+  }
   message.textContent = text;
   if (dialog.open) target.focus();
 }
 form.oninput = () => {
+  clearFieldError();
   form.dataset.edited = "yes";
   if (!uncertain) message.textContent = "";
 };
+// Simulate only the timing and replay behavior. No credentials, requests or storage.
+async function preview(requestKey, payload) {
+  if (Date.now() - issued > 3300000 || uses >= 5) {
+    issued = Date.now();
+    uses = 0;
+  }
+  await new Promise((done) =>
+    setTimeout(done, Math.max(450, 1600 - (Date.now() - issued))),
+  );
+  const scenario = simulation;
+  simulation = null;
+  const elapsed = Date.now() - issued;
+  if (scenario === "proof" || elapsed < 1500 || elapsed > 3600000) {
+    issued = 0;
+    return "expired";
+  }
+  uses++;
+  if (scenario === "retry") return "uncertain";
+  if (accepted?.key === requestKey)
+    return accepted.body === payload ? "replayed" : "conflict";
+  accepted = { key: requestKey, body: payload };
+  return scenario === "lost" ? "uncertain" : "complete";
+}
 form.onsubmit = async (e) => {
   e.preventDefault();
-  if (busy || form.hidden) return;
+  if (!entry || !dialog.open || busy || form.hidden) return;
+  clearFieldError();
   const data = Object.fromEntries(new FormData(form));
-  for (const k in data) data[k] = data[k].trim();
-  if (data.company) return announce("Unable to preview this request.");
-  if (!data.firstName) return announce("Enter your first name.");
-  if (!data.phone && !data.email)
+  if (data.company !== "") return announce("Unable to preview this request.");
+  for (const name of [
+    "firstName",
+    "lastName",
+    "phone",
+    "email",
+    "street",
+    "comments",
+  ]) {
+    const value = data[name];
+    if (
+      typeof value !== "string" ||
+      value.length > fields[name].maxLength ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value) ||
+      (name !== "comments" && /[\t\r\n]/.test(value))
+    )
+      return announce(
+        "Check the length and characters in this field.",
+        fields[name],
+      );
+  }
+  if (!data.firstName.trim())
+    return announce("Enter your first name.", fields.firstName);
+  if (!data.phone.trim() && !data.email.trim())
     return announce("Enter a phone number or email.", fields.phone);
   if (
-    data.phone &&
+    data.phone.trim() &&
     !/^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(data.phone.replace(/[\s().-]/g, ""))
   )
     return announce(
       "Check your US phone number, including the area code.",
       fields.phone,
     );
-  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
+  if (data.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
     return announce("Enter a complete email address.", fields.email);
-  if (!data.consent || !data.requestedCode || !/^\d{5}$/.test(data.zip))
+  if (
+    data.consent !== "on" ||
+    !services.has(data.requestedCode) ||
+    !/^\d{5}$/.test(data.zip)
+  )
     return announce("Check the required fields.");
   data.consent = true;
   data.page = location.pathname.slice(1) || "index.html";
-  for (const part of ["Source", "Medium", "Term", "Campaign", "Content"]) {
-    const val = params.get("utm_" + part.toLowerCase());
-    if (val && /^[a-zA-Z0-9 _.-]{1,100}$/.test(val)) data["utm" + part] = val;
-  }
-  const encoded = JSON.stringify(data);
+  const encoded = JSON.stringify({ ...data, ...campaign });
+  if (new TextEncoder().encode(encoded).length > 16384)
+    return announce("Shorten your additional information.", fields.comments);
   if (!key || encoded !== body) {
     body = encoded;
     key = crypto.randomUUID();
   }
-  // Memory only. No live challenge, network submission, persistent storage or logging.
   busy = true;
   form.setAttribute("aria-busy", "true");
   for (const input of fields) input.disabled = true;
   message.textContent = "Checking your sample request…";
-  await new Promise((done) =>
-    setTimeout(done, Math.max(450, 1600 - (Date.now() - started))),
-  );
-  busy = false;
-  form.removeAttribute("aria-busy");
-  for (const input of fields) input.disabled = false;
-  if (retry) {
-    retry = false;
+  let outcome;
+  try {
+    outcome = await preview(key, body);
+  } finally {
+    busy = false;
+    form.removeAttribute("aria-busy");
+    for (const input of fields) input.disabled = false;
+  }
+  if (
+    outcome === "expired" ||
+    outcome === "conflict" ||
+    outcome === "uncertain"
+  ) {
     uncertain = true;
     return announce(
-      "Simulated connection error. Your entries are still here. Retry to preview.",
+      outcome === "expired"
+        ? "Sample verification expired. Try again with the same details."
+        : outcome === "conflict"
+          ? "Sample request conflict. Check the previous request."
+          : "Simulated connection error. Your entries are still here. Retry with the same details.",
     );
   }
   uncertain = false;
+  unseen = !dialog.open;
   form.hidden = true;
   announce(
     "Preview complete for " +
       fields.requestedCode.selectedOptions[0].text +
       " in " +
       data.zip +
-      ". Nothing was sent. No appointment was booked.",
+      (outcome === "replayed" ? ". Original preview recovered." : ".") +
+      " Nothing was sent. No appointment was booked.",
   );
   one("#context").hidden = true;
   delete form.dataset.edited;
   form.reset();
   body = "";
   key = "";
+  accepted = null;
 };
+
+// A smaller visual viewport can leave focus under a soft keyboard.
+let keyboardFrame;
+function revealFocusedControl() {
+  cancelAnimationFrame(keyboardFrame);
+  keyboardFrame = requestAnimationFrame(() => {
+    const input = document.activeElement;
+    if (
+      !dialog.open ||
+      !form.contains(input) ||
+      !input.matches("input,textarea,select,button")
+    )
+      return;
+    const viewport = window.visualViewport;
+    const top =
+      Math.max(
+        one(".dialogHead", dialog).getBoundingClientRect().bottom,
+        viewport?.offsetTop || 0,
+      ) + 7;
+    const bottom =
+      Math.min(
+        dialog.getBoundingClientRect().bottom,
+        viewport ? viewport.offsetTop + viewport.height : window.innerHeight,
+      ) - 7;
+    const rect = input.getBoundingClientRect();
+    const end =
+      input.getAttribute("aria-invalid") === "true"
+        ? message.getBoundingClientRect().bottom
+        : rect.bottom;
+    if (bottom > top && (rect.top < top || end > bottom))
+      dialog.scrollTop += (rect.top + end - top - bottom) / 2;
+  });
+}
+window.addEventListener("resize", revealFocusedControl);
+window.visualViewport?.addEventListener("resize", revealFocusedControl);
+form.addEventListener("focusin", revealFocusedControl);

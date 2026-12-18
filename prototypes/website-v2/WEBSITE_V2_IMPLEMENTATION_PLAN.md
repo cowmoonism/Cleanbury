@@ -4,7 +4,7 @@ This design branch ends at a draft PR. The existing Web service runs CRM 2.0 thr
 
 ## 1. Confirm scope and freeze the public contract
 
-- Resolve [owner questions](WEBSITE_V2_OWNER_QUESTIONS_RU.md) before adopting affected copy. Compare [commercial records](WEBSITE_COMMERCIAL_BASELINE.md), current public output, CMS published projection and catalog. Record any subsequent difference for owner review. Keep all 24 service URLs, separate codes and public price labels. The held informational page stays unpriced, unavailable, excluded from search and out of intake.
+- Use the [preservation decisions](WEBSITE_V2_PRESERVATION.md). Compare [commercial records](WEBSITE_COMMERCIAL_BASELINE.md), current public output, CMS published projection and catalog. Record any subsequent difference for owner review. Keep all 24 service URLs, separate codes and public price labels. The held informational page stays unpriced, unavailable, excluded from search and out of intake.
 - Retain eligible terms verbatim, including both published warranty passages pending reconciliation. Have the owner approve copy, estimate wording and new gallery URL. Recheck existing legal and accessibility links.
 - Exit when the paired public and candidate fingerprints pass, any differences are dispositioned in writing, the owner approves the design and the latest protected main is known. If main changes, repeat the comparison.
 
@@ -16,9 +16,9 @@ Preserve HTML URLs, root canonical, heading order, existing fragment destination
 
 ## 3. Protect the working lead flow
 
-Reuse the approved form handler and origin checks. Keep firstName, optional lastName, either phone or email, optional street before zip, requestedCode, comments, company honeypot and explicit consent. Use the original source page and bounded allowlisted attribution. The mock reads only the current URL and drops campaign context on navigation. Decide attribution and retention separately before tracking. Do not persist form contents in URLs or analytics.
+Reuse the approved form handler and origin checks. Keep firstName, optional lastName, either phone or email, optional street before zip, requestedCode, comments, company honeypot and explicit consent. Record the actual form page. Preserve bounded, allowed UTM values across the explicit handoff from the gallery and the two legal routes to Services. General browsing carries no persistent attribution. Keep form contents out of URLs and analytics.
 
-The current route validates an approved HTML page against the foundation manifest. Decide whether to allow a specific reviewed gallery source and how to handle /privacy and /terms, or route those users to an actual supported form page. Never spoof a source or widen the allowlist to all paths. Keep request limits, validation, time proof, anti-spam controls, replay protection and stable idempotency on uncertain delivery. A changed body requires an explicit decision after an ambiguous response. Test the original receipt before inviting a second submission. Preserve atomic lead and outbox creation, bounded retry, redaction, authenticated links and CRM role enforcement. Do not represent a lead as an appointment.
+Retain these three navigation paths and the current allowlist. Direct submissions from those routes fail validation. Follow the [tested adapter requirements](WEBSITE_V2_BACKEND.md) including proof renewal, active service intersection and recovery after a lost response. Keep request limits, validation, time proof, anti-spam controls, replay protection and stable idempotency on uncertain delivery. A changed body requires an explicit decision after an ambiguous response. Test the original receipt before inviting a second submission. Preserve atomic lead and outbox creation, bounded retry, redaction, authenticated links and CRM role enforcement. Do not represent a lead as an appointment.
 
 ## 4. Acceptance, release and rollback
 

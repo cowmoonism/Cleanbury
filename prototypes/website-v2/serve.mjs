@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 // Loopback only. Only reviewed public files and in-memory pages are reachable.
 import { createServer } from "node:http";
 import { readFileSync as read } from "node:fs";
@@ -41,7 +42,7 @@ const server = createServer((req, res) => {
     else {
       let file;
       if (
-        /^\/(style\.css|ui\.js|review\.js|house\.svg|current\/[a-z0-9-]+\.webp)$/.test(
+        /^\/(style\.css|ui\.js|review\.js|house\.svg|hero\/(?:before|after)-(?:400|720|960)\.webp|(?:current|r1)\/[a-z0-9-]+\.webp)$/.test(
           p,
         )
       )
@@ -57,6 +58,14 @@ const server = createServer((req, res) => {
       body = read(local(file));
       type = types[file.split(".").pop()];
     }
+    if (
+      /^(text|application)/.test(type) &&
+      /\bgzip\b/.test(req.headers["accept-encoding"] || "")
+    ) {
+      body = gzipSync(body);
+      res.setHeader("Content-Encoding", "gzip");
+    }
+    res.setHeader("Vary", "Accept-Encoding");
     res.writeHead(200, {
       "Content-Type": type + "; charset=utf-8",
       "Cache-Control": "no-store",

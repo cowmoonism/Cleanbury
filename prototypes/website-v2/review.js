@@ -2,7 +2,8 @@ const el = (id) => document.getElementById(id);
 const screenList = el("screen"),
   frame = el("frame"),
   still = el("still");
-let mobile = false;
+let mobile = false,
+  ref = "current";
 function fit() {
   const f = frame.firstChild;
   if (!f) return;
@@ -13,27 +14,39 @@ function fit() {
   f.style.transform = "scale(" + scale + ")";
 }
 function updateStill(path) {
-  screenList.value = path;
+  const url = new URL(path, location.origin);
+  const isForm = url.searchParams.get("estimate") === "1";
+  const variant = url.searchParams.get("direction") === "B";
+  screenList.value = isForm
+    ? "/?estimate=1"
+    : variant
+      ? "/?direction=B"
+      : url.pathname;
   el("open").href = path;
   const img = new Image();
-  let slug = path.split("?")[0].slice(1).replace(".html", "") || "index";
-  if (slug === "before-after") slug = "air-duct-cleaning";
+  const slug = isForm
+    ? "estimate"
+    : variant && ref === "r1"
+      ? "illustrated"
+      : url.pathname.slice(1).replace(".html", "") || "index";
+  const missing = slug === "before-after" && ref === "current";
   img.src =
-    "/current/" +
-    (path.includes("estimate")
-      ? mobile
-        ? "estimate-mobile"
-        : "estimate-desktop"
-      : slug + (mobile ? "-mobile" : "-desktop")) +
+    "/" +
+    ref +
+    "/" +
+    (missing ? "air-duct-cleaning" : slug) +
+    (mobile ? "-mobile" : "-desktop") +
     ".webp";
-  img.alt = path.includes("estimate")
-    ? "Current estimate form"
-    : "Current " + slug + " page";
-  still.previousElementSibling.textContent = path.includes("estimate")
-    ? "Current · estimate form"
-    : path.includes("before-after")
-      ? "Current · duct project section on service page"
-      : "Current · screenshot";
+  const description =
+    (ref === "current" ? "Production" : "Revision 1") +
+    (missing
+      ? " · duct service page (no gallery)"
+      : isForm
+        ? " · estimate form"
+        : " · screenshot");
+  img.alt = description + " " + slug;
+  still.setAttribute("aria-label", description);
+  still.previousElementSibling.textContent = description;
   still.replaceChildren(img);
   still.scrollTop = 0;
 }
@@ -68,15 +81,17 @@ el("desk").onclick = () => {
   document.body.classList.remove("phone");
   show();
 };
-el("both").onclick = () => {
-  pick("both", "new");
-  document.body.classList.remove("solo");
-  fit();
-};
-el("new").onclick = () => {
-  pick("new", "both");
-  document.body.classList.add("solo");
-  fit();
-};
+for (const key of ["both", "new", "rev1"]) {
+  el(key).onclick = () => {
+    for (const other of ["both", "new", "rev1"])
+      el(other).setAttribute("aria-pressed", String(key === other));
+    document.body.classList.toggle("solo", key === "new");
+    if (key !== "new") {
+      ref = key === "rev1" ? "r1" : "current";
+      updateStill(el("open").getAttribute("href"));
+    }
+    fit();
+  };
+}
 screenList.onchange = show;
 show();

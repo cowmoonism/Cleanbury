@@ -73,6 +73,12 @@ async function run(engine) {
       }
       for (const width of sizes) {
         await page.setViewportSize({ width, height: width < 720 ? 844 : 960 });
+        // WebKit can acknowledge a resize before the page applies the new media query.
+        await page.waitForFunction(
+          (w) => globalThis.matchMedia(`(width: ${w}px)`).matches,
+          width,
+          { timeout: 5000 },
+        );
         const bad = await page.evaluate(async (w) => {
           await new Promise((done) =>
             globalThis.requestAnimationFrame(() =>

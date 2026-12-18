@@ -1530,3 +1530,603 @@ textarea::placeholder {
 .hero .threshold + .actions {
   margin-top: 18px;
 }
+
+/* Revision 2. Keep a clear hierarchy between decision, evidence and terms. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+.hero h1 {
+  max-width: 16ch;
+  letter-spacing: -0.047em;
+  line-height: 1.055;
+}
+.heroInner {
+  padding-block: clamp(34px, 3.75vw, 60px);
+}
+.hero .lead {
+  max-width: 40ch;
+}
+.hero .threshold {
+  max-width: 62ch;
+}
+.quick span {
+  font-weight: 650;
+  text-decoration-color: #81a88f;
+}
+.quick a:hover span {
+  text-decoration-color: currentColor;
+}
+.quick b {
+  font-size: clamp(21px, 2vw, 28px);
+}
+.three section {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.three section .actions {
+  margin-top: auto;
+  padding-top: 15px;
+}
+.three h3 {
+  font-size: clamp(21px, 1.85vw, 27px);
+}
+.three .actions button:hover,
+.related a:hover,
+.maintenance .more:hover {
+  color: #063625;
+}
+.assurances {
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 22px;
+  margin-top: 26px;
+  color: var(--green);
+  font-size: 16px;
+  font-weight: 600;
+}
+.assurances > * {
+  padding-left: 14px;
+  border-left: 3px solid #8cbf6e;
+}
+.assurances a:hover {
+  text-decoration-thickness: 2px;
+}
+.entry .limits {
+  font-size: 15px;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.entry strong {
+  font-size: 19px;
+  line-height: 1.32;
+}
+.catalog .entry {
+  column-gap: 4%;
+}
+.crumb a {
+  display: inline-block;
+  padding-block: 10px;
+}
+.service .qualifier {
+  color: var(--muted);
+  max-width: 62ch;
+}
+.service:not(.withPhoto) {
+  max-width: 100%;
+  padding-block: 32px 44px;
+}
+.service:not(.withPhoto) > div {
+  max-width: 840px;
+}
+.service h1 {
+  max-width: 24ch;
+}
+.detailGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 0.47fr);
+  gap: 8%;
+  align-items: start;
+  padding-block: clamp(36px, 4vw, 62px);
+}
+.detailGrid .read {
+  padding: 0;
+  margin: 0;
+}
+.detailGrid .read > .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.detailGrid .read p {
+  line-height: 1.62;
+}
+.detailGrid h2 {
+  font-size: clamp(27px, 2.4vw, 36px);
+}
+.detailGrid .termsPanel {
+  background: var(--pale);
+  padding: clamp(18px, 2.2vw, 36px);
+  border-radius: 8px;
+}
+.termsPanel h2 {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+}
+.termsPanel ul {
+  padding-left: 18px;
+  margin: 20px 0;
+}
+.termsPanel li {
+  margin-bottom: 10px;
+}
+.termsPanel li::marker {
+  color: var(--green);
+}
+.termsPanel a {
+  display: block;
+  border-top: 1px solid #c5d4bf;
+  color: var(--green);
+  padding: 13px 0;
+  font-weight: 600;
+  line-height: 1.45;
+  font-size: 16px;
+}
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  margin-top: 16px;
+}
+.read .related .more {
+  margin: 0;
+}
+.company {
+  border-block: 1px solid var(--line);
+}
+.maintenance {
+  margin-top: 26px;
+}
+.maintenance > div {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.maintenance .more,
+.maintenance p {
+  margin-top: 0;
+}
+.company .more {
+  margin-top: 15px;
+}
+.extra {
+  border-top: 1px solid var(--line);
+}
+dialog {
+  scroll-padding-top: 84px;
+}
+#estimate label {
+  line-height: 1.4;
+}
+#estimate input,
+#estimate select {
+  font-size: 16px;
+}
+#estimate select {
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+#estimate label {
+  min-width: 0;
+}
+.estimateLink {
+  color: white;
+  background: var(--green);
+  text-decoration: none;
+}
+.review .box {
+  gap: 12px;
+}
+.review .box select {
+  width: min(92vw, 390px);
+}
+.review .box button {
+  font-size: 15px;
+}
+header .btn {
+  white-space: nowrap;
+}
+.mobilebar button,
+.mobilebar > a {
+  min-height: 58px;
+}
+@media (max-width: 1000px) {
+  .detailGrid {
+    gap: 4%;
+  }
+  .assurances {
+    align-items: start;
+  }
+  .review .box label {
+    width: 100%;
+  }
+}
+@media (max-width: 850px) {
+  .detailGrid {
+    display: block;
+  }
+  .termsPanel {
+    margin-top: 32px;
+  }
+  .hero h1 {
+    font-size: clamp(31px, 9.45vw, 57px);
+    max-width: 16ch;
+    line-height: 1.04;
+  }
+  .heroInner {
+    padding-top: 24px;
+  }
+  .hero .kicker {
+    margin-bottom: 10px;
+  }
+  .hero .lead {
+    line-height: 1.43;
+    margin-top: 12px;
+    font-size: 16px;
+  }
+  .quick {
+    margin-top: 16px;
+  }
+  .quick b {
+    font-size: 20px;
+  }
+  .threshold {
+    font-size: 13px;
+    margin-top: 10px;
+  }
+  .hero .threshold + .actions {
+    margin-top: 15px;
+  }
+  .hero .slide {
+    aspect-ratio: 1.32;
+  }
+  .review .box button {
+    font-size: 14px;
+    padding: 10px;
+  }
+}
+@media (max-width: 720px) {
+  .three section {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 0;
+    align-items: center;
+  }
+  .three section > *:not(h3, .symbol) {
+    grid-column: 1/-1;
+  }
+  .three section .actions {
+    padding-top: 9px;
+  }
+  .assurances {
+    display: grid;
+    gap: 14px;
+    border: 0;
+    padding-top: 0;
+  }
+  .hero .actions {
+    gap: 10px 16px;
+  }
+  .hero .actions .btn {
+    padding: 13px 16px;
+    font-size: 16px;
+  }
+  .hero .actions .btn svg {
+    display: none;
+  }
+  .hero .actions .more {
+    font-size: 15px;
+  }
+  .hero .actions .more svg {
+    width: 16px;
+  }
+  .hero h1 {
+    max-width: 100%;
+    text-wrap: pretty;
+  }
+  .hero .slide .badge {
+    top: 12px;
+  }
+  .hero .quick a {
+    padding-inline: 9%;
+  }
+  .hero .quick a:first-child {
+    padding-left: 0;
+  }
+  .hero .quick a:last-child {
+    padding-right: 0;
+  }
+  .quick span {
+    font-size: 14px;
+  }
+  .crumb {
+    padding-top: 10px;
+  }
+  .service {
+    padding-block: 25px 36px;
+  }
+  .service .kicker {
+    margin-bottom: 10px;
+  }
+  .service .rate {
+    margin-top: 17px;
+    font-size: 26px;
+  }
+  .service h1 {
+    font-size: clamp(32px, 8.8vw, 48px);
+  }
+  .service .lead {
+    font-size: 17px;
+  }
+  .service .qualifier {
+    margin-top: 10px;
+  }
+  .detailGrid h2 {
+    font-size: 27px;
+  }
+  .foot a {
+    min-height: 32px;
+  }
+  .foot .direct {
+    min-height: 44px;
+  }
+  .review header .wrap {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .review .box div {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .review .box button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .review .box select {
+    max-width: 88vw;
+  }
+  .review #frame,
+  .review #still {
+    min-height: 420px;
+  }
+  .entry .limits {
+    font-size: 14px;
+  }
+  .related {
+    gap: 4px;
+  }
+  .related a {
+    width: 100%;
+  }
+}
+@media (max-width: 370px) {
+  .hero .actions {
+    gap: 12px;
+  }
+  .hero .actions .more svg {
+    display: none;
+  }
+  .hero .quick a {
+    padding-inline: 5%;
+  }
+  .hero .actions .btn {
+    padding: 12px;
+  }
+  .hero .actions .more {
+    font-size: 14px;
+  }
+  .review .box button {
+    padding: 6px;
+  }
+  .badge {
+    left: 8px;
+    padding-inline: 9px;
+  }
+  .badge.right {
+    right: 8px;
+  }
+}
+
+.slide.pending .badge,
+.slide.pending .knob,
+.slide.pending input {
+  visibility: hidden;
+}
+.slide.pending .left {
+  visibility: hidden;
+}
+.slide.unavailable img {
+  visibility: hidden;
+}
+.quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.quick a {
+  padding-inline: 11%;
+  line-height: 1.5;
+}
+.quick small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.36;
+  margin-top: 4px;
+  text-wrap: pretty;
+}
+.quick span {
+  line-height: 1.3;
+}
+.quick a:hover small {
+  color: var(--ink);
+}
+.service.withPhoto {
+  align-items: start;
+  padding-top: 26px;
+  padding-bottom: 40px;
+}
+.service.withPhoto .serviceBody {
+  padding-top: 2%;
+}
+.service .kicker {
+  display: none;
+}
+.service .quoteBlock .actions {
+  margin-top: 20px;
+}
+.detailGrid {
+  scroll-margin-top: 24px;
+}
+@media (min-width: 851px) {
+  .service.textService .serviceBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 6%;
+    align-items: start;
+    max-width: none;
+  }
+  .textService .quoteBlock {
+    padding: clamp(20px, 2.7vw, 38px);
+    background: var(--pale);
+    border-radius: 10px;
+  }
+  .textService .rate {
+    margin-top: 0;
+  }
+  .textService .intro {
+    padding-top: 16px;
+  }
+  .textService .intro h1 {
+    font-size: clamp(40px, 4vw, 60px);
+  }
+  .textService .quoteBlock .btn {
+    font-size: 16px;
+    padding: 13px 18px;
+  }
+}
+@media (max-width: 1170px) {
+  .quick a {
+    padding-inline: 7%;
+  }
+  .quick span {
+    max-width: 9ch;
+  }
+  .quick small {
+    font-size: 13px;
+  }
+}
+@media (max-width: 720px) {
+  .quick small {
+    font-size: 13px;
+  }
+  .quick b {
+    font-size: 19px;
+  }
+  .hero .quick a {
+    padding-inline: 6%;
+  }
+  .hero .actions {
+    margin-top: 17px;
+  }
+  .pricingPage .intro h1 {
+    font-size: 36px;
+  }
+  .pricingPage .intro .lead {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .pricingPage .catalog {
+    margin-top: 26px;
+  }
+  .pricingPage .catalog h2 {
+    font-size: 25px;
+    margin-bottom: 12px;
+  }
+  .pricingPage .jump {
+    margin: 14px 0;
+  }
+  .pricingPage .jump a {
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+  .pricingPage .entry {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding-block: 19px;
+  }
+  .pricingPage .entry > div {
+    display: contents;
+  }
+  .pricingPage .entry h3,
+  .pricingPage .entry p {
+    grid-column: 1/-1;
+  }
+  .pricingPage .entry strong {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .pricingPage .entry .btn {
+    grid-row: 2;
+    grid-column: 2;
+    min-width: 0;
+    padding: 11px;
+    font-size: 15px;
+  }
+  .pricingPage .entry p {
+    grid-row: 3;
+    margin-top: 0;
+  }
+  .pricingPage .entry .btn svg {
+    display: none;
+  }
+  .pricingPage .entry strong {
+    font-size: 17px;
+  }
+}
+@media (max-width: 370px) {
+  .hero .quick a {
+    padding-inline: 5%;
+  }
+  .hero .quick small {
+    font-size: 12px;
+  }
+  .hero .quick b {
+    font-size: 18px;
+  }
+}
+
+.pack .separate {
+  font-size: 16px;
+  color: #dce9df;
+  margin: 0 0 4px;
+}
+#estimate label #result {
+  font-size: 15px;
+  line-height: 1.3;
+  margin: 6px 0;
+  color: #97291b;
+}
+#estimate [aria-invalid="true"] {
+  border-color: #97291b;
+}
+
+.slide.pending .badge {
+  opacity: 0;
+}

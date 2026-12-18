@@ -23,3 +23,16 @@ Implementation reference is [style.css](style.css). Use semantic elements, Engli
 | Photography | Hero uses a 1.28 frame on desktop. Gallery uses 1.44 with center-weighted covers. Source widths 360, 720 and 960. The enlargement displays the full image. Hide badges when they can no longer fit. Give every comparison an accessible name, arrow key support and a non-drag alternative. |
 
 Maintain three distinct visual functions. Photography documents a specific example. Illustration provides context. Coverage artwork accompanies the exact three-state text and ZIP tool. Never reuse a duct photo as chimney evidence. Preserve the [project manifest](../../src/cms/projects.json) and the in-progress label even when making smaller crops.
+
+## Revision 2 selection
+
+A is the approved direction. The desktop and mobile comparison keeps the same return bend in view, with stage labels held until the divider geometry is known. Narrow screens prioritize all three services, their starting prices and a single primary estimate action. The next sections carry the package, approval, photo and eligible warranty information. On a detail page the price limit appears immediately under the price. The short service explanation and the component comparison have distinct headings.
+
+| Real pair | Visual check | Placement decision |
+| --- | --- | --- |
+| return-1 | Bright dust against silver ribs, common bend, enough horizontal detail for either side of the divider. 960 × 1280 originals. | Home A. Matched crops preserve the center of the bend. Enlarge to see the complete frame. |
+| return-3 | The folds align, but the shadow is stronger in a narrow crop. | A second example for the duct journey. |
+| dryer-2 | Matching seam and rust are informative up close. The offset elbow reads less clearly behind a stage label. | Dryer and bundle evidence. |
+| main-2 | Useful wide rectangular section, lower contrast and a different angle. | Keep in the gallery. |
+
+Only the hero uses 400, 720 and 960 pixel WebP crops. Other evidence retains the approved variants. Keep the brush frame labeled During cleaning. Never infer a typical outcome from one example.

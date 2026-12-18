@@ -1,8 +1,55 @@
 import { readFileSync } from "node:fs";
 const load = (file) =>
   JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
-export const { services: list, terms: t } = load(
+const { services: records, terms: t } = load(
   "./WEBSITE_COMMERCIAL_BASELINE.json",
+);
+export { t };
+const copy = load("./copy.json");
+export const list = records.map(
+  ({
+    id,
+    slug,
+    url,
+    name,
+    publicName,
+    category,
+    price,
+    amountCents,
+    available,
+    related,
+  }) => {
+    const {
+      summary,
+      description,
+      included,
+      excluded,
+      conditions,
+      compare,
+      faq,
+      next,
+    } = copy[id];
+    return Object.freeze({
+      id,
+      slug,
+      url,
+      name,
+      publicName,
+      category,
+      price,
+      amountCents,
+      available,
+      related,
+      summary,
+      description,
+      included,
+      excluded,
+      conditions,
+      compare,
+      faq,
+      next,
+    });
+  },
 );
 const legal = load("./legal.json");
 const photos = Object.entries(load("../../src/cms/projects.json"))
@@ -51,7 +98,7 @@ const links = {
   "/faq.html": "FAQ",
 };
 const headings = {
-  "/": "Professional Air Duct, Dryer Vent &amp; Chimney Cleaning",
+  "/": "Air Duct, Dryer Vent &amp; Chimney Cleaning",
   "/services.html": "Find the right service",
   "/pricing.html": "Services &amp; pricing",
   "/service-areas.html": "Service areas in CT, MA &amp; RI",
@@ -85,11 +132,13 @@ const intro = (tag, title, copy = "") =>
 const sizeNotes = {
   duct: "Up to 1,000 sq. ft., one HVAC system. Includes all supply and return vents.",
   dryer:
-    "One standard dryer vent. Long runs, bends and roof access may cost extra.",
+    "One standard dryer vent. Long runs and complex bends can cost extra. Roof access is quoted separately.",
   chimney:
     "One wood-burning fireplace or stove with one flue. Standard sweeping.",
 };
 const pricingNotes = {
+  deodorize:
+    "For odor control when appropriate after cleaning. Cleaning is priced separately.",
   duct: sizeNotes.duct + " Furnace and HVAC component cleaning are excluded.",
   dryer:
     sizeNotes.dryer +
@@ -98,32 +147,32 @@ const pricingNotes = {
     sizeNotes.chimney +
     " Specialized cleaning may cost extra with your approval.",
   "fresh-home":
-    "Save $40 on standard duct and dryer vent cleaning. No other promotions or discounts. " +
+    "Save $40 on standard air duct and dryer vent cleaning, which start at $319 together. " +
     by("fresh-home").conditions,
 };
 function essentials() {
   return `<div class="three">${Object.entries(sizeNotes)
     .map(([k, note]) => {
       let s = by(k);
-      return `<section><div class="symbol">${icon(k)}</div><h3><a href="${s.url}">${s.name}</a></h3><p class="price">Starting at <b>$${s.amountCents / 100}</b></p><p>${note}</p><div class="actions">${more(s.url, "What’s included")}<button class="more" aria-label="Estimate for ${s.name}" data-estimate="${k}">Estimate</button></div></section>`;
+      return `<section><div class="symbol">${icon(k)}</div><h3><a href="${s.url}">${s.name}</a></h3><p class="price">Starting at <b>$${s.amountCents / 100}</b></p><p>${note}</p><div class="actions">${more(s.url, "Service details")}<button class="more" aria-label="Estimate for ${s.name}" data-estimate="${k}">Estimate</button></div></section>`;
     })
     .join("")}</div>`;
 }
 function pack() {
-  return `<section class="pack"><div><span class="kicker">Save $40</span><h2>Fresh Home Bundle</h2><p>Standard Air Duct Cleaning + Dryer Vent Cleaning</p><p>Up to 1,000 sq. ft., one HVAC system and one standard dryer vent. Extras require approval. No other discounts or promotions.</p></div><div><div class="total"><s>$319</s> $279</div>${estimate("fresh-home", "Request bundle", "lime")}${more(by("fresh-home").url, "See bundle details")}</div></section>`;
+  return `<section class="pack"><div><span class="kicker">Save $40</span><h2>Fresh Home Bundle</h2><p>Standard Air Duct Cleaning + Dryer Vent Cleaning</p><p>Up to 1,000 sq. ft., one HVAC system and one standard dryer vent. Extras require approval. No other discounts or promotions.</p></div><div><p class="separate">Starting at $319 separately</p><div class="total">$279</div>${estimate("fresh-home", "Request bundle", "lime")}${more(by("fresh-home").url, "See bundle details")}</div></section>`;
 }
 const faq = (rows) =>
   `<div class="accord">${rows.map(([q, a]) => `<details><summary>${esc(q)}${icon("down")}</summary><p>${esc(a)}</p></details>`).join("")}</div>`;
 const help = [
   [
     "My dryer needs a second cycle.",
-    "Longer drying times can have several causes. Compare the two options and tell us when the change started.",
+    "Longer drying times can have several causes. See how routine cleaning differs from work on a vent with heavy buildup.",
     ["dryer", "deep"],
   ],
   [
     "My home is over 1,000 sq. ft.",
-    "The $220 starting price covers up to 1,000 sq. ft. with one system. Ask for a written estimate based on size, system count and access.",
-    ["duct", "residential-duct"],
+    "The same standard cleaning is available for larger homes. For an individual estimate, include your approximate square footage and number of HVAC systems if you know them.",
+    ["residential-duct"],
   ],
   [
     "I’ve just moved in.",
@@ -132,7 +181,7 @@ const help = [
   ],
   [
     "I notice an odor.",
-    "Ask about the source before choosing odor control. Deodorizing and antimicrobial treatment are separate. Antimicrobial treatment is unavailable.",
+    "The source of an odor matters. Deodorizing and antimicrobial treatment are separate. Antimicrobial treatment is unavailable.",
     ["deodorize", "duct"],
   ],
   [
@@ -149,14 +198,20 @@ const help = [
 function guide() {
   return `<section class="two guide" id="guide"><div><span class="kicker">Service guide</span><h2>Where should I start?</h2><p>Choose what sounds familiar, or ask us for help.</p>${estimate("other", "Help me choose", "light")}</div><div class="accord">${help.map(([q, a, ids]) => `<details><summary>${q}${icon("down")}</summary><p>${a}</p>${ids.map((id) => more(by(id).url, by(id).name)).join("")}</details>`).join("")}</div></section>`;
 }
+const heroSizes = "(max-width:850px) 90vw, (max-width:1440px) 43vw, 612px";
+const heroSources = (side) =>
+  [400, 720, 960].map((n) => `/hero/${side}-${n}.webp ${n}w`).join(",");
 function pic(p, after, large = false) {
   const side = after ? "after" : "before",
     base = "/assets/project-" + p.key + "-" + side + "-";
-  return `<img width="960" height="${["main-2", "return-2"].includes(p.key) ? 720 : 1280}" src="${base}720.webp" srcset="${[360, 720, 960].map((n) => base + n + ".webp " + n + "w").join(",")}" sizes="${large ? "(max-width: 850px) 92vw, 48vw" : "(max-width: 720px) 92vw, 580px"}" alt="${esc(after ? p.afterAlt : p.beforeAlt)}" ${large ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+  const img = `<img decoding="${large ? "auto" : "async"}" width="960" height="${["main-2", "return-2"].includes(p.key) ? 720 : 1280}" src="${base}720.webp" srcset="${[360, 720, 960].map((n) => base + n + ".webp " + n + "w").join(",")}" sizes="${large ? "(max-width: 850px) 92vw, 48vw" : "(max-width: 720px) 92vw, 580px"}" alt="${esc(after ? p.afterAlt : p.beforeAlt)}" ${large ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+  if (large && p.key === "return-1")
+    return `<picture><source type="image/webp" srcset="${heroSources(side)}" sizes="${heroSizes}">${img}</picture>`;
+  return img;
 }
 function shot(p, large = false) {
   const before = p.key === "main-1" ? "During cleaning" : "Before";
-  return `<figure data-kind="${p.category}"><div class="slide">${pic(p, true, large)}<div class="left">${pic(p, false, large)}</div><span class="badge">${before}</span><span class="badge right">After</span><div class="knob">${icon("drag")}</div><input type="range" min="0" max="100" value="50" aria-label="Compare ${p.name} photos" aria-valuetext="50% ${before}, 50% after"></div><figcaption><span>${p.name}</span><button class="enlarge" aria-label="Enlarge ${p.name} photos">${icon("expand")} Enlarge</button></figcaption></figure>`;
+  return `<figure data-kind="${p.category}"><div class="slide pending">${pic(p, true, large)}<div class="left">${pic(p, false, large)}</div><span class="badge">${before}</span><span class="badge right">After</span><div class="knob">${icon("drag")}</div><input type="range" min="0" max="100" value="50" aria-label="Compare ${p.name} photos" aria-valuetext="50% ${before}, 50% after"></div><figcaption><span>${p.name}</span><button class="enlarge" aria-label="Enlarge ${p.name} photos">${icon("expand")} Enlarge</button></figcaption></figure>`;
 }
 function album(items = photos) {
   return `<div class="album">${items.map((p) => shot(p)).join("")}</div>`;
@@ -174,16 +229,15 @@ const house = `<img src="/house.svg" class="house" width="700" height="490" alt=
 
 function home(b) {
   return `<section class="hero${b ? " second" : ""}"><div class="wrap heroInner"><div><span class="kicker">${icon("pin")} Glastonbury, Connecticut</span>
-<h1>Professional Air Duct, <span>Dryer Vent &amp;</span> <em>Chimney Cleaning</em></h1>
-<p class="lead">Serving every ZIP in Connecticut, Massachusetts and Rhode Island. No travel fees. Compare starting prices and real Cleanbury project photos.</p>
+<h1>Air Duct, <span>Dryer Vent &amp;</span> <em>Chimney Cleaning</em></h1>
+<p class="lead">Every ZIP in Connecticut, Massachusetts and Rhode Island. No travel fees.</p>
 <div class="quick">${Object.keys(sizeNotes)
     .map(
       (id) =>
-        `<a href="${by(id).url}"><span>${by(id).name}</span>From <b>$${by(id).amountCents / 100}</b></a>`,
+        `<a href="${by(id).url}"><span>${by(id).name}</span>From <b>$${by(id).amountCents / 100}</b><small>${{ duct: "Homes up to 1,000 sq. ft. · 1 system", dryer: "1 standard dryer vent", chimney: "1 wood-burning unit · 1 flue" }[id]}</small></a>`,
     )
     .join("")}</div>
-<p class="threshold">Duct pricing starts with one HVAC system and up to 1,000 sq. ft.</p>
-<div class="actions">${estimate()}${more("/pricing.html", "See pricing")}</div>
+<div class="actions">${estimate("", "Get a Free Estimate")}${more("/pricing.html", "See pricing")}</div>
 </div>${
     b
       ? house
@@ -192,10 +246,10 @@ function home(b) {
           true,
         )
   }</div></section>
-<div class="wrap"><section class="offers"><div class="row"><h2>Our cleaning services</h2>${more("/services.html", "All services")}</div>${essentials()}${conditions}</section>${pack()}${guide()}</div>
+<div class="wrap"><section class="offers"><div class="row"><h2>Our cleaning services</h2>${more("/services.html", "All services")}</div>${essentials()}<div class="assurances"><span>Upfront pricing &amp; approval</span><a href="/before-after.html">Before &amp; after photos</a><a href="/faq.html#warranty">30-day workmanship warranty on eligible cleaning services</a></div></section>${pack()}${guide()}</div>
 <section class="tint"><div class="wrap pad"><span class="kicker">On the job</span><div class="row"><h2>Inside the vents</h2>${more("/before-after.html", "See all projects")}</div>${album(["dryer-2", "return-3"].map((k) => photos.find((p) => p.key === k)))}</div></section>
-<div class="wrap"><section class="steps"><h2>How it works</h2><ol><li><h3>Tell us what you need</h3>Send your ZIP code and a way to reach you. You can ask for help choosing a service.</li><li><h3>Review the price</h3>We’ll discuss the work and access with you. Ask for a written estimate before scheduling.</li><li><h3>See the work</h3>Standard duct and dryer vent cleaning include photos. You approve any extras before work begins.</li></ol></section>
-<section class="two zone"><div><span class="kicker">Service areas</span><h2>From our home in Glastonbury to yours</h2>${coverage}${more("/service-areas.html", "Check your ZIP")}</div>${map}</section>
+<div class="wrap"><section class="steps"><h2>How it works</h2><ol><li><h3>Choose a service</h3>Send your ZIP code and a way to reach you. You can ask for help choosing a service.</li><li><h3>Review the price</h3>We’ll review the work and access with you. Written estimates are available on request. You approve any extras before work begins.</li><li><h3>See the results</h3>We document standard air duct, dryer vent and chimney cleaning with before and after photos.</li></ol></section>
+<section class="two zone"><div><span class="kicker">Service areas</span><h2>From Glastonbury across three states</h2>${coverage}${more("/service-areas.html", "Check your ZIP")}${more("/about.html#maintenance", "Annual home maintenance")}</div>${map}</section>
 <section class="two"><div><span class="kicker">Why Cleanbury</span><h2>Know what’s covered</h2><p>Eligible cleaning work comes with a 30-day workmanship warranty. See the exclusions and the terms for our 10% discount.</p>${more("/faq.html", "Service terms & FAQ")}</div>${faq(t.faq.slice(0, 3))}</section></div>`;
 }
 function groups(pricing = false) {
@@ -207,35 +261,77 @@ function groups(pricing = false) {
           .filter((s) => s.available && s.category === cat)
           .map(
             (s) =>
-              `<div class="entry" data-service="${s.id}"><div><h3><a href="${s.url}">${esc(s.publicName || s.name)}</a></h3><p>${esc(pricing ? pricingNotes[s.id] || s.conditions : s.summary)}</p></div><strong>${esc(s.available ? s.price : "Unavailable")}</strong>${pricing && s.available ? estimate(s.id, "Estimate", "light") : more(s.url, "Details")}</div>`,
+              `<div class="entry" data-service="${s.id}"><div><h3><a href="${s.url}">${esc(s.publicName || s.name)}</a></h3><p>${esc(pricing ? pricingNotes[s.id] || s.conditions : s.summary)}</p>${!pricing && ["duct", "dryer", "chimney", "fresh-home"].includes(s.id) ? `<p class="limits">${esc(sizeNotes[s.id] || "Save $40. Up to 1,000 sq. ft., one HVAC system and one standard dryer vent. No other discounts or promotions.")}</p>` : ""}</div><strong>${esc(s.available ? s.price : "Unavailable")}</strong>${pricing && s.available ? estimate(s.id, "Estimate", "light") : more(s.url, "Details")}</div>`,
           )
           .join("")}</section>`,
     )
     .join("")}`;
 }
+function project(id) {
+  return photos.find((p) => p.key === id);
+}
+function termsPanel(s) {
+  const eligible = ["duct", "dryer", "chimney", "camera"].includes(s.id);
+  const cleaning = [
+    "duct",
+    "residential-duct",
+    "commercial-duct",
+    "dryer",
+    "deep",
+    "chimney",
+    "fireplace",
+    "hvac",
+    "coil",
+    "blower",
+    "fresh-home",
+  ].includes(s.id);
+  const parts = ["filter", "cap", "bird-guard"].includes(s.id);
+  const label =
+    s.id === "fresh-home"
+      ? "Bundle excludes other discounts and promotions"
+      : eligible
+        ? "10% discount eligibility and exclusions"
+        : parts
+          ? "Discount excludes separately charged parts and materials"
+          : "Check discount eligibility";
+  return `<aside class="termsPanel" aria-labelledby="policy"><h2 id="policy">Pricing &amp; Service Terms</h2>
+ <ul><li>Written estimates available on request</li><li>No travel fees in CT, MA or RI</li><li>You approve extra work and charges in advance</li></ul>
+ ${eligible || parts || s.id === "fresh-home" ? `<a href="/faq.html#discounts">${label}</a>` : ""}
+ ${["duct", "dryer", "chimney"].includes(s.id) ? '<a href="/faq.html#warranty">30-day workmanship warranty for eligible cleaning only</a>' : cleaning ? '<a href="/faq.html#warranty">Warranty eligibility and exclusions</a>' : ["uv", "dryer-install", "cap", "filter", "dryer-repair", "chimney-repair", "duct-repair", "bird-guard"].includes(s.id) ? '<a href="/faq.html#warranty">Separate written warranty terms may apply</a>' : ""}
+ <a href="/terms">Full service terms</a></aside>`;
+}
 function service(s) {
   const title = s.publicName || s.name;
-  const items = photos.filter((p) =>
-    s.id === "fresh-home" ? p.featured === "yes" : p.service === s.id,
-  );
-  const extras = items.slice(1);
+  const ids =
+    {
+      duct: ["return-3", "main-2", "return-2", "main-1"],
+      dryer: ["dryer-1", "dryer-2"],
+      "fresh-home": ["dryer-2", "return-1"],
+    }[s.id] || [];
+  const items = ids.map(project).filter(Boolean);
   const related = s.related.map(by);
-  return `<div class="wrap"><div class="crumb"><a href="/services.html">All services</a> / ${s.category}</div>
- <section data-service="${s.id}" class="service ${items.length ? "withPhoto" : ""}"><div>${intro(s.category === "Bundle" ? "Save $40" : s.category + " services", esc(title), esc(s.summary))}
- <p class="rate">${esc(s.available ? s.price : "Currently unavailable")}</p>
- ${s.available ? `<p>${esc(s.conditions)}</p><div class="actions">${estimate(s.id)}${more("#scope", "Review service details")}</div>` : `<p>Antimicrobial treatment is unavailable. Ask about duct cleaning or odor control separately.</p>${more(by("duct").url, "Air Duct Cleaning")} ${more(by("deodorize").url, "Air Duct Deodorizing")}`}</div>${items.length ? shot(items[0], true) : ""}</section>
- <div id="scope" class="read"><h2>${s.available ? "What to expect" : "Availability"}</h2><p>${esc(s.description)}</p>
- ${
-   s.available
-     ? `<div class="divide"><h3>Scope of work</h3><p>${esc(s.included)}</p></div><div class="divide"><h3>Limits &amp; exclusions</h3><p>${esc(s.excluded)}</p></div>
- <div class="divide"><h3>Price &amp; approval</h3><p>${esc(s.discounts)}</p>${conditions}${more("/faq.html#discounts", "Discounts & warranty")}</div>`
-     : ""
- }
- <h2>Compare your options</h2><p>${esc(s.compare)}</p>${related.map((r) => more(r.url, esc(r.publicName || r.name))).join("")}${s.id === "deodorize" ? more(by("sanitize").url, "Air Duct Sanitizing availability") : ""}
- ${s.faq.length ? `<h2>Questions about this service</h2>${faq(s.faq)}` : ""}
+  if (s.id === "hvac") related.unshift(by("duct"));
+  const standard = ["duct", "dryer", "chimney", "fresh-home"].includes(s.id);
+  const heading = standard
+    ? "What’s included"
+    : s.id === "deep"
+      ? "When buildup changes the job"
+      : s.category === "HVAC"
+        ? "The equipment involved"
+        : s.id === "residential-duct"
+          ? "What standard home cleaning covers"
+          : "What this service addresses";
+  return `<div class="wrap"><nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/services.html">Services</a> / ${esc(title)}</nav>
+ <section data-service="${s.id}" class="service ${items.length ? "withPhoto" : s.available ? "textService" : ""}"><div class="serviceBody">${intro(s.category === "Bundle" ? "Save $40" : s.category + " services", esc(title), esc(s.summary))}
+ <div class="quoteBlock"><p class="rate">${esc(s.available ? s.price : "Currently unavailable")}</p>
+ ${s.available ? `<p class="qualifier">${esc(s.conditions)}</p><div class="actions">${estimate(s.id, "Get a Free Estimate")}${more("#policy", "Pricing terms")}</div>` : `<p>We are not accepting requests for antimicrobial treatment.</p>`}</div></div>${items.length ? shot(items[0], true) : ""}</section>
+ <div class="detailGrid"><div id="scope" class="read"><h2>${s.available ? "When to consider it" : "Availability"}</h2><p>${esc(s.description)}</p>
+ ${s.available ? `<div class="divide"><h3>${heading}</h3><p>${esc(s.included)}</p></div><div class="divide"><h3>${standard ? "Limits &amp; exclusions" : "Service limits"}</h3><p>${esc(s.excluded)}</p></div>` : ""}
+ <h2>Compare your options</h2><p>${esc(s.compare)}</p><div class="related">${related.map((r) => more(r.url, esc(r.publicName || r.name))).join("")}${s.id === "deodorize" ? more(by("sanitize").url, "Air Duct Sanitizing availability") : ""}</div>
+ ${s.faq.length ? `<h2>Common questions</h2>${faq(s.faq)}` : ""}
  ${s.available ? `<div class="actions"><p>${esc(s.next)}</p>${estimate(s.id)}</div>` : ""}
- </div>
- ${extras.length ? `<section class="pad"><div class="row"><h2 id="projects">More from our projects</h2>${more("/before-after.html", "All photos")}</div>${album(extras)}</section>` : ""}</div>`;
+ </div>${s.available ? termsPanel(s) : ""}</div>
+ ${items.length > 1 ? `<section class="pad extra"><div class="row"><h2 id="projects">${s.id === "fresh-home" ? "Examples from separate projects" : "More from our projects"}</h2>${more("/before-after.html", "All photos")}</div>${album(items.slice(1))}</section>` : ""}</div>`;
 }
 function content(path, b) {
   if (path === "/") return home(b);
@@ -250,7 +346,7 @@ function content(path, b) {
       intro(
         "All services",
         h,
-        "Explore cleaning, inspections, repairs and installation. Start with a system below or use the service guide.",
+        "Choose the part of your home or building that needs attention. The service guide can help if you’re unsure.",
       ) +
       more("#guide", "Help me choose") +
       groups() +
@@ -260,11 +356,11 @@ function content(path, b) {
       intro(
         "Estimates & scope",
         h,
-        "See what the starting price covers. For a larger home or more than one HVAC system, request a written estimate.",
+        "Larger homes and additional HVAC systems need an individual estimate.",
       ) +
-      conditions +
       more("#discounts", "10% discount & warranty terms") +
       groups(true) +
+      conditions +
       policies();
   if (path === "/faq.html")
     body = intro("Service terms", h) + faq(t.faq) + policies() + guide();
@@ -275,42 +371,46 @@ function content(path, b) {
         h,
         "Drag the divider or use the arrow keys. Enlarge for uncropped views of the same section. Angles and lighting can vary.",
       ) +
-      `<div class="jump" role="group" aria-label="Filter projects">${["All", ...new Set(photos.map((p) => p.category))].map((c) => `<button data-filter="${c}" aria-pressed="${c === "All"}">${c}</button>`).join("")}</div><p id="matches" role="status">7 projects</p><div id="photoQuote" hidden>${estimate("duct", "Estimate", "light")}</div>` +
+      `<div class="jump" role="group" aria-label="Filter projects">${["All", ...new Set(photos.map((p) => p.category))].map((c) => `<button data-filter="${c}" aria-pressed="${c === "All"}">${c}</button>`).join("")}</div><p id="matches" role="status">7 projects</p><div id="photoQuote" hidden><a href="/services.html?estimate=1&amp;service=duct" class="btn light">Estimate for Air Duct Cleaning</a></div>` +
       album() +
       `<div class="actions">${more(by("duct").url, "Air Duct Cleaning")}${more(by("dryer").url, "Dryer Vent Cleaning")}</div>`;
   if (path === "/service-areas.html")
-    body = `<section class="two territory"><div>${intro("One team, three states", h)}${coverage}${zip()}</div>${map}</section><div class="read"><h2>Planning a visit</h2><p>Based in Glastonbury, we serve communities from Hartford to Boston and Providence.</p><p>Our ZIP lookup is a quick guide. If it doesn’t recognize your ZIP, we can confirm your location directly. The schedule depends on availability.</p>${conditions}<div class="actions">${contact()}${contact("sms", "Text Us")}</div></div>`;
+    body = `<section class="two territory"><div>${intro("One team, three states", h)}${coverage}${zip()}${more("/services.html", "Find a service")}</div>${map}</section><div class="read"><h2>Planning a visit</h2><p>Based in Glastonbury, we serve communities from Hartford to Boston and Providence.</p><p>Our ZIP lookup is a quick guide. If it doesn’t recognize your ZIP, we can confirm your location directly. The schedule depends on availability.</p>${conditions}<div class="actions">${contact()}${contact("sms", "Text Us")}</div></div>`;
   if (path === "/about.html")
-    body = `<div class="two"><div>${intro("Glastonbury, CT · Since 2022", h, "Cleaner Homes. Safer Systems. Better Air.")}<p>Founded in Glastonbury in 2022, Cleanbury serves homeowners across Connecticut, Massachusetts and Rhode Island. Our technicians respect your property, explain the scope and ask before doing any additional work. Written estimates are available on request.</p>${more("/before-after.html", "See our work")}</div>${house}</div><div class="read"><h2 id="maintenance">Planning your annual home maintenance</h2><p>Review your systems once a year. When service makes sense depends on condition and use. Ask us about annual maintenance reminders.</p>${faq(
+    body = `<div class="two"><div>${intro("Glastonbury, CT · Since 2022", h, "Cleaner Homes. Safer Systems. Better Air.")}
+<p>Cleanbury Professional Cleaning Services was founded in Glastonbury, Connecticut, in 2022. Our professional, courteous technicians explain the work and treat your property with care.</p>
+${coverage}${more("/service-areas.html", "Check your ZIP")}</div>${house}</div>
+<section class="two company"><div><h2>Before we begin</h2><p>${esc(t.approval)}</p><p>We document standard air duct, dryer vent and chimney cleaning with before and after photos. For eligible cleaning services, our 30-day workmanship warranty covers verified issues within the original scope at no extra labor charge.</p>${more("/faq.html#warranty", "Warranty terms and exclusions")}${more("/faq.html#discounts", "10% discount terms")}</div>${shot(project("return-2"))}</section>
+<div class="read"><h2 id="maintenance">Annual Home Maintenance</h2><p>${esc(t.maintenance)}</p>
+<div class="maintenance">${[
+      ["duct", "Changes in airflow or visible buildup"],
+      ["dryer", "Longer drying times or lint around the exterior hood"],
       [
-        ["Air ducts", "Consider any changes in airflow or visible buildup."],
-        [
-          "Dryer vent",
-          "If clothes take longer to dry, ask about the vent and exterior hood.",
-        ],
-        [
-          "Chimney",
-          "Review fireplace use and the last inspection before heating season.",
-        ],
+        "chimney",
+        "Fireplace use and the last inspection before heating season",
       ],
-    )}<h2>Returning customers &amp; referrals</h2><p>Thank you for recommending us. Ask about referral rewards and returning customer offers when you contact us.</p>${more("/faq.html", "Service terms & warranty")}</div>`;
-  return `<div class="wrap inner">${body}</div>`;
+    ]
+      .map(
+        ([key, line]) =>
+          `<div>${more(by(key).url, by(key).name)}<p>${line}</p></div>`,
+      )
+      .join("")}</div>
+<h2 id="loyalty">Referral Rewards &amp; Returning Customers</h2><p>${esc(t.returning)}</p></div>`;
+  return `<div class="wrap inner ${path === "/pricing.html" ? "pricingPage" : ""}">${body}</div>`;
 }
-function forms() {
-  return `<dialog id="quote" aria-labelledby="qtitle"><div class="dialogHead"><h2 id="qtitle">Get an Estimate</h2>${close}</div>
- <p>Local demonstration only. Use sample details. Nothing will be sent or booked.</p>
+function forms(forward) {
+  return `<dialog id="quote" aria-labelledby="qtitle"><div class="dialogHead"><h2 id="qtitle">${forward ? "Get an Estimate" : "Get a Free Estimate"}</h2>${close}</div>
+ <p>Preview only. Use sample details. The initial estimate is free. Inspections and work are priced separately where applicable. Nothing will be sent or booked.</p>
  <p id="context" role="status" hidden></p>
  <form method="dialog" id="estimate"><p class="full">* Required. Provide a phone number or email.</p>
- <label class="full">Service *<select name="requestedCode" required><option value="">Select a service</option>${list
+ <label class="full">Service *<select name="requestedCode" required><option value="">Select a service</option><option value="other">Other service / Not sure yet</option>${list
    .filter((s) => s.available)
    .map((s) => `<option value="${s.id}">${esc(s.name)}</option>`)
-   .join(
-     "",
-   )}<option value="other">Other service / Not sure yet</option></select></label>
+   .join("")}</select></label>
  <label>First name *<input autocomplete="given-name" name="firstName" required maxlength="80"></label>
  <label>Last name (optional)<input autocomplete="family-name" name="lastName" maxlength="80"></label>
- <label>Phone<input type="tel" autocomplete="tel" placeholder="(860) 555-0110" name="phone" aria-describedby="result" maxlength="32"></label>
- <label>Email<input type="email" aria-describedby="result" autocomplete="email" name="email" maxlength="254"></label>
+ <label>Phone<input type="tel" autocomplete="tel" placeholder="(860) 555-0110" name="phone" maxlength="32"></label>
+ <label>Email<input type="email" autocomplete="email" name="email" maxlength="254"></label>
  <label class="full">Service address (optional)<input name="street" autocomplete="street-address" maxlength="160" placeholder="Street address, apartment or suite"></label>
  <label>ZIP code *<input name="zip" autocomplete="postal-code" inputmode="numeric" required pattern="[0-9]{5}" maxlength="5" title="Five digits"></label>
  <label class="full">Additional Information (optional)<textarea name="comments" rows="2" maxlength="2000" placeholder="Any other details? Please omit sensitive information."></textarea></label>
@@ -326,6 +426,14 @@ function forms() {
 export function meta(p) {
   const s = list.find((x) => x.url === p);
   const options = {
+    "/dryer-vent-cleaning.html": [
+      "Dryer Vent Cleaning in CT, MA & RI",
+      "Starting at $99 for a standard configuration. See what the inspection covers, how roof access affects pricing and when to consider deep cleaning.",
+    ],
+    "/chimney-cleaning.html": [
+      "Chimney Cleaning in CT, MA & RI",
+      "Starting at $119 for one standard wood-burning fireplace or stove with one flue. Compare sweeping, fireplace cleaning and separate inspections.",
+    ],
     "/air-duct-cleaning.html": [
       "Air Duct Cleaning in CT, MA & RI",
       "Starting at $220 for up to 1,000 sq. ft. and one HVAC system. See what’s included, exclusions and real duct photos.",
@@ -382,22 +490,31 @@ export function meta(p) {
     canonical: "https://cleanburycleaning.com" + p,
   };
 }
-function head(m) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.title)}</title><meta name="description" content="${esc(m.desc)}"><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="${m.canonical}"><link rel="icon" href="/assets/cleanbury-48.png"><link rel="stylesheet" href="/style.css"></head>`;
+function head(m, p, b) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.title)}</title><meta name="description" content="${esc(m.desc)}"><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="${m.canonical}"><link rel="icon" href="/assets/cleanbury-48.png"><link rel="stylesheet" href="/style.css">${p === "/" && !b ? `<link rel="preload" as="image" imagesrcset="${heroSources("after")}" imagesizes="${heroSizes}" fetchpriority="high">` : ""}</head>`;
 }
 export function render(p, b = false) {
   const item = list.find((s) => s.url === p),
     code = item?.available ? item.id : "";
+  const forward = ["/privacy", "/terms", "/before-after.html"].includes(p);
+  const action = (cls = "", sticky = false) => {
+    const label = sticky || forward ? "Get an Estimate" : "Get a Free Estimate";
+    if (forward)
+      return `<a class="${sticky ? "estimateLink" : "btn " + cls}" href="/services.html?estimate=1">${sticky ? icon("estimate") : ""}${label}</a>`;
+    return sticky
+      ? `<button data-estimate="${code}">${icon("estimate")}${label}</button>`
+      : estimate(code, label, cls);
+  };
   return (
-    head(meta(p)) +
+    head(meta(p), p, b) +
     `<body id="home"><a class="skip" href="#main">Skip to content</a>
  <div class="strip"><div class="wrap"><a href="/service-areas.html">${icon("pin")}CT, MA &amp; RI <span>·</span> No travel fees</a><span>${icon("clock")}Mon–Sat, 9 AM–6 PM ET</span>${contact("sms", "Text Us")}</div></div>
- <header><div class="wrap">${logo}<nav id="nav" aria-label="Main">${nav(p)}</nav>${contact()}${estimate(code)}<button class="round menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div></header>
+ <header><div class="wrap">${logo}<nav id="nav" aria-label="Main">${nav(p)}</nav>${contact()}${action()}<button class="round menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div></header>
  <main id="main" tabindex="-1">${content(p, b)}</main>
- <footer><div class="wrap"><section class="row ready"><h2>${item?.available ? "Request an estimate" : "How can we help?"}</h2><div class="actions">${contact()}${estimate(code, "Get an Estimate", "lime")}</div></section>
+ <footer><div class="wrap"><section class="row ready"><h2>${item?.available ? "Request an estimate" : "How can we help?"}</h2><div class="actions">${contact()}${action("lime")}</div></section>
  <div class="foot"><div>${logo}<p>Serving Connecticut, Massachusetts and Rhode Island.</p></div><div><h3>Get in touch</h3>${contact()}${contact("sms", "Text Us")}<a href="mailto:CleanburyCleaning@gmail.com">CleanburyCleaning@gmail.com</a><p>2389 Main St, Suite 100<br>Glastonbury, CT 06033</p><p>Monday–Saturday, 9 AM–6 PM ET</p></div><div><h3>Explore</h3>${nav("")}</div><div><h3>Good to know</h3><a href="/fresh-home-bundle.html">Fresh Home Bundle</a><a href="/faq.html#discounts">Discounts</a><a href="/faq.html#warranty">Workmanship warranty</a><a href="/services.html#guide">Help me choose</a></div></div>
  <div class="row fine"><span>© 2026 Cleanbury Professional Cleaning Services</span><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a></div></div></footer>
- <div class="mobilebar">${contact("phone", "Call Now")}${contact("sms", "Text Us")}<button data-estimate="${code}">${icon("estimate")}Get an Estimate</button></div>${forms()}<script src="/ui.js" defer></script></body></html>`
+ <div class="mobilebar">${contact("phone", "Call Now")}${contact("sms", "Text Us")}${action("", true)}</div>${forms(forward)}<script src="/ui.js" defer></script></body></html>`
   );
 }
 export function compare() {
@@ -412,7 +529,7 @@ export function compare() {
    .map(([p, h]) => `<option value="${p}">${h}</option>`)
    .join(
      "",
-   )}<option value="/?estimate=1">Estimate form</option><option value="/?direction=B">Home B · Illustrated</option></select></label><div><button id="desk" aria-pressed="true">Desktop</button><button id="mob" aria-pressed="false">Mobile</button></div><div><button id="both" aria-pressed="true">Compare</button><button id="new" aria-pressed="false">Website 2.0</button></div></div>
- <div class="views"><section><h2>Current · screenshot</h2><div id="still" tabindex="0" role="region" aria-label="Current website screenshot"></div></section><section><h2>Website 2.0 · interactive</h2><div id="frame"></div></section></div></main><script src="/review.js" defer></script></body></html>`
+   )}<option value="/?estimate=1">Estimate form</option><option value="/?direction=B">Home B · Illustrated</option></select></label><div><button id="desk" aria-pressed="true">Desktop</button><button id="mob" aria-pressed="false">Mobile</button></div><div><button id="both" aria-pressed="true">Production</button><button id="rev1" aria-pressed="false">Revision 1</button><button id="new" aria-pressed="false">Revision 2 only</button></div></div>
+ <div class="views"><section><h2>Production · screenshot</h2><div id="still" tabindex="0" role="region" aria-label="Current website screenshot"></div></section><section><h2>Revision 2 · interactive</h2><div id="frame"></div></section></div></main><script src="/review.js" defer></script></body></html>`
   );
 }

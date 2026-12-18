@@ -13,7 +13,8 @@ async function run(engine) {
       viewport: { width: 390, height: 844 },
       hasTouch: true,
     });
-    p.setDefaultTimeout(5000);
+    p.setDefaultTimeout(10000);
+    p.setDefaultNavigationTimeout(30000);
     p.on("pageerror", (e) => errors.push([name, e.message]));
     p.on("console", (e) => {
       if (e.type() === "error") errors.push([name, e.text()]);

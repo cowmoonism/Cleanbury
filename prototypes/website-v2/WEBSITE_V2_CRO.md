@@ -18,13 +18,13 @@ I exercised the following paths in Chromium at 1440 × 900 and 390 × 844. Playw
 
 | ID | Action exercised | Observed result | Decision to confirm with a customer |
 |---|---|---|---|
-| 01 | Home → Air Duct Cleaning → Review service details → Get an Estimate | The scope mentioned vents and the dialog selected `duct`. | Can they identify included vents and excluded equipment cleaning? |
+| 01 | Home → Air Duct Cleaning → Pricing terms → Get a Free Estimate | The scope mentioned vents and the dialog selected `duct`. | Can they identify included vents and excluded equipment cleaning? |
 | 02 | Home guide → home over 1,000 sq. ft. → Residential Air Duct Cleaning | The size limit was visible and the dialog selected `residential-duct`. | Do they know which home details are useful for a written estimate? |
 | 03 | Home guide → dryer needs a second cycle → Dryer Vent Cleaning | The page displayed $99 and selected `dryer`. | Do they understand that the symptom alone cannot predict the outcome? |
 | 04 | Standard dryer page → Dryer Vent Deep Cleaning | The condition-based explanation appeared and the dialog selected `deep`. | Can they distinguish an individual quote from a fixed upgrade? |
 | 05 | Home guide → just moved in → Fresh Home Bundle → Air Duct Cleaning | The one-system condition was visible and the individual service link worked. | Would they check existing records before choosing a service? |
 | 06 | Home → Request bundle | The dialog selected `fresh-home`. | Can they explain the limits and why discounts cannot be combined? |
-| 07 | Home guide → odor → Air Duct Deodorizing, then direct visit to the restricted page | The dialog selected `deodorize`. The unavailability notice was present. No sanitizing option or sanitizing estimate button appeared. | Do they understand the after-cleaning condition and the distinction from antimicrobial treatment? |
+| 07 | Home guide → direct Air Duct Deodorizing link, then direct visit to the restricted page | The dialog selected `deodorize`. The unavailability notice was present. No sanitizing option or sanitizing estimate button appeared. | Do they understand the after-cleaning condition and the distinction from antimicrobial treatment? |
 | 08 | Home guide → fireplace → Chimney Cleaning → Chimney Camera Inspection | The Level 2 limitation appeared and the dialog selected `camera`. | Would they confirm report requirements before ordering an inspection? |
 | 09 | Services → Help me choose → general inquiry | The guide opened the form with `other` selected. | Can they ask for help without guessing a component? |
 | 10 | Service Areas → check 06033 → result’s estimate action | The ZIP field retained all five digits. | Can they distinguish territory coverage from appointment availability? |
@@ -34,9 +34,11 @@ I exercised the following paths in Chromium at 1440 × 900 and 390 × 844. Playw
 | 14 | Home guide → commercial property → Commercial Air Duct Cleaning | The page showed Custom quote and selected `commercial-duct`. | Can the visitor describe the building without applying household pricing? |
 | 15 | Before & After → Dryer vent → Enlarge → footer warranty link | The filter returned two projects. Enlargement showed both images. The warranty destination included exclusions. | Can the visitor find comparable scope, evidence and terms before requesting a written estimate? |
 
+Revision 2 repeated all 15 paths at 390 and 1440 pixels. A gallery filter now carries its category through the page actions to Services. All clears that choice. A larger home has a direct residential destination. The comparison price is labeled as a separate starting total. Validation feedback sits with the field.
+
 ## Estimate behavior and remaining risks
 
-The [form and dialog logic](ui.js) keeps data within the current page. Require first name, one valid contact method, a five-digit ZIP, a selected service and explicit consent. Optional street information precedes ZIP. Additional Information can hold context without asking for the same contact details twice. The production form captured during this audit has no separate last-name input. Its prototype counterpart is optional. Confirm the mapping before integration without increasing the required fields.
+The [form and dialog logic](ui.js) keeps data within the current page. Require first name, one valid contact method, a five-digit ZIP, a selected service and explicit consent. Optional street information precedes ZIP. Additional Information can hold context without asking for the same contact details twice. The production form captured during this audit has no separate last-name input. Its prototype counterpart is optional. The [in-process contract](WEBSITE_V2_BACKEND.md) accepts optional lastName. Retest persistence during integration.
 
 - A service-specific button normally preselects the service. An unqualified button preserves an unfinished choice on the same page. A page change can discard an unfinished draft. The policy links open separately.
 - A separate retry check used [the local simulated error](http://127.0.0.1:4177/?estimate=1&simulate=retry) with synthetic first name, email, ZIP 02108, consent and Air Duct Cleaning. After the error I closed the dialog, reopened it from Request bundle and confirmed the original duct selection survived. Retrying reached the simulated completion in both sizes. No request was dispatched.
