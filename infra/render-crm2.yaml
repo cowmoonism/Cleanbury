@@ -1,14 +1,14 @@
 # Single temporary private worker. Never sync this with the application Blueprint.
 services:
   - type: worker
-    name: cleanbury-crm2-cutover
+    name: cleanbury-website2-cutover
     runtime: node
     region: virginia
     plan: 0.5c-512mb
     numInstances: 1
-    branch: main
+    branch: feature/website-release-runner
     autoDeployTrigger: "off"
-    buildCommand: unset CUTOVER_DATABASE_URL && npm ci --include=dev --strict-peer-deps
+    buildCommand: unset CUTOVER_DATABASE_URL PG_PRIVATE_HOST && npm ci --include=dev --strict-peer-deps
     startCommand: node scripts/render-crm2.mjs inspect
     envVars:
       - key: NODE_VERSION
@@ -20,4 +20,6 @@ services:
           name: cleanbury-live-db-vr3w
           property: connectionString
       - key: PG_PRIVATE_HOST
-        sync: false
+        fromDatabase:
+          name: cleanbury-live-db-vr3w
+          property: host

@@ -12,7 +12,9 @@ const [mode, revision, until] = process.argv.slice(2);
 let phase = "configuration";
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const event = (status, extra = {}) =>
-  console.info(JSON.stringify({ event: "crm2." + status, phase, ...extra }));
+  console.info(
+    JSON.stringify({ event: "website2." + status, phase, ...extra }),
+  );
 const migrations = readdirSync("prisma/migrations")
   .filter((n) => /^\d{14}_/.test(n))
   .sort()
@@ -24,12 +26,8 @@ const migrations = readdirSync("prisma/migrations")
   }));
 // Sorted effective grant inputs on PostgreSQL 17 using the two approved Git trees.
 // Membership, ownership and role attributes are independently checked below.
-const scopes = {
-  baseline: "8225ba6279b331dcb48e00c2142364396cc560b02a0daa3d3fee7a0f9e58af99",
-  compat: "d208d71fbcc5a4443170f947af83e83fc52daa835b817f88b50ea061825f24c5",
-  manual: "ffb9d2114f8ea71e0201480349c44f9cc360ac060874794ab903983c3b0b9fb8",
-  freeze: "f7bf79363d46bdf7d1cad77b75cfc4d09f3bdede1b9425189fd228ccc149c2a0",
-};
+const manual =
+  "ffb9d2114f8ea71e0201480349c44f9cc360ac060874794ab903983c3b0b9fb8";
 const acl = `WITH objects(k,a) AS (
  SELECT 'schema',nspacl FROM pg_namespace WHERE nspname='public'
  UNION ALL SELECT 'rel:'||relname,relacl FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','v','p','S','m','f')
@@ -41,14 +39,14 @@ SELECT k,case when grantee=0 then 'PUBLIC' else pg_get_userbyid(grantee) end AS 
 WHERE grantee=0 OR pg_get_userbyid(grantee) IN ('cb_auth','cb_runtime','cb_crm','cb_cms','cb_worker','cb_backup')`;
 async function verify(db, stage) {
   phase = stage + ".ledger";
-  assert.equal(migrations.length, 19);
+  assert.equal(migrations.length, 21);
   const ledger = await db.query(
     'SELECT migration_name,checksum,finished_at IS NOT NULL AND rolled_back_at IS NULL AS ok FROM "_prisma_migrations" ORDER BY migration_name',
   );
   assert.deepEqual(
     ledger.rows,
     migrations
-      .slice(0, stage === "baseline" ? 13 : 19)
+      .slice(0, stage === "website" ? 21 : 19)
       .map((m) => ({ ...m, ok: true })),
   );
   phase = stage + ".constraints";
@@ -64,7 +62,29 @@ async function verify(db, stage) {
   const entries = (await db.query(acl)).rows
     .map((x) => JSON.stringify(x))
     .sort();
-  assert.equal(hash(JSON.stringify(entries)), scopes[stage]);
+  const added = [
+    ...["landingPage", "ctaPage"].map((c) => [
+      "col:WebsiteSubmission." + c,
+      "cb_runtime",
+      "INSERT",
+    ]),
+    ...[
+      "consentAt",
+      "consentVersion",
+      "utmSource",
+      "utmMedium",
+      "utmCampaign",
+      "utmTerm",
+      "utmContent",
+    ].map((c) => ["col:Lead." + c, "cb_crm", "SELECT"]),
+  ].map(([k, principal, privilege_type]) =>
+    JSON.stringify({ k, principal, privilege_type, is_grantable: false }),
+  );
+  if (stage === "website") {
+    assert(added.every((a) => entries.includes(a)));
+    const prior = entries.filter((x) => !added.includes(x));
+    assert.equal(hash(JSON.stringify(prior)), manual);
+  } else assert.equal(hash(JSON.stringify(entries)), manual);
   phase = stage + ".effective";
   const {
     rows: [checks],
@@ -90,8 +110,29 @@ async function verify(db, stage) {
  NOT has_column_privilege('cb_crm','"Visit"','closedSite','INSERT') AS isolated,
  has_column_privilege('cb_crm','"ContactLog"','createdAt','INSERT') AND
  has_column_privilege('cb_crm','"Job"','provisional','UPDATE') AS manual`);
-    assert(s.isolated && s.manual === (stage === "manual"));
+    assert(s.isolated && s.manual);
   }
+  phase = "catalog";
+  const {
+    rows: [r],
+  } = await db.query(`SELECT
+  (SELECT count(*)::int FROM "PublishedSite" w CROSS JOIN LATERAL jsonb_each(w.content) r JOIN "ServicePrice" p ON r.key='Pricing/'||p."serviceCode" WHERE r.value->>'kind'=p.kind::text AND r.value->>'currency'=p.currency AND r.value->>'cents'=coalesce(p.cents::text,'')) prices,
+  (SELECT version FROM "PublishedSite" WHERE id=1) published,
+  (SELECT count(*)::int FROM "SiteRevision" WHERE state<>'Published') drafts,
+  (SELECT count(*)::int FROM "ServicePrice") revisions,
+  (SELECT count(*)::int FROM "Service" WHERE active AND code NOT IN ('other','sanitize')) offers,
+  (SELECT count(*)::int FROM "ServicePrice" WHERE "serviceCode"='fresh-home' AND cents=27900 AND kind='FIXED') bundle,
+  (SELECT count(*)::int FROM "ServicePrice" WHERE "serviceCode" IN ('blower','chimney-repair','coil','commercial-duct','dryer-install','dryer-repair','duct-repair','fireplace','hvac','inspection','residential-duct','uv') AND kind='QUOTE' AND cents IS NULL AND currency='USD') quotes`);
+  event("catalog", r);
+  assert(
+    r.prices === 12 &&
+      r.published === 1 &&
+      r.drafts === 0 &&
+      r.offers === 23 &&
+      r.bundle === 1 &&
+      r.revisions === (stage === "website" ? 24 : 12) &&
+      r.quotes === (stage === "website" ? 12 : 0),
+  );
   event("verified", { stage, ledger: ledger.rowCount, grants: entries.length });
 }
 async function quiet(db) {
@@ -147,7 +188,7 @@ async function migrate(db, connectionString) {
     const { rows: tables } =
       await db.query(`SELECT table_name AS name,string_agg(quote_ident(column_name),',' ORDER BY ordinal_position) AS cols FROM information_schema.columns
  WHERE table_schema='public' AND table_name NOT IN ('_prisma_migrations','Session','Throttle','IntakeWindow','Verification','WorkerHealth') GROUP BY table_name`);
-    assert.equal(tables.length, 41);
+    assert.equal(tables.length, 47);
     for (const { name } of tables) {
       assert(/^[A-Za-z]+$/.test(name));
       await db.query(
@@ -205,7 +246,7 @@ async function migrate(db, connectionString) {
       );
     }
     event("preserved", { tables: tables.length });
-    await access(db, "compat", ["launch", "owner-compat"]);
+    await access(db, "website", ["website-attribution"]);
   } finally {
     await db.query("ROLLBACK");
     await db.query(
@@ -219,12 +260,12 @@ async function receipt(db) {
   const {
     rows: [proof],
   } = await db.query(`WITH sample AS (
- SELECT * FROM "Lead" WHERE email='crm2-release-4695aba@example.com')
+ SELECT * FROM "Lead" WHERE email='website2-98109d0-qa@example.invalid')
  SELECT (SELECT count(*) FROM sample)=1 AND
- (SELECT count(*) FROM sample l WHERE l.zip='06033' AND l."requestedCode"='duct' AND l.source='website'
+ (SELECT count(*) FROM sample l WHERE l.zip='06033' AND l."requestedCode"='chimney-repair' AND l.source='website'
  AND l."consentAt" IS NOT NULL AND length(l."consentVersion")>0
- AND l.comments LIKE '%CLEANBURY CRM 2.0 RELEASE TEST%DO NOT CONTACT%')=1 AND
- (SELECT count(*) FROM sample l JOIN "WebsiteSubmission" w ON l.id=w."leadId" WHERE w.destination='LIVE')=1 AND
+ AND l.comments LIKE '%TEST%DO NOT CONTACT%' AND l."utmSource"='google' AND l."utmMedium"='cpc' AND l."utmCampaign"='spring-cleaning')=1 AND
+ (SELECT count(*) FROM sample l JOIN "WebsiteSubmission" w ON l.id=w."leadId" WHERE w.destination='LIVE' AND w."landingPage"='index.html' AND w."ctaPage"='chimney-repair.html')=1 AND
  (SELECT count(*) FROM sample l JOIN "AuditEvent" a ON l.id=a."leadId")>=1 AND
  (SELECT count(*) FROM sample l JOIN "OutboxEvent" e ON l.id=e."leadId" WHERE e.type='lead.created')=1 AND
  (SELECT count(*) FROM sample l JOIN "OutboxEvent" e ON l.id=e."leadId"
@@ -238,7 +279,7 @@ async function run() {
   assert(
     env.RENDER === "true" &&
       env.APP_ENV === "production" &&
-      env.RENDER_GIT_BRANCH === "main" &&
+      env.RENDER_GIT_BRANCH === "feature/website-release-runner" &&
       !env.CI,
   );
   for (const key of [
@@ -259,7 +300,7 @@ async function run() {
     { ...env, MIGRATION_DATABASE_URL: url.href },
     "cb_migrate",
   );
-  assert(["inspect", "upgrade", "manual", "audit", "freeze"].includes(mode));
+  assert(["inspect", "upgrade", "audit", "verify"].includes(mode));
   if (mode !== "inspect") {
     assert(
       /^[a-f0-9]{40}$/.test(revision) && revision === env.RENDER_GIT_COMMIT,
@@ -300,15 +341,10 @@ async function run() {
       ).rowCount,
       0,
     );
-    if (mode === "freeze") return await access(db, "freeze", ["rollback"]);
-    await verify(
-      db,
-      mode === "manual" ? "compat" : mode === "audit" ? "manual" : "baseline",
-    );
+    await verify(db, ["audit", "verify"].includes(mode) ? "website" : "manual");
     await quiet(db);
     if (mode === "upgrade") await migrate(db, connectionString);
-    if (mode === "manual" || mode === "audit") await receipt(db);
-    if (mode === "manual") await access(db, "manual", ["owner-desk"]);
+    if (mode === "audit") await receipt(db);
   } finally {
     await db.end();
   }
