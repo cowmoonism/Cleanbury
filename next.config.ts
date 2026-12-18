@@ -52,6 +52,11 @@ const config: NextConfig = {
   },
   async redirects() {
     return [
+      ...["privacy", "terms"].map((slug) => ({
+        source: "/" + slug + ".html",
+        destination: "/" + slug,
+        permanent: true,
+      })),
       {
         source: "/index.html",
         has: [{ type: "host" as const, value: "cleanburycleaning\\.com" }],
@@ -63,6 +68,17 @@ const config: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
+        ...["privacy", "terms"].map((slug) => ({
+          source: "/" + slug,
+          has: [
+            {
+              type: "header" as const,
+              key: "x-website-policy",
+              value: "enabled",
+            },
+          ],
+          destination: "/api/site/" + slug,
+        })),
         { source: "/", destination: "/api/site/index" },
         { source: "/:file([a-z0-9-]+).html", destination: "/api/site/:file" },
         { source: "/sitemap.xml", destination: "/api/site/sitemap" },

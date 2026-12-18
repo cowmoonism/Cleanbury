@@ -1,9 +1,224 @@
+import { publicProjection } from "./website-seo.mjs";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { readFileSync, readdirSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
 import pg from "pg";
 import sharp from "sharp";
+import { website } from "../../src/cms/site-renderer.ts";
+import {
+  cmsFaq,
+  cmsTerms,
+  pageCopy,
+  pageSeo,
+  serviceCopy,
+} from "../../src/cms/website2.ts";
+
+function checkLegacyProjection(content) {
+  const before = globalThis.structuredClone(content);
+  const services = Object.keys(content).filter((k) =>
+    k.startsWith("Services/"),
+  );
+  assert.equal(services.length, 24);
+  for (const item of services) {
+    const row = serviceCopy(content, item.slice(9));
+    assert.equal(row.faq.length, 2);
+    assert.doesNotMatch(JSON.stringify(row), /\{\{|\}\}/);
+    assert.equal(
+      pageCopy(content, content[item].page).introduction,
+      row.summary,
+    );
+  }
+  const bundle = serviceCopy(content, "fresh-home");
+  assert.match(bundle.description, /\$319.*\$279.*\$40/);
+  assert.match(bundle.faq[0][1], /\$220.*\$99.*\$319/);
+  assert.equal(pageSeo(content, "air-duct-sanitizing").indexing, "no");
+  assert.doesNotMatch(cmsTerms(content).discounts, /Sanitizing/);
+  assert.doesNotMatch(JSON.stringify(cmsFaq(content, "faq")), /Sanitizing/);
+  assert.deepEqual(content, before);
+
+  const legacy = globalThis.structuredClone(content);
+  legacy["Pages/about"]["Hero heading"] = "Previously published heading";
+  legacy["Pages/service-areas"]["Hero heading"] = "Retired radius copy";
+  legacy["Services/duct"]["short description"] = "Previously published summary";
+  legacy["SEO/about"].title = "Previously published title";
+  assert.equal(
+    pageCopy(legacy, "about").heading,
+    "Previously published heading",
+  );
+  assert.doesNotMatch(pageCopy(legacy, "service-areas").heading, /radius/);
+  assert.equal(
+    serviceCopy(legacy, "duct").summary,
+    "Previously published summary",
+  );
+  assert.equal(pageSeo(legacy, "about").title, "Previously published title");
+}
+
+function checkWebsiteFields(initial) {
+  const site = globalThis.structuredClone(initial.content);
+  const markers = new Map();
+  for (const [item, fields] of Object.entries(initial.website2)) {
+    for (const [key, template] of Object.entries(fields)) {
+      const marker = "Synthetic-" + markers.size + "-field";
+      markers.set(marker, item + " " + key);
+      site[item][key] = [
+        marker,
+        ...(template.match(/\{\{[a-z-]+\}\}/g) || []),
+      ].join(" ");
+    }
+  }
+  const slugs = Object.keys(site)
+    .filter((key) => key.startsWith("Pages/"))
+    .map((key) => key.slice(6))
+    .concat("before-after", "privacy", "terms");
+  assert.equal(slugs.length, 33);
+  const output = slugs
+    .map((slug) =>
+      website({
+        site,
+        slug,
+        index: false,
+        online: false,
+        preview: true,
+        legal: "",
+      }),
+    )
+    .join("");
+  assert.doesNotMatch(output, /undefined|\{\{[a-z-]+\}\}/);
+  assert.ok(markers.size > 0);
+  for (const [marker, label] of markers)
+    assert.ok(output.includes(marker), label);
+  console.log("PASS Website 2.0 CMS editorial fields rendered", markers.size);
+}
+
+export async function cmsWebsite2({ owner, guest, origin }) {
+  const api = async (data, expected = 200) => {
+    const res = await owner.post(origin + "/api/cms", {
+      headers: { origin },
+      data,
+    });
+    const message = await res.json();
+    assert.equal(
+      res.status(),
+      expected,
+      [data.item, data.action, message.error].join(" "),
+    );
+    return message;
+  };
+  const initial = await api({ action: "read" });
+  assert.ok(initial.sandbox && initial.website2Enabled);
+  checkLegacyProjection(initial.content);
+  checkWebsiteFields(initial);
+  publicProjection(initial.content);
+  const current = (item) => initial.revisions.find((r) => r.item === item);
+  for (const [item, changes] of [
+    ["Pricing/duct", { cents: "22100" }],
+    ["Services/duct", { name: "Renamed" }],
+    ["Services/duct", { active: "no" }],
+    ["Services/duct", { category: "dryer" }],
+    ["Promotions/discount", { active: "no" }],
+    ["Pages/faq", { "Text 3": "Changed warranty" }],
+    ["FAQ/3", { answer: "Changed discount" }],
+    ["SEO/air-duct-sanitizing", { indexing: "no" }],
+  ]) {
+    const row = current(item);
+    await api(
+      {
+        action: "save",
+        item,
+        fields: { ...row.fields, ...changes },
+        base: initial.base,
+        version: row.version,
+        summary: "Rejected commercial edit",
+      },
+      403,
+    );
+  }
+  const page = async (path, ctx = guest) => {
+    const res = await ctx.get(origin + path);
+    assert.equal(res.status(), 200, path);
+    return res.text();
+  };
+  let base = initial.base;
+  for (const [item, path, changes] of [
+    [
+      "Services/duct",
+      "/air-duct-cleaning.html",
+      {
+        "V2 summary": "Synthetic service summary",
+        "V2 FAQ 1 question": "Synthetic service question?",
+      },
+    ],
+    [
+      "Pages/about",
+      "/about.html",
+      {
+        "V2 heading": "Synthetic About heading",
+        "V2 maintenance": "Synthetic reminder copy",
+      },
+    ],
+    [
+      "Pages/index",
+      "/before-after.html",
+      { "V2 before-after heading": "Synthetic project heading" },
+    ],
+    [
+      "SEO/index",
+      "/before-after.html",
+      { "V2 before-after title": "Synthetic gallery title" },
+    ],
+  ]) {
+    const original = current(item);
+    let version = original.version;
+    const step = async (action, body = {}) => {
+      const row = await api({
+        action,
+        item,
+        version,
+        base,
+        confirmation: "content",
+        summary: "Synthetic editorial rehearsal",
+        ...body,
+      });
+      assert.equal(row.version, ++version);
+      base = row.base;
+      return row;
+    };
+    const publish = async () => {
+      await step("submit");
+      await step("approve");
+      return step("publish");
+    };
+    const html = await page(path);
+    await step("save", { fields: { ...original.fields, ...changes } });
+    assert.equal(await page(path), html);
+    const preview =
+      path +
+      "?preview=" +
+      encodeURIComponent(item) +
+      "&version=" +
+      version +
+      "&base=" +
+      base;
+    assert.equal((await guest.get(origin + preview)).status(), 403);
+    const draft = await page(preview, owner);
+    for (const value of Object.values(changes))
+      assert.ok(draft.includes(value), value);
+    assert.equal((await publish()).state, "Published");
+    const published = await page(path);
+    for (const value of Object.values(changes))
+      assert.ok(published.includes(value), value);
+    await step("restore", { source: original.id });
+    const restored = await publish();
+    assert.equal(restored.state, "Restored");
+    assert.deepEqual(restored.fields, original.fields);
+    assert.equal(await page(path), html);
+  }
+  assert.deepEqual((await api({ action: "read" })).content, initial.content);
+  console.log(
+    "PASS Website 2.0 CMS commercial locks, private previews, editorial publication and exact legacy restoration",
+  );
+}
 export async function cms({
   owner,
   guest,
@@ -65,6 +280,7 @@ export async function cms({
   }
   const start = performance.now();
   const initial = await read();
+  checkLegacyProjection(initial.content);
   const pages = readdirSync(".").filter((f) => f.endsWith(".html"));
   const publicPage = await browser.newPage({ javaScriptEnabled: false });
   const copy = () =>
@@ -157,6 +373,17 @@ export async function cms({
     await approve(item);
     await step(item, "publish");
   };
+  await draft("Services/duct", { "V2 summary": "<script>" }, 400);
+  await draft("Services/duct", { "V2 cents": "22222" }, 400);
+  await draft("Services/duct", { "V2 summary": "Only $5" }, 400);
+  await draft("Services/duct", { "V2 summary": "Only {{dryer}}" }, 400);
+  await draft(
+    "Services/fresh-home",
+    { "V2 description": "Missing tokens" },
+    400,
+  );
+  await draft("Services/sanitize", { "V2 description": "Available" }, 400);
+  await draft("SEO/index", { "V2 privacy title": "x".repeat(151) }, 400);
   const pair = "Projects/return-1";
   const originalPair = await state(pair);
   const picture = /project-return-1-before-360/;
@@ -431,6 +658,15 @@ export async function cms({
     (await query('SELECT count(*)::int n FROM "SiteAudit" WHERE success=false'))
       .rows[0].n >= 5,
   );
+  for (const item of [service, about, seo]) {
+    await step(item, "restore", {
+      source: initial.revisions.find((r) => r.item === item).id,
+    });
+    await publish(item);
+  }
+  const restored = await read();
+  for (const key of [service, about, seo])
+    assert.deepEqual(restored.content[key], initial.content[key]);
   console.log(
     "PASS CMS media, SEO, archive, CRM editor, browser publication, axe, mobile layout and service visibility",
   );

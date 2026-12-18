@@ -7,6 +7,7 @@ import {
   type Fields,
 } from "../../cms/model.ts";
 import { ensure, plain, validate, uuid } from "./validation.ts";
+import { website2Slots } from "../../cms/website2.ts";
 
 export type Operation = {
   revision?: string;
@@ -58,6 +59,8 @@ export async function apply(tx: Tx, actor: string, b: Operation) {
     });
     return {
       content,
+      website2: website2Slots(),
+      website2Enabled: process.env.WEBSITE_V2 === "enabled",
       base: site.version,
       revisions: revisions.filter((r) => !r.item.startsWith("Service Areas/")),
       media: media.map((m) => ({ ...m, usage: references(content, m.id) })),
@@ -121,6 +124,17 @@ export async function apply(tx: Tx, actor: string, b: Operation) {
     ensure(b.summary.trim(), "Enter a change summary.");
     summary = b.summary.trim();
     fields = b.fields;
+    if (action === "save") {
+      // A client with an older field list cannot silently drop saved overrides.
+      for (const key of Object.keys(previous.fields as Fields)) {
+        if (key.startsWith("V2 "))
+          ensure(
+            fields && Object.hasOwn(fields, key),
+            "Refresh the editor to retain website fields.",
+            409,
+          );
+      }
+    }
     restoredFrom = null;
     if (action === "restore") {
       ensure(
@@ -197,14 +211,17 @@ export async function apply(tx: Tx, actor: string, b: Operation) {
     }
     if (item.startsWith("Services/")) {
       const old = content[item];
-      await tx.service.update({
-        where: { code },
-        data: {
-          active: fields.active === "yes",
-          categoryCode: fields.category,
-          ...(fields.name !== old.name ? { name: fields.name } : {}),
-        },
-      });
+      if (
+        ["active", "category", "name"].some((key) => fields[key] !== old[key])
+      )
+        await tx.service.update({
+          where: { code },
+          data: {
+            active: fields.active === "yes",
+            categoryCode: fields.category,
+            ...(fields.name !== old.name ? { name: fields.name } : {}),
+          },
+        });
     }
     const old = content[item];
     content[item] = fields;

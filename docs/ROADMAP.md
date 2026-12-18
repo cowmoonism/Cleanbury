@@ -1,5 +1,11 @@
 # Development roadmap
 
+## Website 2.0
+
+A future decision on inquiry-only booking belongs to the catalog and operations scope. Website hardening preserves these boundaries.
+
+Review the [integrated candidate](WEBSITE2_RC.md) independently of CRM deployment. Reconcile the publication, native devices, recovery and protected change window before a future switch.
+
 ## CRM 2.0 integration
 
 The [limited Owner deployment](CRM2_LIVE.md) keeps existing website delivery separate from the manual reminder list. Review the first operating day, seven-day capacity and restore evidence before expanding the scope. Finance and further staff remain separate decisions.

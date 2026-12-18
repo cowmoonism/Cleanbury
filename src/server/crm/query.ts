@@ -1,4 +1,5 @@
 import "server-only";
+import { campaignValue } from "../../../assets/website-attribution.js";
 import { siteFields, complete, verified } from "./site.ts";
 import { today } from "../../crm/time.ts";
 import { serviceFilter } from "../launch.ts";
@@ -514,6 +515,13 @@ async function detail(
         state: true,
         zip: true,
         comments: true,
+        consentAt: true,
+        consentVersion: true,
+        utmSource: true,
+        utmMedium: true,
+        utmCampaign: true,
+        utmTerm: true,
+        utmContent: true,
         preferredDate: true,
         preferredStart: true,
         preferredEnd: true,
@@ -596,13 +604,41 @@ async function detail(
     if (l.source === "website") {
       const meta = await tx.websiteSubmission.findUnique({
         where: { leadId: key },
-        select: { page: true, property: true },
+        select: {
+          page: true,
+          landingPage: true,
+          ctaPage: true,
+          property: true,
+        },
       });
-      if (meta)
+      if (meta) {
+        if (meta.landingPage && meta.ctaPage)
+          v.facts.push(
+            ["Landing page", meta.landingPage],
+            ["CTA page", meta.ctaPage],
+          );
         v.facts.push(
-          ["Source page", meta.page],
+          [meta.landingPage ? "Form page" : "Source page", meta.page],
           ["Property information", meta.property || ""],
         );
+      }
+      // Older campaign columns could contain arbitrary text. Never expose
+      // that text through the detail view or its authenticated API.
+      for (const key of [
+        "utmSource",
+        "utmMedium",
+        "utmCampaign",
+        "utmTerm",
+        "utmContent",
+      ] as const) {
+        const value = campaignValue(key, l[key]);
+        if (value) v.facts.push(["UTM " + key.slice(3).toLowerCase(), value]);
+      }
+      if (l.consentVersion && l.consentAt)
+        v.facts.push([
+          "Service consent",
+          l.consentVersion + " · " + l.consentAt.toISOString(),
+        ]);
       if (allowed(role, "notifications")) {
         const event = await tx.outboxEvent.findFirst({
           where: { leadId: key, type: "lead.created" },

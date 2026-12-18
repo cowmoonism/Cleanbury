@@ -1641,6 +1641,15 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
             <h2 id="services" tabIndex={-1}>
               Services
             </h2>
+            {!d.catalog.some((x) => x.code === f.requestedCode) && (
+              <p role="note">
+                Requested service:{" "}
+                {d.view.facts?.find(([key]) => key === "Service")?.[1] ||
+                  f.requestedCode}
+                . This inquiry has no approved booking price. Confirm the scope
+                with the customer before choosing a different service.
+              </p>
+            )}
             {price.lines.map((l) => (
               <p key={l.code}>
                 {l.name} ·{" "}

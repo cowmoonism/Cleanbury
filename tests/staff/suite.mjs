@@ -10,7 +10,8 @@ import pg from "pg";
 import { deliverySuite } from "./delivery.mjs";
 import { initializeWebsite } from "../../scripts/website.ts";
 import { connect as websiteConnection } from "../../src/server/database.ts";
-import { cms } from "./cms.mjs";
+import { cms, cmsWebsite2 } from "./cms.mjs";
+import { publicJourneys } from "./website.mjs";
 import { scheduling } from "./scheduling.mjs";
 import { operatorSuite } from "./operator.mjs";
 import { crmSuite } from "./crm.mjs";
@@ -37,6 +38,7 @@ env.DATABASE_URL = url("cb_runtime");
 env.INTAKE_KEY = fresh();
 env.INTAKE_DESTINATION = "MOCK";
 delete env.AUTH_TEST_DATABASE_URL;
+delete env.WEBSITE_V2;
 const sql = new pg.Client({ connectionString: url("cb_migrate") });
 await sql.connect();
 const query = (s, args) => sql.query(s, args);
@@ -424,6 +426,13 @@ try {
     },
   });
   await cms({ owner, guest, tech, origin, page, browser, query, url });
+  await stop();
+  env.WEBSITE_V2 = "enabled";
+  await start();
+  await cmsWebsite2({ owner, guest, origin });
+  await stop();
+  delete env.WEBSITE_V2;
+  await start();
   const fieldDenied = async (context) => {
     const res = await context.post(origin + "/api/crm", {
       headers: { origin },
@@ -711,7 +720,9 @@ try {
   await stop();
   await query(readFileSync("prisma/owner-compat-access.sql", "utf8"));
   await query(readFileSync("prisma/owner-desk-access.sql", "utf8"));
+  await query(readFileSync("prisma/website-attribution-access.sql", "utf8"));
   env.OWNER_DESK_SCOPE = "manual";
+  env.WEBSITE_V2 = "enabled";
   await start();
   for (const path of [bookingPath, "/admin/crm/day", "/admin/crm/dashboard"])
     await pageStatus(rotated, path, 200);
@@ -763,6 +774,51 @@ try {
   );
   await scoped("field", "board", 403);
   await scoped("finance", "detail", 403);
+  const configuration = await (await guest.get(origin + "/api/leads")).json();
+  assert.ok(configuration.services.some((s) => s.code === "other"));
+  assert.ok(!configuration.services.some((s) => s.code === "sanitize"));
+  assert.ok(configuration.challenge);
+  const denied = (proof, requestedCode = "sanitize") =>
+    guest.post(origin + "/api/leads", {
+      headers: {
+        origin,
+        "idempotency-key": randomUUID(),
+        "sec-fetch-site": "same-origin",
+        ...(proof ? { "x-request-proof": proof } : {}),
+      },
+      data: {
+        firstName: "Synthetic",
+        email: "blocked@example.invalid",
+        zip: "06033",
+        company: "",
+        consent: true,
+        requestedCode,
+        page: "index.html",
+      },
+    });
+  assert.equal((await denied()).status(), 403);
+  assert.equal((await denied("invalid")).status(), 403);
+  await wait(1600);
+  assert.equal((await denied(configuration.challenge)).status(), 400);
+  assert.equal(
+    (await denied(configuration.challenge, " sanitize ")).status(),
+    400,
+  );
+  const journeys = await publicJourneys({
+    browser,
+    origin,
+    query,
+    scoped,
+    url,
+  });
+  await stop();
+  delete env.WEBSITE_V2;
+  await start();
+  assert.match(await (await pageStatus(guest, "/", 200)).text(), /quoteform/);
+  await journeys.verifyRollback();
+  console.log(
+    "PASS Website 2.0 rollback preserves submissions, CRM 2.0 and MOCK delivery history",
+  );
   await stop();
   delete env.CRM_V2;
   await start();
@@ -776,11 +832,13 @@ try {
   delete env.OWNER_DESK_SCOPE;
   delete env.TEST_OWNER_SCOPE;
   env.CRM_V2 = "enabled";
+  env.WEBSITE_V2 = "enabled";
   for (const file of ["crm", "notification", "cms"])
     await query(readFileSync("prisma/" + file + "-access.sql", "utf8"));
   await start();
   const { operationsSuite } = await import("./operations.mjs");
   await operationsSuite({
+    bundle: journeys.bundle,
     origin,
     owner: rotated,
     page: testPage,

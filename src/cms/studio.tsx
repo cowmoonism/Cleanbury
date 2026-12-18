@@ -6,6 +6,7 @@ import {
   fixed,
   mediaCategories,
   money,
+  protectedCommercialField,
   special,
   type Fields,
   type Revision,
@@ -33,6 +34,8 @@ type Data = {
   media: Asset[];
   revisions: Revision[];
   content: Site;
+  website2: Site;
+  website2Enabled: boolean;
   base: number;
   website: string;
   sandbox: boolean;
@@ -337,6 +340,7 @@ export function Studio({
     current?.version +
     "&base=" +
     data?.base;
+  const editorial = data?.website2[selected];
   function cards(rows: Revision[]) {
     return rows.length ? (
       rows.map((r) => (
@@ -601,6 +605,30 @@ export function Studio({
                         Preview saved draft ↗
                       </a>
                     )}
+                    {data.website2Enabled &&
+                      (selected === "Pages/index" ||
+                        selected === "SEO/index" ||
+                        type === "Projects") &&
+                      (type !== "Projects"
+                        ? ["/before-after.html", "/privacy", "/terms"]
+                        : ["/before-after.html"]
+                      ).map((path) => (
+                        <a
+                          key={path}
+                          target="_blank"
+                          rel="noreferrer"
+                          href={
+                            pending.includes(current.state)
+                              ? path + preview.slice(preview.indexOf("?"))
+                              : path
+                          }
+                        >
+                          {pending.includes(current.state)
+                            ? "Preview"
+                            : "Published"}{" "}
+                          {path} ↗
+                        </a>
+                      ))}
                     {current.state === "Draft" && (
                       <button
                         disabled={busy || dirty}
@@ -653,9 +681,10 @@ export function Studio({
                   )}
                   {type === "Pricing" && (
                     <p>
-                      Current offer · {amount(site[selected])}. Prices take
-                      effect on publication. Synthetic price publication is
-                      confined to isolated tests.
+                      Current offer · {amount(site[selected])}.{" "}
+                      {data.website2Enabled
+                        ? "Prices are locked for Website 2.0."
+                        : "Prices take effect on publication. Synthetic price publication is confined to isolated tests."}
                     </p>
                   )}
                   {type === "Pricing" && site[selected].cents && (
@@ -723,14 +752,66 @@ export function Studio({
                       Use comma-separated FAQ numbers for additional references.
                     </p>
                   )}
+                  {editorial && (
+                    <>
+                      <h3>Website 2.0</h3>
+                      <p>
+                        {data.website2Enabled
+                          ? "Preview uses Website 2.0."
+                          : "Preview uses the original website. Website 2.0 fields apply after switching versions."}{" "}
+                        Clear an override to use existing mapped content or the
+                        reviewed default. Keep price tokens, terms and service
+                        limits intact.
+                      </p>
+                      <div className="cms-grid">
+                        {Object.entries(editorial).map(([key, fallback]) => {
+                          const value = fields[key] ?? "";
+                          const published = site[selected][key] ?? "";
+                          const long =
+                            Math.max(value.length, fallback.length) > 85;
+                          return (
+                            <label key={key} className={long ? "wide" : ""}>
+                              {key}
+                              <textarea
+                                aria-label={key}
+                                rows={long ? 4 : 2}
+                                value={value}
+                                onChange={(e) =>
+                                  setFields({
+                                    ...fields,
+                                    [key]: e.target.value,
+                                  })
+                                }
+                              />
+                              <small>
+                                Default ·{" "}
+                                {fallback ||
+                                  (type === "SEO" ? "Page metadata" : "Empty")}
+                              </small>
+                              {value !== published && (
+                                <small>
+                                  Published override · {published || "None"}
+                                </small>
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <h3>Shared and original website fields</h3>
+                    </>
+                  )}
                   <div className="cms-grid">
                     {Object.entries(fields)
+                      .filter(([key]) => !key.startsWith("V2 "))
                       .sort(
                         ([a], [b]) =>
                           fieldOrder(a) - fieldOrder(b) ||
                           a.localeCompare(b, "en", { numeric: true }),
                       )
                       .map(([k, v]) => {
+                        const locked =
+                          data.website2Enabled &&
+                          protectedCommercialField(selected, k);
                         const change = (value: string) =>
                           setFields({ ...fields, [k]: value });
                         const choices = [
@@ -754,6 +835,7 @@ export function Studio({
                             {k === "cents" ? "Amount in USD cents" : k}
                             {["image", "ogImage"].includes(k) ? (
                               <select
+                                disabled={locked}
                                 value={v}
                                 onChange={(e) => change(e.target.value)}
                               >
@@ -768,6 +850,7 @@ export function Studio({
                               </select>
                             ) : choices ? (
                               <select
+                                disabled={locked}
                                 value={v}
                                 onChange={(e) => change(e.target.value)}
                               >
@@ -783,6 +866,7 @@ export function Studio({
                                 rows={v.length > 85 ? 4 : 2}
                                 value={v}
                                 readOnly={
+                                  locked ||
                                   fixed.includes(k) ||
                                   (type === "Projects" && k === "service") ||
                                   (k === "cents" && !site[selected].cents)

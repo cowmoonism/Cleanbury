@@ -1,0 +1,458 @@
+{
+  "duct": {
+    "summary": "We clean every supply and return vent and remove dust and debris from the ductwork we can reach.",
+    "description": "A little dust on a grille is common. Heavy buildup inside a duct or debris blowing into a room gives you a better reason to consider cleaning.",
+    "included": "We clean all supply and return vents, with no fixed vent limit. We also clean accessible ducts that carry air to and from your rooms. You get a free visual HVAC inspection and before and after photos.",
+    "excluded": "We inspect the equipment without taking it apart. Standard duct cleaning excludes furnace and HVAC component cleaning.",
+    "conditions": "For homes up to 1,000 sq. ft. with one HVAC system. Larger homes and extra systems need an individual estimate. Difficult access may also affect the quote.",
+    "compare": "Residential Air Duct Cleaning explains how this same service fits your home. For buildup inside the heating or cooling unit itself, see HVAC Cleaning.",
+    "faq": [
+      [
+        "Is there a limit on the number of vents?",
+        "No. All supply and return vents are included, regardless of the count."
+      ],
+      [
+        "Should I have the ducts cleaned every year?",
+        "There’s no set annual schedule. What matters is the condition of the ductwork."
+      ]
+    ],
+    "next": "Your home’s approximate square footage and number of HVAC systems help us estimate the work."
+  },
+  "residential-duct": {
+    "summary": "A larger house or a separate system upstairs can change your duct cleaning estimate.",
+    "description": "Moving into a house with no service records? A missing date alone is no reason to schedule cleaning. Visible debris coming through the vents is a more useful clue.",
+    "included": "Standard home duct cleaning covers every supply and return vent, with no fixed limit, and all accessible supply and return ducts. It includes before and after photos and a free visual HVAC check without disassembly.",
+    "excluded": "Standard home duct cleaning excludes the furnace and individual HVAC components.",
+    "conditions": "Standard Air Duct Cleaning starts at {{duct}} for homes up to 1,000 sq. ft. with one HVAC system. Larger homes or additional systems need an individual estimate. Access can affect the price.",
+    "compare": "Residential Air Duct Cleaning follows the same standard scope as Air Duct Cleaning. For offices and other business spaces, see Commercial Air Duct Cleaning.",
+    "faq": [
+      [
+        "What would it cost to clean a 1,600 sq. ft. house?",
+        "A home that size needs its own estimate. There’s no published rate for each additional square foot."
+      ],
+      [
+        "I know the size of my house but haven’t counted the vents. Can I get started?",
+        "Yes. The home’s size and the number of heating and cooling systems are more useful than a vent count."
+      ]
+    ],
+    "next": "A rough idea of your home’s size is enough to start a conversation."
+  },
+  "commercial-duct": {
+    "summary": "Dust in the ducts of an office or shared building can call for cleaning across several work areas.",
+    "description": "In a building with several tenants, the ducts serving one suite can connect to a system shared with other businesses. That matters when buildup appears in just one part of the building.",
+    "included": "Supply ducts bring air into work areas. Return ducts carry it back to the equipment. The areas they serve and the sections accessible from your space help define the cleaning job.",
+    "excluded": "Home pricing and residential package limits don’t apply to business properties.",
+    "conditions": "We base the quote on the building’s use, the floor area involved, the number of systems and access to the ductwork.",
+    "compare": "For dust inside the air passages, choose commercial duct cleaning. If a maintenance report points to equipment inside a unit, see HVAC Cleaning.",
+    "faq": [
+      [
+        "What if we occupy just one floor?",
+        "The estimate can start with that floor. Shared equipment and access through other spaces can affect which ducts are within reach."
+      ],
+      [
+        "Can I use the home starting price to budget for each suite?",
+        "Commercial work is priced individually. A single system can serve several suites."
+      ]
+    ],
+    "next": "Building size and any access limits are useful details for a commercial estimate."
+  },
+  "deodorize": {
+    "summary": "When an odor lingers after duct cleaning, whole-system deodorizing may be an option.",
+    "description": "You might notice a smell in one room when the blower starts or throughout the house while it runs. Neither pattern tells you for sure where the odor comes from.",
+    "included": "The service treats odor across the whole system, even if the smell is most noticeable near one vent.",
+    "excluded": "Deodorizing won’t necessarily remove the source of an odor. It includes no antimicrobial treatment.",
+    "conditions": "Available when appropriate after cleaning. The cost of duct cleaning is separate.",
+    "compare": "Cleaning removes dust and debris. Deodorizing targets lingering smells. Air Duct Sanitizing is temporarily unavailable.",
+    "faq": [
+      [
+        "Will I pay the starting price for each room?",
+        "No. The price applies to the system as a whole."
+      ],
+      [
+        "Does the price include cleaning the vents?",
+        "Vent cleaning is part of Air Duct Cleaning. The deodorizing price is for odor control only."
+      ]
+    ],
+    "next": "The last cleaning date and the rooms where you notice the odor can help us narrow down your options."
+  },
+  "duct-repair": {
+    "summary": "Air Duct Repair is for loose connections or damage to the ducts that carry air through your home.",
+    "description": "One room might feel warmer or cooler than the rest. A gap where two duct sections meet could be a clue, though room temperature alone won’t tell you what’s wrong.",
+    "included": "A duct can pull away from a joint or develop damage along its length. A repair estimate identifies the section or connection involved.",
+    "excluded": "A quote to repair the duct doesn’t automatically cover cleaning or work inside the heating or cooling unit.",
+    "conditions": "Repair costs vary with the sections involved and how easily we can reach them.",
+    "compare": "Cleaning removes debris inside a duct. A loose section still needs attention at the joint, even if the duct is clean.",
+    "faq": [
+      [
+        "What if I can’t see the connection?",
+        "Many ducts run behind walls or above ceilings. The room where you noticed a change is a useful starting point."
+      ],
+      [
+        "Is a loose dryer duct covered here?",
+        "For the duct that carries exhaust outdoors from your clothes dryer, choose Dryer Vent Repair."
+      ]
+    ],
+    "next": "Start with the room involved and any damage you’ve already seen."
+  },
+  "sanitize": {
+    "summary": "Sanitizing is an antimicrobial treatment. It serves a different purpose from cleaning or odor control.",
+    "description": "This restriction also applies to add-ons during a duct cleaning visit.",
+    "included": "This page explains the difference between sanitizing, cleaning and deodorizing.",
+    "excluded": "Antimicrobial treatment is unavailable as a separate service or as an add-on.",
+    "conditions": "There’s no current offer or estimate for sanitizing.",
+    "compare": "Air Duct Cleaning removes dust and debris. Air Duct Deodorizing is for odor control only, when appropriate after cleaning.",
+    "faq": [
+      [
+        "Can I request this service through another listing?",
+        "No. The restriction applies to all requests for antimicrobial treatment."
+      ],
+      [
+        "Does deodorizing treat microbes?",
+        "No. Deodorizing is limited to odor control."
+      ]
+    ],
+    "next": "For dust or lingering odors, see the separate services below."
+  },
+  "dryer": {
+    "summary": "We clear lint from the dryer vent and check that air flows through it after cleaning.",
+    "description": "When a familiar load comes out damp after its usual cycle, the vent is one place to look. Lint can collect in the duct between the dryer and the outdoor outlet.",
+    "included": "For a standard setup, we clean the entire dryer vent, inspect the vent system and exterior hood, and verify airflow afterward. You get before and after photos.",
+    "excluded": "An airflow check can’t diagnose a problem inside the dryer itself.",
+    "conditions": "For standard configurations. Long runs, complex bends, difficult access, specialized equipment or extra labor can cost more. We evaluate and quote roof access separately. Extras need your approval first.",
+    "compare": "Standard cleaning already covers the full vent in a typical setup. Heavy buildup that calls for more work can change the estimate. See Dryer Vent Deep Cleaning for that option.",
+    "faq": [
+      [
+        "I clean the lint screen after every load. Can lint still collect in the vent?",
+        "Yes. The screen catches lint at the dryer, but some can travel farther down the exhaust duct."
+      ],
+      [
+        "What if the vent looks crushed behind the dryer?",
+        "A crushed section is a repair concern. Cleaning can remove lint without correcting the damage."
+      ]
+    ],
+    "next": "For a closer estimate, it helps to know whether the vent exits through a wall or the roof."
+  },
+  "deep": {
+    "summary": "Deep cleaning is for vents where heavy lint buildup calls for work beyond a standard cleaning.",
+    "description": "Clothes that take longer to dry can point to a restriction, but drying time doesn’t tell you how much lint is inside. The condition of the vent matters more.",
+    "included": "Buildup can be harder to reach along a long run or around several bends. A deep cleaning estimate accounts for the extra work needed in those sections.",
+    "excluded": "Roof access is evaluated and quoted separately.",
+    "conditions": "The estimate reflects the vent’s condition, access and the amount of additional cleaning needed. There’s no fixed upgrade price.",
+    "compare": "For a typical vent, standard cleaning already reaches the full length of the duct. Deep cleaning has a separate, condition-based estimate.",
+    "faq": [
+      [
+        "Does a long vent always need deep cleaning?",
+        "No. Length can affect the cost of standard service on its own."
+      ],
+      [
+        "The vent was cleaned recently. Why are loads still damp?",
+        "Several issues can affect drying time. A second cleaning won’t necessarily solve the problem."
+      ]
+    ],
+    "next": "Previous cleaning dates and any change in drying time help put the vent’s condition in context."
+  },
+  "dryer-repair": {
+    "summary": "Repair can restore a loose connection or damaged section along an existing dryer vent.",
+    "description": "A dent behind the dryer can narrow the duct. A gap farther along the line can let exhaust escape before it reaches the outlet.",
+    "included": "Repair work centers on the damaged part of the existing vent. The affected section could be close to the machine or near the outside wall.",
+    "excluded": "The proposed repair defines which parts and work the price covers. Cleaning out lint is a separate service.",
+    "conditions": "Where the damage is and how easily we can reach it affect the repair quote.",
+    "compare": "For a new route to the outdoors, see Dryer Vent Installation. Repair makes sense when the existing route has a damaged section.",
+    "faq": [
+      [
+        "Does a disconnected section mean I need a whole new vent?",
+        "A single loose connection may be repairable on its own. The rest of the vent’s condition matters, too."
+      ],
+      [
+        "Can cleaning straighten a crushed duct?",
+        "Removing lint won’t restore the shape of a damaged duct."
+      ]
+    ],
+    "next": "The spot where the vent came loose is a useful detail for your repair estimate."
+  },
+  "dryer-install": {
+    "summary": "A new or replacement vent gives dryer exhaust a route from the laundry area to the outdoors.",
+    "description": "Moving the dryer to another room changes where the vent starts. Even if the outside outlet stays in place, the duct may need to cover a different distance or make more turns.",
+    "included": "A vent that runs straight to an outside wall has a different layout from one that crosses several rooms. The route determines how much duct is needed and where it can be reached.",
+    "excluded": "Any work on existing openings and the parts needed for the route depend on the specific installation.",
+    "conditions": "Your quote reflects the dryer location, the proposed route outside and access along the way.",
+    "compare": "A damaged connection on an otherwise usable route is a reason to look at Dryer Vent Repair first.",
+    "faq": [
+      [
+        "Do I need to know exactly where the duct will go?",
+        "No. The laundry area and any existing outlet give us a starting point."
+      ],
+      [
+        "Does a new dryer always need a new vent?",
+        "That depends on whether the existing vent is in good condition and suits the new dryer."
+      ]
+    ],
+    "next": "Start with the new dryer location and any vent you already have."
+  },
+  "bird-guard": {
+    "summary": "A bird guard is intended to deter birds from entering at the dryer vent’s outdoor opening.",
+    "description": "If birds keep returning to the hood outside your laundry room, a guard may be worth considering for that outlet.",
+    "included": "The guard fits at the exterior opening. Its design needs to suit the outlet and allow exhaust to flow out.",
+    "excluded": "A guard won’t clear an existing obstruction. Its suitability depends on the outlet and the dryer’s venting requirements.",
+    "conditions": "The starting price is for installation. Parts cost extra. Outlet access and existing hardware can affect the total.",
+    "compare": "Dryer Vent Cleaning includes an inspection of the exterior hood. Installing a guard is a separate job.",
+    "faq": [
+      [
+        "Can the same guard fit every dryer vent?",
+        "No. The shape of the outlet and the hardware already there matter."
+      ],
+      [
+        "Does the starting price include the guard itself?",
+        "No. The quote combines installation and the cost of the part."
+      ]
+    ],
+    "next": "An estimate can start with where the vent exits and whether it already has a guard."
+  },
+  "fresh-home": {
+    "summary": "One package covers standard air duct cleaning and dryer vent cleaning.",
+    "description": "If both cleanings are due, the bundle brings the combined starting cost of {{combined}} down to {{fresh-home}}. You save {{savings}}.",
+    "included": "We clean every supply and return vent and all accessible supply and return ducts. You get a free visual HVAC inspection without disassembly. We also clean and inspect the standard dryer vent, check the exterior hood, verify airflow afterward and provide before and after photos.",
+    "excluded": "The bundle excludes furnace and HVAC component cleaning. Only a standard dryer vent is covered.",
+    "conditions": "For homes up to 1,000 sq. ft. with one HVAC system and one standard dryer vent. Extra systems, complex setups, extended runs, roof access or specialized labor can cost more with your prior approval. Roof access is quoted separately. No additional discounts or promotions.",
+    "compare": "If only one system needs attention, you can choose either standard cleaning on its own.",
+    "faq": [
+      [
+        "Where does the {{combined}} comparison come from?",
+        "Air Duct Cleaning starts at {{duct}}. Dryer Vent Cleaning starts at {{dryer}}. The two starting prices add up to {{combined}}."
+      ],
+      [
+        "What if my home has two HVAC systems?",
+        "Two systems fall outside the standard bundle terms. You’ll need an individual estimate for the work."
+      ]
+    ],
+    "next": "Your home’s size, system count and dryer outlet location help us check how the bundle fits."
+  },
+  "chimney": {
+    "summary": "We sweep the flue of a wood-burning fireplace or stove and check the chimney for visible issues.",
+    "description": "Smoke escapes through a passage called the flue. Soot and a residue called creosote can collect along its walls even when the fireplace looks clean.",
+    "included": "Along with standard sweeping, we visually check the flue and chimney structure, inspect the cap, firebox and damper, and provide before and after photos.",
+    "excluded": "Camera inspection is separate. Neither the basic visual check nor a camera view alone meets the requirements of a formal Level 2 inspection.",
+    "conditions": "For one standard wood-burning fireplace or stove with one flue. Glazed creosote, severe blockages, animal nests, specialized cleaning, extra units or flues, difficult access or extra labor can add to the cost with your prior approval.",
+    "compare": "For ash and soot where you build the fire, see Fireplace Cleaning. During a sweep, we inspect that area, called the firebox.",
+    "faq": [
+      [
+        "Two fireplaces share one chimney. Does the starting price cover both?",
+        "The price covers one wood-burning unit and one flue. The second fireplace can affect the estimate even if both use the same chimney structure."
+      ],
+      [
+        "What if a home inspection report calls for a chimney inspection?",
+        "The report may call for more than the visual check included with sweeping. See Chimney Inspection for help interpreting that request."
+      ]
+    ],
+    "next": "Your estimate starts with the type of fireplace or stove, the fuel you burn and the number of flues."
+  },
+  "inspection": {
+    "summary": "An inspection can help you understand a chimney issue flagged in a home inspection or during routine use.",
+    "description": "A crack near the top of the chimney raises a different question from a concern about the lining inside the flue. The area involved helps determine how much of the chimney needs a closer look.",
+    "included": "Inspection levels describe how far the review goes. A formal Level 2 inspection extends beyond the flue to accessible parts of the chimney and surrounding areas, including attics and basements.",
+    "excluded": "The service name alone doesn’t specify an inspection level, camera work, a written report or certification. Before booking, check the scope and the inspector’s qualifications against your requirements.",
+    "conditions": "Pricing reflects the inspection you need, including which areas are involved and any reporting requirements.",
+    "compare": "Chimney Cleaning includes a basic visual check. Chimney Camera Inspection gives a closer view inside the flue. Neither alone covers a formal Level 2 inspection.",
+    "faq": [
+      [
+        "I’m buying a house. Where do I start?",
+        "Look for the inspection level and any required documentation in the paperwork for the sale. Those details matter when choosing an inspector."
+      ],
+      [
+        "Does an inspection include fixing damage?",
+        "An inspection looks at condition. Repair work has its own scope and price."
+      ]
+    ],
+    "next": "The wording of any inspection or report requirement is useful when requesting an estimate."
+  },
+  "camera": {
+    "summary": "A camera can show parts of the chimney flue that are hard to see from the fireplace.",
+    "description": "A bend in the flue can block the view from below. If a previous check left questions about the lining farther up, a camera can give a closer look.",
+    "included": "The flue lining forms the inner walls of the passage that carries smoke away. The shape of the flue affects how much of that lining the camera can show.",
+    "excluded": "A camera view alone doesn’t meet the full scope of a Level 2 inspection. For a formal report, check the inspection requirements and the inspector’s qualifications before booking.",
+    "conditions": "Camera work is priced separately from sweeping. The estimate is for the flue and areas to be viewed.",
+    "compare": "For questions about the chimney structure or the areas around it, start with Chimney Inspection.",
+    "faq": [
+      [
+        "Will I receive a recording?",
+        "A camera inspection doesn’t automatically include a recording or a written report. Those would need to be in the agreement."
+      ],
+      [
+        "Can I use my 10% discount for camera work?",
+        "Chimney Camera Inspection qualifies as an eligible additional service. Customer eligibility rules, exclusions and the limit of one discount per transaction still apply."
+      ]
+    ],
+    "next": "If you have more than one fireplace or stove, it helps to identify the flue in question."
+  },
+  "fireplace": {
+    "summary": "Fireplace cleaning targets ash and soot where you build a fire.",
+    "description": "After a season of fires, residue may be visible on the floor or walls of the firebox. That’s the part of the fireplace that holds the fire.",
+    "included": "Fireplace materials and finishes vary. The type of fireplace and the condition of its surfaces help determine which areas are suitable for cleaning.",
+    "excluded": "Chimney sweeping is a separate service with its own price.",
+    "conditions": "The estimate is specific to your fireplace, the surfaces involved and how much buildup has collected.",
+    "compare": "Chimney Cleaning covers sweeping the passage that carries smoke away. It includes a firebox inspection. Cleaning the firebox itself is a separate job.",
+    "faq": [
+      [
+        "Can the fireplace look dirty even if the chimney was just swept?",
+        "Yes. Ash and soot in the firebox can remain after a sweep of the flue."
+      ],
+      [
+        "What if I want both areas cleaned?",
+        "A written estimate can spell out the proposed work for the fireplace and flue separately."
+      ]
+    ],
+    "next": "The fireplace type, how often you use it and when it was last cleaned are helpful starting points."
+  },
+  "chimney-repair": {
+    "summary": "Chimney repair is for visible damage or a problem identified during an inspection.",
+    "description": "A crack in the brickwork and a loose cover at the top of the chimney call for different work. Where the damage appears is often as useful as what it looks like.",
+    "included": "Brick and mortar can wear away in one spot or across a larger area. An inspection report can help identify how far the damage extends.",
+    "excluded": "The repair quote applies to the agreed work. Sweeping, waterproofing and cap replacement each have their own scope.",
+    "conditions": "Access to the damaged section and the extent of the proposed repair affect the price.",
+    "compare": "For a missing or damaged cover alone, see Chimney Cap Replacement. If the trouble spot is still unclear, see Chimney Inspection.",
+    "faq": [
+      [
+        "Can waterproofing fix a crack?",
+        "No. Waterproofing helps limit moisture entering through a surface. It won’t mend cracked masonry."
+      ],
+      [
+        "Does the cleaning warranty apply to chimney repairs?",
+        "Repair work may have separate written warranty terms. The 30-day workmanship warranty applies to eligible cleaning services."
+      ]
+    ],
+    "next": "A description of where the damage appears or a finding from an earlier inspection can help with the quote."
+  },
+  "cap": {
+    "summary": "A replacement cap covers the opening at the top of a chimney when the old cap is missing or damaged.",
+    "description": "A cap helps keep rain out of the flue, the passage that carries smoke away. A shifted or loose cap can leave part of that opening exposed.",
+    "included": "Some chimneys have more than one flue. The number and arrangement of the openings matter when matching a cap to the chimney.",
+    "excluded": "Damage to the structure around the cap is a separate repair concern.",
+    "conditions": "The starting amount covers replacement work. The cap costs extra, and the part needed depends on the openings it will cover.",
+    "compare": "A cap shields the opening from above. Chimney Waterproofing deals with moisture entering through the surface of the chimney.",
+    "faq": [
+      [
+        "Will replacing the cap stop water from coming in?",
+        "A new cap can cover an exposed opening. Water can also enter elsewhere, so replacing the cap alone may leave a leak unresolved."
+      ],
+      [
+        "What if I don’t know how many flues there are?",
+        "A previous inspection report might list them. You can start with what you already know about the cap."
+      ]
+    ],
+    "next": "An earlier inspection report can be useful if it describes the condition of the cap."
+  },
+  "waterproof": {
+    "summary": "Chimney waterproofing helps limit the moisture that can soak into exposed masonry.",
+    "description": "A damp patch near the fireplace after rain can be hard to trace. Water may enter through the masonry, an uncovered opening or a gap where the roof meets the chimney.",
+    "included": "On a masonry chimney, both the bricks and the joints between them face the weather. The condition of those surfaces helps determine whether waterproofing makes sense.",
+    "excluded": "Waterproofing alone can’t guarantee a leak will stop. Repairs and work on the cap are separate services.",
+    "conditions": "The custom quote takes into account the area involved, the surface condition and access to the chimney.",
+    "compare": "A missing cover points to Chimney Cap Replacement. Visible cracks in the brick or mortar are a reason to look at Chimney Repair.",
+    "faq": [
+      [
+        "Does a stain inside the house mean the chimney needs waterproofing?",
+        "A stain shows where moisture appeared. It doesn’t establish where the water entered."
+      ],
+      [
+        "Does the quote cover the entire chimney?",
+        "The quote applies to the surfaces listed for your chimney. Some areas may need repair first."
+      ]
+    ],
+    "next": "A pattern of damp spots after rain is a useful detail for a waterproofing estimate."
+  },
+  "hvac": {
+    "summary": "HVAC cleaning is for buildup inside the equipment that heats, cools or moves air through your home.",
+    "description": "A maintenance note might mention dust inside a unit without naming the part. HVAC stands for heating, ventilation and air conditioning. The equipment in your home determines which parts are involved.",
+    "included": "The blower moves air. In a typical central air conditioner, air passes over an indoor coil to cool down. Your estimate identifies the equipment and components proposed for cleaning.",
+    "excluded": "An HVAC cleaning quote covers the listed components. It doesn’t automatically include every part, duct cleaning or filter replacement.",
+    "conditions": "We price the work by the components involved, the number and location of units and how easily we can reach them.",
+    "compare": "Air Duct Cleaning includes a visual equipment check without disassembly. For one known part inside a unit, see Blower Motor Cleaning or Evaporator Coil Cleaning.",
+    "faq": [
+      [
+        "Can I request an estimate without knowing the part name?",
+        "Yes. The location of the buildup or the wording from a service note gives us a place to start."
+      ],
+      [
+        "I have two units. Can I request cleaning for just one?",
+        "The estimate can start with the unit where you noticed buildup. Its location helps distinguish it from the others."
+      ]
+    ],
+    "next": "For an equipment estimate, it helps to know how many units you have and where they’re located."
+  },
+  "blower": {
+    "summary": "Blower Motor Cleaning targets buildup on the motor that drives your HVAC fan.",
+    "description": "A service note about a dusty blower can refer to several parts inside a heating or cooling unit. The exact wording helps distinguish the motor from the fan.",
+    "included": "The motor turns the blower wheel, which moves the air. The wheel and its housing are distinct from the motor, even though a report might group them together as the blower assembly.",
+    "excluded": "Cleaning the motor can’t correct a mechanical failure. Work on the wheel or housing would need to be listed in the estimate.",
+    "conditions": "The quote is for the motor in your unit. Its location and ease of access can affect the cost.",
+    "compare": "For a report that mentions several components, HVAC Cleaning may fit better. Standard Air Duct Cleaning excludes motor cleaning.",
+    "faq": [
+      [
+        "Does weak airflow mean the motor needs cleaning?",
+        "Weak airflow has several possible causes. On its own, it doesn’t identify buildup on the motor."
+      ],
+      [
+        "What’s an air handler?",
+        "It’s the unit that circulates air through the ducts. The blower is inside it."
+      ]
+    ],
+    "next": "The air handler’s location and any notes from the last blower service are useful for an estimate."
+  },
+  "coil": {
+    "summary": "Evaporator coil cleaning removes buildup from the coil that absorbs heat as air passes over it.",
+    "description": "In a typical split air conditioning system, the evaporator coil sits in the indoor unit. Dirt on that coil can make it harder for the system to cool your home.",
+    "included": "A service report may refer to an “indoor cooling coil.” In a typical central air conditioner, that’s the evaporator coil.",
+    "excluded": "The condenser coil in the outdoor unit is a different component. A change in cooling performance alone can’t tell you which part needs attention.",
+    "conditions": "The location of the indoor unit and access to the evaporator coil help determine the cleaning estimate.",
+    "compare": "Air Duct Cleaning covers the air passages and excludes coil cleaning. Blower Motor Cleaning deals with the motor that drives the fan.",
+    "faq": [
+      [
+        "My service note just says “coil.” Is that enough?",
+        "It could mean the indoor or outdoor coil. If the report doesn’t specify, HVAC Cleaning is a good place to start."
+      ],
+      [
+        "Will a fresh filter take care of dirt already on the coil?",
+        "A filter catches particles in moving air. Changing it leaves existing deposits on the coil."
+      ]
+    ],
+    "next": "For a coil estimate, the location of the indoor unit and the reason for cleaning are especially helpful."
+  },
+  "filter": {
+    "summary": "A replacement filter catches particles as air circulates through your heating and cooling system.",
+    "description": "If the filter is due for a change, its size and type matter. A house with several filters can use different sizes in different rooms or units.",
+    "included": "Replacement means taking out a used filter and fitting one that matches the equipment. The dimensions printed on the old filter can help identify its size.",
+    "excluded": "Cleaning the blower motor or cooling coil is separate from changing the filter.",
+    "conditions": "The total combines the cost of the filters and the labor to replace them. Size, type and quantity matter.",
+    "compare": "HVAC Cleaning is the place to start if a service report mentions dust on several parts inside the unit.",
+    "faq": [
+      [
+        "How often should I change my filter?",
+        "Follow the guidance for your equipment and filter. How much you use the system can affect the timing."
+      ],
+      [
+        "What if my home has several filter sizes?",
+        "Each size matters for the estimate. A count by size is more useful than the total number alone."
+      ]
+    ],
+    "next": "Any sizes, quantities and filter locations you already know will help us estimate the total."
+  },
+  "uv": {
+    "summary": "An ultraviolet (UV) lamp can be installed inside compatible heating and cooling equipment.",
+    "description": "If you’re considering a UV light, the first question is where it would go. A lamp installed near a cooling coil directs light at a particular part of the system.",
+    "included": "Placement matters because surfaces inside the equipment can block the light. The unit’s layout and the space available help determine whether a lamp fits.",
+    "excluded": "UV light won’t remove built-up dust or replace a filter. Installation doesn’t guarantee a particular result.",
+    "conditions": "We quote the installation for your equipment, the proposed lamp location and the hardware involved.",
+    "compare": "HVAC Filter Replacement is for a used filter. For dirt already on an indoor cooling coil, see Evaporator Coil Cleaning.",
+    "faq": [
+      [
+        "Can I use the same UV unit in any HVAC system?",
+        "Compatibility varies. A lamp that fits one unit may have no suitable mounting location in another."
+      ],
+      [
+        "What if there’s already a UV light in my system?",
+        "Existing hardware matters when considering a new installation. The model information can help distinguish what’s already there from what you need."
+      ]
+    ],
+    "next": "An HVAC model number and any details about an existing UV unit are useful if you have them."
+  }
+}

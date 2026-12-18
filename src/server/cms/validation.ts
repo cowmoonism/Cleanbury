@@ -1,9 +1,11 @@
 import projects from "../../cms/projects.json" with { type: "json" };
+import { website2Slots } from "../../cms/website2.ts";
 import {
   amounts,
   fixed,
   keys,
   promotion,
+  protectedCommercialField,
   settings,
   type Fields,
   type Site,
@@ -49,10 +51,44 @@ export function validate(site: Site, item: string, fields: Fields) {
     published && fields && typeof fields === "object" && !Array.isArray(fields),
   );
   const [type, code] = item.split("/");
-  ensure(Object.keys(fields).length === Object.keys(published).length);
+  // Old approved revisions have no V2 keys. Only allow the exact optional
+  // extensions for this item. Keep the original contract for all other fields.
+  const slots = website2Slots()[item] || {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (!k.startsWith("V2 ")) {
+      ensure(Object.hasOwn(published, k));
+      continue;
+    }
+    ensure(Object.hasOwn(slots, k), "Unknown website field.");
+    plain(
+      v,
+      k.endsWith(" estimate")
+        ? 60
+        : / (?:heading|title|ogTitle)$/.test(k)
+          ? 150
+          : type === "SEO"
+            ? 500
+            : 1000,
+    );
+    if (v === "") continue;
+    ensure(
+      v.trim() &&
+        !/[$£€]|\b(?:USD|dollars?)\b/i.test(v) &&
+        JSON.stringify(v.match(/\{\{[a-z-]+\}\}/g)) ===
+          JSON.stringify(slots[k].match(/\{\{[a-z-]+\}\}/g)) &&
+        !/[{}]/.test(v.replace(/\{\{[a-z-]+\}\}/g, "")),
+      "Use editorial text and retain all approved price tokens.",
+    );
+  }
   for (const [k, old] of Object.entries(published)) {
+    if (k.startsWith("V2 ")) continue;
     const v = fields[k];
     plain(v);
+    if (
+      process.env.WEBSITE_V2 === "enabled" &&
+      protectedCommercialField(item, k)
+    )
+      ensure(old === v, "The approved commercial terms are locked.", 403);
     ensure(
       !old ||
         v.trim() ||
@@ -116,6 +152,12 @@ export function validate(site: Site, item: string, fields: Fields) {
     );
   }
   if (type === "Services") {
+    if (Object.keys(slots).some((k) => fields[k] !== published[k])) {
+      ensure(
+        ["active", "name", "category"].every((k) => fields[k] === published[k]),
+        "Keep editorial changes separate from the catalog.",
+      );
+    }
     ensure(
       fields.name.length <= 120 &&
         ["air", "chimney", "dryer", "packages"].includes(fields.category),

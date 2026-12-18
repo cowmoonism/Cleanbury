@@ -9,6 +9,7 @@ GRANT EXECUTE ON FUNCTION public.intake_hit(text,int) TO cb_runtime;
 GRANT SELECT (type) ON "OutboxEvent" TO cb_runtime;
 GRANT SELECT (action) ON "AuditEvent" TO cb_runtime;
 GRANT INSERT ("leadId",page,destination,property),SELECT ("leadId") ON "WebsiteSubmission" TO cb_runtime;
+GRANT INSERT ("landingPage","ctaPage") ON "WebsiteSubmission" TO cb_runtime;
 GRANT SELECT ON "WebsiteSubmission","DeliveryAttempt","DeliveryRetry" TO cb_crm;
 GRANT SELECT (id,"leadId",type,version,"createdAt",state,attempts,"availableAt","leaseUntil","completedAt","failureCode") ON "OutboxEvent" TO cb_crm;
 GRANT EXECUTE ON FUNCTION public.delivery_status() TO cb_worker;

@@ -1,3 +1,7 @@
+import { website } from "../../../cms/site-renderer.ts";
+import { eligible, extraRoutes, pathFor } from "../../../cms/website-head.ts";
+import { PrivacyText } from "../../../cms/privacy.tsx";
+import { TermsText } from "../../../cms/terms.tsx";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { readFile } from "node:fs/promises";
 import { createElement } from "react";
@@ -14,6 +18,7 @@ let publishedVersion: number | undefined;
 export default async function page(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  const v2 = process.env.WEBSITE_V2 === "enabled";
   const file = req.query.file;
   if (
     (req.method !== "GET" && req.method !== "HEAD") ||
@@ -21,6 +26,7 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
     !(
       (/^[a-z0-9-]+$/.test(file) &&
         Object.hasOwn(manifest.files, file + ".html")) ||
+      (v2 && extraRoutes.includes(file)) ||
       file === "sitemap"
     )
   )
@@ -30,6 +36,7 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
     const { APP_ENV, AUTH_BASE_URL } = process.env;
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     if (
+      !v2 &&
       !APP_ENV &&
       !process.env.RENDER &&
       !AUTH_BASE_URL &&
@@ -104,7 +111,7 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
         );
       }
     }
-    if (online) {
+    if (online && !v2) {
       site["Services/sanitize"].active = "no";
       for (const fields of Object.values(site))
         for (const k of Object.keys(fields))
@@ -123,24 +130,30 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
     }
     if (
       index &&
-      (file === "sitemap" || site["SEO/" + file]?.indexing === "yes")
+      (file === "sitemap" ||
+        (v2 ? eligible(site, file) : site["SEO/" + file]?.indexing === "yes"))
     )
       res.removeHeader("X-Robots-Tag");
     if (file === "sitemap") {
       res.setHeader("Content-Type", "application/xml");
       return res.send(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-          keys(site, "SEO")
+          (v2 ? [...keys(site, "SEO"), "SEO/before-after"] : keys(site, "SEO"))
             .filter(
-              (k) => site[k].indexing === "yes" && activePage(site, k.slice(4)),
+              (k) =>
+                (v2
+                  ? eligible(site, k.slice(4))
+                  : site[k].indexing === "yes") && activePage(site, k.slice(4)),
             )
             .map(
               (k) =>
                 "<url><loc>" +
                 origin +
-                (online && k === "SEO/index"
-                  ? "/"
-                  : "/" + k.slice(4) + ".html") +
+                (v2
+                  ? pathFor(k.slice(4))
+                  : online && k === "SEO/index"
+                    ? "/"
+                    : "/" + k.slice(4) + ".html") +
                 "</loc></url>",
             )
             .join("") +
@@ -149,10 +162,28 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
     }
     if (
       !preview &&
-      !(online && file === "air-duct-sanitizing") &&
+      !((online || v2) && file === "air-duct-sanitizing") &&
       !activePage(site, file)
     )
       return res.status(404).end();
+    if (v2) {
+      const policy =
+        file === "privacy"
+          ? PrivacyText
+          : file === "terms"
+            ? TermsText
+            : undefined;
+      const html = website({
+        site,
+        slug: file,
+        index,
+        online,
+        preview,
+        legal: policy ? renderToStaticMarkup(createElement(policy)) : undefined,
+      });
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.send(html);
+    }
     const layout = JSON.parse(
       await readFile("generated/site/" + file + ".json", "utf8"),
     );

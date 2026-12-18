@@ -1,5 +1,48 @@
 # Internal application contracts
 
+## Website 2.0 estimate requests
+
+The public adapter accepts both generations of the flat website payload. The
+required fields are firstName, requestedCode, at least one of phone or email,
+five-digit zip, consent=true, company="" (honeypot) and page. The existing
+other inquiry code has no price. The held treatment remains excluded from the
+V2 catalog and POST even on the local stand.
+
+The server requires the configured website Host and Origin. In hosted mode
+and local Website 2.0, fetch GET /api/leads for the active services and
+challenge. Send the signed challenge in X-Request-Proof with same-origin Fetch
+Metadata. The proof lasts from 1.5 seconds through one hour, with a maximum
+of five submissions per proof per intake window. Use a random UUIDv4
+Idempotency-Key and retain it with the same payload after uncertain delivery.
+Proof renewal and a new server consent timestamp do not change that payload.
+Acceptance returns a reference after the atomic commit. It does not book work.
+Local V2 records service-request-v2 consent and can only target MOCK.
+
+| Field | Meaning |
+|---|---|
+| landingPage | First public route in the current tab session |
+| ctaPage | Route of the estimate button |
+| page | Route hosting the form, retained from Website 1.0 |
+| requestedCode | Final selected inquiry or service code |
+| utmSource, utmMedium, utmCampaign, utmTerm, utmContent | Optional first-touch campaign labels |
+
+Use index.html for the root, unprefixed HTML filenames for published pages,
+and privacy or terms for legal pages. The two additional routes must both
+be present or both be omitted. All three route values use the exact public
+allowlist in [the shared module](../assets/website-attribution.js). Attribution
+is visitor-supplied context. It cannot authorize staff access, pricing or work.
+
+The client retains only route and reviewed campaign labels with a last-page
+timestamp in sessionStorage. The next navigation after 30 minutes of inactivity
+starts a new session. Without storage, only the current page is available.
+Repeated UTM keys and unrecognized values are omitted. Free text, arbitrary
+identifiers, URLs and full query strings are excluded. A modified V2 payload
+with an unknown label fails validation. The old client may pass unreviewed
+campaign text, so the server discards it before storage while retaining the
+original replay digest algorithm. The CRM detail view displays allowlisted
+labels only, including for historical records. No campaign data is included
+in the Telegram claim. Extend labels deliberately before launching campaigns.
+
 ## POST /api/crm, area dispatch
 
 Same JSON, origin, MFA, size and no-store protections as other CRM actions.

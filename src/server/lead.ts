@@ -1,4 +1,5 @@
 import "server-only";
+import { campaignValue, validRoute } from "../../assets/website-attribution.js";
 import { heldServices } from "./launch.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Database } from "./database.ts";
@@ -34,6 +35,8 @@ export type Context = {
   source: "website" | "demo" | "test";
   web?: {
     page: string;
+    landingPage?: string;
+    ctaPage?: string;
     destination: "MOCK" | "TEST" | "LIVE";
     property?: string;
   };
@@ -62,7 +65,17 @@ export function businessDate(time: Date) {
   }).format(time);
 }
 
-export function normalize(input: unknown, ctx: Context) {
+function parse(input: unknown, ctx: Context) {
+  if (ctx.web) {
+    const { page, landingPage, ctaPage, destination } = ctx.web;
+    const probe = destination === "TEST" && page === "telegram-test.html";
+    if (
+      (!probe && !validRoute(page)) ||
+      ((landingPage !== undefined || ctaPage !== undefined) &&
+        (!validRoute(landingPage) || !validRoute(ctaPage)))
+    )
+      return;
+  }
   if (
     !input ||
     typeof input !== "object" ||
@@ -91,7 +104,15 @@ export function normalize(input: unknown, ctx: Context) {
       (key !== "comments" && /[\r\n\t]/.test(raw))
     )
       return;
-    if (raw.trim()) fields[key] = raw.trim();
+    const value = raw.trim();
+    if (!value) continue;
+    if (
+      ctx.web?.landingPage &&
+      key.startsWith("utm") &&
+      !campaignValue(key, value)
+    )
+      return;
+    fields[key] = value;
   }
   const { firstName, requestedCode, preferredDate, ...rest } = fields;
   if (
@@ -163,6 +184,23 @@ export function normalize(input: unknown, ctx: Context) {
   };
 }
 
+function stripUnknownCampaign(data: NonNullable<ReturnType<typeof parse>>) {
+  for (const key of [
+    "utmSource",
+    "utmMedium",
+    "utmCampaign",
+    "utmTerm",
+    "utmContent",
+  ] as const)
+    if (!campaignValue(key, data[key])) delete data[key];
+  return data;
+}
+
+export function normalize(input: unknown, ctx: Context) {
+  const data = parse(input, ctx);
+  return data && stripUnknownCampaign(data);
+}
+
 export async function acceptLead(
   db: Database,
   input: unknown,
@@ -179,7 +217,7 @@ export async function acceptLead(
     );
     return { ...outcome, correlationId };
   }
-  const data = normalize(input, ctx);
+  const data = parse(input, ctx);
   if (!data) return finish({ status: "invalid" });
   const digest = createHash("sha256")
     .update(
@@ -188,6 +226,9 @@ export async function acceptLead(
       ),
     )
     .digest("hex");
+  // V1 passed through unreviewed campaign text. Preserve its exact replay
+  // digest for lost receipts across upgrades but never store the text again.
+  stripUnknownCampaign(data);
   try {
     // Serialize only requests with this key. READ COMMITTED sees the prior commit after waiting.
     const outcome = await db.$transaction(

@@ -33,7 +33,16 @@ const names = Object.keys(manifest.files).filter(
       "assets/cleanbury-512.png",
     ].includes(name),
 );
-const allowed = new Set([...names, "assets"]);
+names.push(
+  "assets/website.js",
+  "assets/website-attribution.js",
+  "assets/website.css",
+  "assets/house.svg",
+  ...["before", "after"].flatMap((side) =>
+    [400, 720, 960].map((width) => `assets/hero-${side}-${width}.webp`),
+  ),
+);
+const allowed = new Set([...names, "assets", "assets/zips.json"]);
 await mkdir("public/assets", { recursive: true });
 // Reject stale output and local files instead of exposing them through Next.
 for (const dir of ["", "assets/"]) {
@@ -62,3 +71,4 @@ for (const dir of ["", "assets/"]) {
 for (const name of names) {
   if (name.startsWith("assets/")) await copyFile(name, "public/" + name);
 }
+await copyFile("src/cms/zips.json", "public/assets/zips.json");
