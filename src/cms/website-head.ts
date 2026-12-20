@@ -161,7 +161,7 @@ export function head(
  <title>${esc(title)}</title><meta name="description" content="${esc(description)}">
  <meta name="robots" content="${index && !preview && eligible(site, slug) ? "index,follow" : "noindex,nofollow"}">
  <link rel="canonical" href="${url}"><meta property="og:url" content="${url}"><meta property="og:type" content="website"><meta property="og:title" content="${esc(seo.ogTitle || title)}"><meta property="og:description" content="${esc(seo.ogDescription || description)}"><meta property="og:image" content="${esc(image)}">
- <link rel="icon" href="/assets/cleanbury-48.png"><link rel="stylesheet" href="/assets/website.css">${analytics ? '<link rel="stylesheet" href="/assets/choice.css">' : ""}
+ <link rel="icon" href="/assets/cleanbury-48.png"><link rel="stylesheet" href="/assets/${analytics ? "choice" : "website"}.css">
  ${preload ? `<link rel="preload" as="image" imagesrcset="${heroSources("after")}" imagesizes="${heroSizes}" fetchpriority="high">` : ""}
  <script type="application/ld+json">${schema}</script></head>`;
 }

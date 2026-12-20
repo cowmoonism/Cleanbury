@@ -35,7 +35,6 @@ const names = Object.keys(manifest.files).filter(
     ].includes(name),
 );
 names.push(
-  "assets/choice.css",
   "assets/measurement.html",
   "assets/website.js",
   "assets/website-attribution.js",
@@ -52,6 +51,7 @@ const allowed = new Set([
   ...modules.map((name) => "assets/" + name + ".js"),
   "assets",
   "assets/zips.json",
+  "assets/choice.css",
 ]);
 await mkdir("public/assets", { recursive: true });
 // Reject stale output and local files instead of exposing them through Next.
@@ -82,6 +82,13 @@ for (const name of names) {
   if (name.startsWith("assets/")) await copyFile(name, "public/" + name);
 }
 await copyFile("src/cms/zips.json", "public/assets/zips.json");
+// Keep one render-blocking stylesheet and preserve the flag-off asset exactly.
+await writeFile(
+  "public/assets/choice.css",
+  (await readFile("assets/website.css", "utf8")) +
+    "\n" +
+    (await readFile("assets/choice.css", "utf8")),
+);
 
 for (const name of modules) {
   const source = await readFile("src/analytics/" + name + ".ts", "utf8");
