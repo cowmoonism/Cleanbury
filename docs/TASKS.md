@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## Marketing analytics 1.0
+
+R-19 draft implementation and synthetic browser checks are ready for review. Resolve TD-047 before any measurement release. See [setup](GTM_SETUP.md) and [rollback](ANALYTICS_ROLLBACK.md).
+
 ## Website 2.0 candidate
 
 Resolve TD-043 before claiming all public inquiries can be booked under their original codes. Keep the current inquiry-only model pending approval.
