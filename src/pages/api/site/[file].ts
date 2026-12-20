@@ -1,3 +1,7 @@
+import {
+  preference,
+  origin as analyticsOrigin,
+} from "../../../analytics/preferences.ts";
 import { website } from "../../../cms/site-renderer.ts";
 import { eligible, extraRoutes, pathFor } from "../../../cms/website-head.ts";
 import { PrivacyText } from "../../../cms/privacy.tsx";
@@ -179,6 +183,14 @@ export default async function page(req: NextApiRequest, res: NextApiResponse) {
         index,
         online,
         preview,
+        analytics:
+          index &&
+          online &&
+          !preview &&
+          origin === analyticsOrigin &&
+          process.env.MARKETING_ANALYTICS === "enabled"
+            ? { saved: req.cookies[preference] }
+            : undefined,
         legal: policy ? renderToStaticMarkup(createElement(policy)) : undefined,
       });
       res.setHeader("Content-Type", "text/html; charset=utf-8");

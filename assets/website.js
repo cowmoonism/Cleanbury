@@ -129,6 +129,20 @@ const form = one("#estimate"),
       .map((option) => option.value)
       .filter(Boolean),
   );
+// This optional module must never delay or gate intake.
+let metrics, confirmOperation;
+if (one("#analytics-choice")) {
+  import("./marketing.js")
+    .then(({ install }) => {
+      metrics = install();
+      if (dialog.open && !form.hidden && !busy) metrics?.open(dialog, true);
+    })
+    .catch(() => {
+      // No tracker available. Keep every service action available.
+      one("#analytics-choice").hidden = true;
+      one("#analytics-settings").hidden = true;
+    });
+}
 let galleryChoice = "",
   busy = false,
   uncertain = false,
@@ -152,7 +166,8 @@ if (lookup) {
   lookup.onsubmit = async (e) => {
     e.preventDefault();
     const zip = input.value;
-    let state;
+    let state,
+      available = false;
     try {
       const response = await fetch("/assets/zips.json", {
         credentials: "omit",
@@ -161,11 +176,15 @@ if (lookup) {
       if (response.ok) {
         const states = await response.json();
         state = Object.keys(states).find((s) => states[s].includes(zip));
+        available = true;
       }
     } catch {
       // Keep the inquiry available if the ZIP directory cannot be loaded.
     }
     if (zip !== input.value) return;
+    metrics?.zip(
+      state ? "covered" : available ? "manual_review" : "unavailable",
+    );
     label.textContent = state
       ? "We serve " + zip + " in " + state + ". No travel fees."
       : "Please contact us to confirm this ZIP. Every ZIP in CT, MA and RI is covered.";
@@ -289,12 +308,14 @@ function begin(trigger, code = trigger.dataset.estimate) {
         showRetryNotice();
       })
       .catch(() => {
+        metrics?.error("configuration");
         notice.hidden = false;
         notice.textContent =
           "Online requests are unavailable. Reopen the form to retry or call Cleanbury.";
       });
   }
   dialog.showModal();
+  metrics?.open(trigger);
   dialog.scrollTop = 0;
 }
 all("[data-estimate]").forEach((btn) => (btn.onclick = () => begin(btn)));
@@ -384,6 +405,7 @@ function clearFieldError() {
   message.textContent = "";
 }
 function announce(text, target = message) {
+  if (target !== message) metrics?.error("validation");
   clearFieldError();
   if (target !== message) {
     target.setAttribute("aria-invalid", "true");
@@ -460,18 +482,21 @@ form.onsubmit = async (event) => {
   if (!key || encoded !== body) {
     body = encoded;
     key = crypto.randomUUID();
+    confirmOperation = metrics?.operation(data.requestedCode);
   }
   busy = true;
   form.setAttribute("aria-busy", "true");
   for (const input of fields) input.disabled = true;
   message.textContent = "Sending request…";
-  let error,
+  let issue = "configuration",
+    error,
     reference,
     attempted = false;
   try {
     const active = await configure();
     if (!active.codes.has(data.requestedCode)) {
       config = null;
+      issue = "unavailable";
       error =
         "This service is currently unavailable. Please contact Cleanbury.";
     } else {
@@ -491,10 +516,20 @@ form.onsubmit = async (event) => {
         body,
         signal: AbortSignal.timeout(15000),
       });
+      issue =
+        response.status === 403
+          ? "configuration"
+          : [400, 413].includes(response.status)
+            ? "validation"
+            : response.status === 429
+              ? "unavailable"
+              : "server";
       if (response.ok) {
         const receipt = await response.json();
         if (!/^CB-[0-9A-F]{16}$/.test(receipt.reference)) throw Error();
         reference = receipt.reference;
+        if (response.status !== 200 || typeof reference !== "string")
+          confirmOperation = undefined;
       } else if (response.status === 403) {
         config = null;
         error =
@@ -509,7 +544,9 @@ form.onsubmit = async (event) => {
           "Request conflict. Check the previous confirmation before sending again.";
       } else throw Error();
     }
-  } catch {
+  } catch (failure) {
+    if (failure?.name === "TimeoutError") issue = "timeout";
+    else if (attempted && issue === "configuration") issue = "network";
     uncertain ||= attempted;
     error = uncertain
       ? "We could not confirm receipt. Retry with the same details."
@@ -520,9 +557,12 @@ form.onsubmit = async (event) => {
     for (const input of fields) input.disabled = false;
   }
   if (!reference) {
+    metrics?.error(issue);
     showRetryNotice();
     return announce(error);
   }
+  confirmOperation?.();
+  confirmOperation = undefined;
   uncertain = false;
   unseen = !dialog.open;
   form.hidden = true;

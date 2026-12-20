@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased marketing analytics
+
+Optional, default-off website measurement with an independent choice, finite event contract, offline GTM merge configuration and intercepted browser tests. No published change.
+
 ## [2.1.0] - 2026-12-18
 
 **Website 2.0 and Owner commercial workflow**

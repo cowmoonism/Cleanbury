@@ -1,0 +1,19 @@
+# Privacy review and proposed wording
+
+**Draft for owner approval only.** Do not publish this text or enable measurement as part of this PR. Existing request consent, terms and live privacy policy are unchanged.
+
+## Proposed addition to the privacy policy
+
+### Optional website analytics
+
+You can use our website, call or text us, and request an estimate without accepting analytics cookies. If you choose Accept Analytics, we use Google Tag Manager and Google Analytics to understand how visitors find us, which services they explore, and where our estimate process could be easier to use.
+
+Google receives technical information such as your IP address when your browser connects, browser and device information, approximate geographic area, cookie identifiers and information about your visit. This may include the public pages and service categories you view, campaign labels, whether you use the coverage checker, click a call or text link, or start or complete a request. We do not send the ZIP code you enter, your contact details, address, notes, request number or payment information to Google Analytics. We do not use this setup for personalized advertising.
+
+You can select Analytics settings at the bottom of the page and choose Reject Analytics at any time. This stops future collection in that browser. It does not erase information previously sent. We remember your choice for up to 180 days in this browser. Clearing cookies or using a different browser may prompt you again. Our proposed Google Analytics retention period for user and event data is two months. Aggregated reports may be retained longer. To ask about your information, use the contact details in this policy.
+
+## Engineering and review notes
+
+- A necessary Secure, host-only, SameSite=Lax choice cookie stores yes or no for 180 days. It has no visitor identifier. No readable positive choice means no tag. Consent is separate from service contact. Basic mode suppresses all Google requests before opt-in. Default analytics_storage, ad_storage, ad_user_data and ad_personalization are denied. Only analytics_storage changes to granted. Withdrawal destroys the frame and pending events instead of issuing a denied ping. BroadcastChannel, visibility and send-time checks propagate withdrawal. Cleanup targets readable cb_ga cookies on the frame path. Verify actual names, host, expiry and deletion in supported browsers. Clearing site data is a fallback. Existing in-flight requests cannot be recalled. See [Google consent modes](https://developers.google.com/tag-platform/security/concepts/consent-mode).
+- Never pass customer or staff identifiers, identity, contact, messages, street, ZIP, documents, receipt, cookie data, tokens, passwords, application sessions, prices or payment fields. No raw URL, fragment, DOM extraction, custom HTML, outbound tracking, form measurement, Ads, Signals, User-ID, enhanced conversions or user-provided data. The page title is derived solely from the public route. Page location is a canonical absolute URL. External referrers reduce to five recognized HTTPS site roots or empty. Other origins and private paths never enter the queue. Only finite campaign labels are allowed. See [Google guidance on PII](https://support.google.com/analytics/answer/6366371?hl=en).
+- Technical headers, time, device, screen, language, approximate region, GA client and session identifiers and automatic events such as first_visit, session_start and user_engagement may still be processed after consent. They are distinct from Cleanbury sessions. The vendor payload must be inspected independently. Do not interpret browser tests as a legal conclusion. Confirm actual retention, policy notice, regional obligations and withdrawal behavior with the owner before release. Remove the word “proposed” and confirm the final period only after approval and verification.

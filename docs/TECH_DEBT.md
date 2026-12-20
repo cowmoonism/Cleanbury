@@ -1,5 +1,9 @@
 # Technical debt register
 
+## TD-047 Marketing analytics activation
+
+P1 release gate for measurement only. Owner and engineering must match the stream and Web container, audit every tag, verify the unpublished merge, inspect vendor traffic, consent, cookie cleanup, attribution and mobile LCP, and approve [privacy wording](ANALYTICS_PRIVACY.md). Unverified tags can disclose data or distort counts. Keep the flag off until [acceptance](ANALYTICS_TESTING.md).
+
 ## CRM 2.0 operations
 
 - Operations must preserve the live Web command prefix during any approved infrastructure reconciliation. Blind sync could silently revert the interface. The [rollback command](DISASTER_RECOVERY.md#crm-20-application-rollback) intentionally removes it.

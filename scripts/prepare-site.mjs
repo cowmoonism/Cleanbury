@@ -1,5 +1,6 @@
 import {
   copyFile,
+  writeFile,
   lstat,
   mkdir,
   readFile,
@@ -34,6 +35,7 @@ const names = Object.keys(manifest.files).filter(
     ].includes(name),
 );
 names.push(
+  "assets/measurement.html",
   "assets/website.js",
   "assets/website-attribution.js",
   "assets/website.css",
@@ -42,7 +44,15 @@ names.push(
     [400, 720, 960].map((width) => `assets/hero-${side}-${width}.webp`),
   ),
 );
-const allowed = new Set([...names, "assets", "assets/zips.json"]);
+import ts from "typescript";
+const modules = ["preferences", "contract", "marketing"];
+const allowed = new Set([
+  ...names,
+  ...modules.map((name) => "assets/" + name + ".js"),
+  "assets",
+  "assets/zips.json",
+  "assets/choice.css",
+]);
 await mkdir("public/assets", { recursive: true });
 // Reject stale output and local files instead of exposing them through Next.
 for (const dir of ["", "assets/"]) {
@@ -72,3 +82,22 @@ for (const name of names) {
   if (name.startsWith("assets/")) await copyFile(name, "public/" + name);
 }
 await copyFile("src/cms/zips.json", "public/assets/zips.json");
+// Keep one render-blocking stylesheet and preserve the flag-off asset exactly.
+await writeFile(
+  "public/assets/choice.css",
+  (await readFile("assets/website.css", "utf8")) +
+    "\n" +
+    (await readFile("assets/choice.css", "utf8")),
+);
+
+for (const name of modules) {
+  const source = await readFile("src/analytics/" + name + ".ts", "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      rewriteRelativeImportExtensions: true,
+    },
+  });
+  await writeFile("public/assets/" + name + ".js", outputText);
+}

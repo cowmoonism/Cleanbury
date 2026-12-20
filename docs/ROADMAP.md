@@ -1,5 +1,9 @@
 # Development roadmap
 
+## Marketing analytics 1.0
+
+Consent-based acquisition and estimate reporting are staged behind an off-by-default switch. [Operational conversion reporting](MARKETING_REPORTS.md) remains a proposal without client or financial exports.
+
 ## Website 2.0
 
 A future decision on inquiry-only booking belongs to the catalog and operations scope. Website hardening preserves these boundaries.

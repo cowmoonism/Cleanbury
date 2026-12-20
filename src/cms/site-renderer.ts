@@ -1,3 +1,4 @@
+import { preferences } from "../analytics/preferences.ts";
 import {
   settings,
   price,
@@ -58,6 +59,7 @@ type Options = {
   index: boolean;
   online: boolean;
   preview: boolean;
+  analytics?: { saved?: string };
   legal?: string;
 };
 // All fragments are built per request from one publication. Only the server-rendered
@@ -69,7 +71,9 @@ export function website({
   online,
   preview,
   legal,
+  analytics,
 }: Options) {
+  const enabled = !!analytics && online && index && !preview;
   const p = pathFor(slug);
   const list = offers(site),
     photos = portfolio(site, online);
@@ -407,14 +411,15 @@ ${coverage}${more("/service-areas.html", "Check your ZIP")}</div>${illustration 
       index,
       p === "/" && hero?.key === "return-1" && !illustration,
       preview,
+      enabled,
     ) +
     `<body id="home">${preview ? '<p role="status" class="wrap">Unpublished preview · Requests disabled</p><div inert class="draft">' : ""}<a class="skip" tabindex="0" href="#main">Skip to content</a>
  <div class="strip" role="region" aria-label="Service area and hours"><div class="wrap"><a href="/service-areas.html">${icon("pin")}CT, MA &amp; RI <span>·</span> No travel fees</a><span>${icon("clock")}${esc(biz.shortHours)} ET</span>${contact("sms", "Text Us")}</div></div>
- <header><div class="wrap">${logo}<nav id="nav" aria-label="Main">${nav(p)}</nav>${contact()}${action()}<button class="round menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div></header>
- <main id="main" tabindex="-1">${content(p)}</main>
+ <header><div class="wrap">${logo}<nav id="nav" aria-label="Main">${nav(p)}</nav>${contact()}${action()}<button class="round menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div></header>${enabled ? preferences(analytics?.saved) : ""}
+ <main id="main" tabindex="-1"${enabled ? ` data-public-route="${esc(p)}" data-offer="${esc(code)}"` : ""}>${content(p)}</main>
  <footer><div class="wrap"><section class="row ready"><h2>${item?.available ? "Request an estimate" : "How can we help?"}</h2><div class="actions">${contact()}${action("lime")}</div></section>
  <div class="foot"><div>${logo}<p>Serving Connecticut, Massachusetts and Rhode Island.</p></div><div><h3>Get in touch</h3>${contact()}${contact("sms", "Text Us")}<a href="mailto:${esc(biz.email)}">${esc(biz.email)}</a><p>${esc(biz.street)}<br>${esc(biz.city)}</p><p>${esc(biz.hours)} ET</p></div><div><h3>Explore</h3>${nav("")}</div><div><h3>Good to know</h3><a href="/fresh-home-bundle.html">Fresh Home Bundle</a><a href="/faq.html#discounts">Discounts</a><a href="/faq.html#warranty">Workmanship warranty</a><a href="/services.html#guide">Help me choose</a></div></div>
- <div class="row fine"><span>© 2026 Cleanbury Professional Cleaning Services</span><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a></div></div></footer>
+ <div class="row fine"><span>© 2026 Cleanbury Professional Cleaning Services</span><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a>${enabled ? '<button id="analytics-settings" aria-controls="analytics-choice">Analytics settings</button>' : ""}</div></div></footer>
  <div class="mobilebar" role="region" aria-label="Quick contact">${contact("phone", "Call Now")}${contact("sms", "Text Us")}${action("", true)}</div>${preview ? "</div>" : estimateForm(list.filter((s) => s.available)) + '<script type="module" src="/assets/website.js"></script>'}</body></html>`
   );
 }
