@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## RC3 handoff
+
+Reconcile active reminders and site links on a protected restore. Verify the [profile and rollback sequence](OPERATIONS_RC3.md) with the actual restricted grants before an approved rollout. Recheck device usability and measure first document latency separately from sustained traffic.
+
 ## RC2 acceptance
 
 Rehearse both profiles and archived document continuity per [the runbook](OPERATIONS_RC2.md). Keep hosted migration, issuance and delivery blocked.

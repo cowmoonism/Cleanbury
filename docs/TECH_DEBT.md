@@ -1,5 +1,12 @@
 # Technical debt register
 
+## RC3 remaining gates
+
+- P1 · Legacy cancellations and missing author snapshots require manual evidence. Do not infer historical intent or identities.
+- P1 · Hosted grants, Owner-only rollout, current restore and recovery cutover need an authorized environment. Enforce application note visibility even when tables are shared.
+- P1 · Finance remains isolated. Approve commercial policies and numbering recovery before any real document.
+- P2 · Validate cold PDF latency, physical printing and native sharing separately. Agent walkthroughs cannot establish human task time.
+
 ## RC2 release gates
 
 - P1 · Hosted Operations requires scoped grants, a restricted route projection and a separately verified rollback. Existing hosted restrictions remain active.

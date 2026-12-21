@@ -1,5 +1,11 @@
 # Changelog
 
+### Unreleased · 2.2.0 RC3
+
+- Keep promised callbacks on conversion, link reminders and preserve staff attribution.
+- Resolve the visit site, require current scheduling context and clarify field actions and partial approvals.
+- Separate [Operations](docs/OPERATIONS_RC3.md) from synthetic billing. Reconcile refund history, work dates, billing stamps and PDF feedback.
+
 ### Unreleased · 2.2.0 RC2
 
 - Reprice repeat bookings, simplify customer actions and retain active visit context.

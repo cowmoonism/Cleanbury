@@ -1,5 +1,9 @@
 # Development roadmap
 
+## RC3 release sequence
+
+Evaluate [Operations 2.2](OPERATIONS_RC3.md) for a separate Owner decision. Keep commercial Finance 2.3 isolated until the accounting, delivery, performance and recovery gates are cleared.
+
 ## RC2 decision sequence
 
 Review Operations A independently. Keep the internal catalog, payments and documents together for a later Finance B decision. Require a separate provider approval for email.
