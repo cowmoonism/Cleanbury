@@ -1,5 +1,6 @@
 import type { Item, Report, Template } from "../../crm/field.ts";
 import { answers } from "../../crm/field.ts";
+import { today, validDay } from "../../crm/time.ts";
 import { check } from "./mutations.ts";
 import { noteText } from "./note-text.ts";
 import type { Tx } from "../staff/runtime.ts";
@@ -114,7 +115,18 @@ export function validateReport(
   pictures: string[],
   final: boolean,
 ) {
-  exact(r, "results services notes problems incomplete suggestions");
+  exact(
+    r,
+    "results services notes problems incomplete suggestions" +
+      (r?.serviceDate !== undefined ? " serviceDate" : ""),
+  );
+  check(
+    (!final && (r.serviceDate === undefined || r.serviceDate === "")) ||
+      (typeof r.serviceDate === "string" &&
+        validDay(r.serviceDate) &&
+        r.serviceDate <= today()),
+    "Enter the actual service date in Eastern time. Future dates are unavailable.",
+  );
   for (const v of [r.notes, r.problems, r.incomplete]) {
     text(v, 1000);
     if (v.trim()) noteText(v);

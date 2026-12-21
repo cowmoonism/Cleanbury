@@ -236,19 +236,80 @@ export type Quote = ReturnType<typeof preliminary> & {
   scope: Data;
   previousJob?: string;
   approval?: string;
-  approved?: { at: string; method: string; actor: string };
+  approved?: {
+    at: string;
+    method: string;
+    actor: string;
+    actorName?: string;
+    actorRole?: string;
+  };
 };
 export type QuoteChange = {
   before: Quote;
   proposed: Quote;
+  accepted?: Quote;
   decision: string;
   method: string;
   actor: string;
+  actorName?: string;
+  actorRole?: string;
   at: string;
   reason: string;
   extras: number;
   visitId: string;
 };
+// Split only independent additions. A shared labor quote, new materials,
+// a replacement or a revised base price requires a separate scope review.
+export function independentAdditions(
+  before: Quote,
+  proposal: ReturnType<typeof preliminary>,
+) {
+  if (
+    proposal.error ||
+    proposal.manual ||
+    proposal.materials ||
+    before.materials ||
+    proposal.policy !== before.policy ||
+    !before.lines.every((l) =>
+      proposal.lines.some(
+        (p) =>
+          l.code === p.code &&
+          l.revision === p.revision &&
+          l.agreed === p.agreed &&
+          (l.quantity || 1) === p.quantity,
+      ),
+    )
+  )
+    return [];
+  return proposal.lines.filter(
+    (l) => !before.lines.some((b) => b.code === l.code),
+  );
+}
+export function partialPrice(
+  offers: Offer[],
+  data: Data,
+  before: Quote,
+  proposal: ReturnType<typeof preliminary>,
+) {
+  const additions = independentAdditions(before, proposal);
+  const declined = data.declinedCodes?.split(",") || [];
+  if (
+    !declined.length ||
+    declined.length >= additions.length ||
+    new Set(declined).size !== declined.length ||
+    !declined.every((code) => additions.some((l) => l.code === code))
+  )
+    return;
+  const keep = proposal.lines.filter((l) => !declined.includes(l.code));
+  const result = preliminary(offers, {
+    ...data,
+    codes: keep.map((l) => l.code).join(","),
+    quantities: JSON.stringify(
+      Object.fromEntries(keep.map((l) => [l.code, String(l.quantity)])),
+    ),
+  });
+  if (!result.error) return result;
+}
 export function agreedItems(job: {
   items: { name: string; serviceCode: string }[];
   provisional: unknown;

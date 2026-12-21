@@ -1,16 +1,19 @@
 "use client";
 import { useRef, useState } from "react";
+import { useUnsaved } from "./unsaved.ts";
 import type { JobInfo } from "../server/crm/operations.ts";
 import {
   approvalMethods,
   preliminary,
+  partialPrice,
+  independentAdditions,
   parseRates,
   dollars,
   selectData,
   type Offer,
   type Quote,
 } from "./operations.ts";
-import type { Data } from "./shared.ts";
+import { displayText, readable, type Data } from "./shared.ts";
 import { discounts } from "./finance.ts";
 import { api } from "./order-api.ts";
 import "./order.css";
@@ -254,13 +257,43 @@ function Difference({ q, p, extra }: { q: Calc; p: Calc; extra: number }) {
     </div>
   );
 }
-export function History({
-  q,
-  authors,
+function PartialSummary({
+  before,
+  proposal,
+  accepted,
+  extra,
 }: {
-  q: NonNullable<JobInfo["provisional"]>;
-  authors: JobInfo["authors"];
+  before: Quote;
+  proposal: Calc;
+  accepted: Calc;
+  extra: number;
 }) {
+  const additions = independentAdditions(before, proposal);
+  const chosen = (code: string) => accepted.lines.some((l) => l.code === code);
+  const list = (items: Calc["lines"]) =>
+    items.map((l) => l.name + " · " + dollars(l.agreed)).join(", ");
+  return (
+    <div className="price-summary">
+      <p>
+        Original total <b>{dollars(before.total + extra)}</b>
+      </p>
+      <p>Proposed additional work · {list(additions)}</p>
+      <p>Accepted items · {list(additions.filter((l) => chosen(l.code)))}</p>
+      <p>Declined items · {list(additions.filter((l) => !chosen(l.code)))}</p>
+      <p>
+        Additional amount <b>{dollars(accepted.total - before.total)}</b>
+      </p>
+      <h3>New approved total {dollars(accepted.total + extra)}</h3>
+    </div>
+  );
+}
+function historicalAuthor(record: { actorName?: string; actorRole?: string }) {
+  return record.actorName
+    ? displayText(record.actorName) +
+        (record.actorRole ? " · " + readable(record.actorRole) : "")
+    : "Author not recorded";
+}
+export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
   return (
     <details className="price-tools">
       <summary>Agreed scope &amp; change history</summary>
@@ -273,8 +306,7 @@ export function History({
       )}
       {q.approved && (
         <p>
-          {q.approved.method} · {q.approved.at} ·{" "}
-          {authors[q.approved.actor] || "Staff member unavailable"}
+          {q.approved.method} · {q.approved.at} · {historicalAuthor(q.approved)}
         </p>
       )}
       {q.history?.map((h, i) => (
@@ -289,10 +321,19 @@ export function History({
           <p>
             {h.before.approved?.at} {h.before.approved?.method}
           </p>
-          <Difference q={h.before} p={h.proposed} extra={h.extras} />
+          {h.accepted ? (
+            <PartialSummary
+              before={h.before}
+              proposal={h.proposed}
+              accepted={h.accepted}
+              extra={h.extras}
+            />
+          ) : (
+            <Difference q={h.before} p={h.proposed} extra={h.extras} />
+          )}
           <p>
             {h.reason} · {h.proposed.explanation} · {h.method} ·{" "}
-            {authors[h.actor] || "Staff member unavailable"}
+            {historicalAuthor(h)}
           </p>
         </details>
       ))}
@@ -383,10 +424,12 @@ function OrderEditor({
   j,
   q,
   done,
+  changed,
 }: {
   j: JobInfo;
   q: Quote;
   done: () => void;
+  changed: () => void;
 }) {
   const [b, set] = useState(() => orderDraft(q)),
     [error, fail] = useState(""),
@@ -396,16 +439,22 @@ function OrderEditor({
     intent = useRef("");
   const p = preliminary(j.choices, b),
     codes = b.codes.split(",").filter(Boolean);
+  const additions = independentAdditions(q, p);
+  const partial = b.decision === "Partial";
+  const declined = b.declinedCodes?.split(",").filter(Boolean) || [];
+  const chosen = partial ? partialPrice(j.choices, b, q, p) : undefined;
   const extra = j.additions
     .filter((x) => x.decision === "Approved" && !x.withdrawal)
     .reduce((n, x) => n + x.cents, 0);
   function change(k: string, v: string) {
+    changed();
     fail("");
     show(false);
     set((old) => ({
       ...old,
       ...resetRates(k, v, old, j.choices),
       decision: "",
+      declinedCodes: "",
       consent: "",
       approvalMethod: "",
       [k]: v,
@@ -420,7 +469,7 @@ function OrderEditor({
       ).join(","),
     );
   async function save() {
-    if (busy) return;
+    if (busy || (partial && !chosen)) return;
     const payload = {
       ...selectData(
         b,
@@ -431,6 +480,12 @@ function OrderEditor({
       siteVersion: String(j.property.version),
       slots: JSON.stringify(active(j).map((v) => [v.id, v.version])),
       total: String(p.total),
+      ...(chosen
+        ? {
+            declinedCodes: b.declinedCodes,
+            approvedTotal: String(chosen.total + extra),
+          }
+        : {}),
       quote: JSON.stringify(p.lines.map((l) => l.revision)),
     };
     if (!intent.current) intent.current = crypto.randomUUID();
@@ -446,7 +501,7 @@ function OrderEditor({
     }
   }
   return (
-    <div className="price-tools">
+    <div className="price-tools" inert={busy} aria-busy={busy}>
       <h3>Edit Pricing</h3>
       {p.lines.map((l) => (
         <div key={l.code}>
@@ -552,8 +607,12 @@ function OrderEditor({
       )}
       {review && (
         <>
-          <Difference q={q} p={p} extra={extra} />
-          <button type="button" onClick={() => display.current?.showModal()}>
+          {!partial && <Difference q={q} p={p} extra={extra} />}
+          <button
+            type="button"
+            disabled={partial && !chosen}
+            onClick={() => display.current?.showModal()}
+          >
             Show customer summary
           </button>
           <dialog
@@ -562,7 +621,16 @@ function OrderEditor({
             aria-label="Customer summary"
           >
             <h2>Cleanbury · Service estimate</h2>
-            <Difference q={q} p={p} extra={extra} />
+            {chosen ? (
+              <PartialSummary
+                before={q}
+                proposal={p}
+                accepted={chosen}
+                extra={extra}
+              />
+            ) : (
+              <Difference q={q} p={p} extra={extra} />
+            )}
             <button type="button" onClick={() => display.current?.close()}>
               Return to Owner
             </button>
@@ -572,33 +640,86 @@ function OrderEditor({
             <select
               value={b.decision || ""}
               onChange={(e) =>
-                set({ ...b, decision: e.target.value, consent: "" })
+                set({
+                  ...b,
+                  decision: e.target.value,
+                  consent: "",
+                  declinedCodes: "",
+                })
               }
             >
               <option value="">Select decision</option>
               <option>Approved</option>
+              {additions.length > 1 && (
+                <option value="Partial">Approve some additions</option>
+              )}
               <option>Declined</option>
             </select>
           </label>
+          {partial && (
+            <fieldset>
+              <legend>Select the additions the customer declined</legend>
+              <p>
+                All other services stay in the order. Review the new total
+                together.
+              </p>
+              {additions.map((l) => (
+                <label key={l.code} className="tick">
+                  <input
+                    type="checkbox"
+                    checked={declined.includes(l.code)}
+                    onChange={(e) =>
+                      set({
+                        ...b,
+                        consent: "",
+                        declinedCodes: (e.target.checked
+                          ? [...declined, l.code]
+                          : declined.filter((code) => code !== l.code)
+                        ).join(","),
+                      })
+                    }
+                  />
+                  Decline {l.name} · {dollars(l.agreed)}
+                </label>
+              ))}
+              {chosen ? (
+                <PartialSummary
+                  before={q}
+                  proposal={p}
+                  accepted={chosen}
+                  extra={extra}
+                />
+              ) : (
+                <p role="status">
+                  Decline at least one addition and keep at least one, or change
+                  the customer decision.
+                </p>
+              )}
+            </fieldset>
+          )}
           <ApprovalMethod
             value={b.approvalMethod}
             change={(k, v) => set({ ...b, [k]: v, consent: "" })}
           />
-          <p className="decision-total" role="status">
-            {b.decision === "Declined" ? (
-              <>
-                Keep original total <strong>{dollars(q.total + extra)}</strong>
-              </>
-            ) : (
-              <>
-                Updated total for approval{" "}
-                <strong>{dollars(p.total + extra)}</strong>
-              </>
-            )}
-          </p>
+          {!partial && (
+            <p className="decision-total" role="status">
+              {b.decision === "Declined" ? (
+                <>
+                  Keep original total{" "}
+                  <strong>{dollars(q.total + extra)}</strong>
+                </>
+              ) : (
+                <>
+                  Updated total for approval{" "}
+                  <strong>{dollars(p.total + extra)}</strong>
+                </>
+              )}
+            </p>
+          )}
           <label>
             <input
               type="checkbox"
+              disabled={partial && !chosen}
               checked={b.consent === "yes"}
               onChange={(e) =>
                 set({ ...b, consent: e.target.checked ? "yes" : "" })
@@ -609,13 +730,19 @@ function OrderEditor({
           <button
             type="button"
             disabled={
-              busy || !b.approvalMethod || !b.decision || b.consent !== "yes"
+              busy ||
+              (partial && !chosen) ||
+              !b.approvalMethod ||
+              !b.decision ||
+              b.consent !== "yes"
             }
             onClick={() => void save()}
           >
-            {b.decision === "Declined"
-              ? "Record refusal · keep original"
-              : "Record Customer Approval"}
+            {partial
+              ? "Record Partial Approval"
+              : b.decision === "Declined"
+                ? "Record refusal · keep original"
+                : "Record Customer Approval"}
           </button>
         </>
       )}
@@ -637,24 +764,24 @@ export function OrderChanges({
   const [current, set] = useState<JobInfo>(),
     [saved, confirmSave] = useState(false),
     [error, fail] = useState("");
-  const dirty = useRef(false);
+  const [dirty, mark] = useState(false);
+  const savedChanges = useUnsaved(dirty);
   return (
     <div
       className="price-tools"
       data-editing={!!current?.provisional}
+      data-dirty={dirty}
       onChange={() => {
-        dirty.current = true;
+        mark(true);
       }}
     >
       <button
         type="button"
         onClick={async () => {
           if (current) {
-            if (
-              dirty.current &&
-              !confirm("Discard this unsaved change to the job?")
-            )
+            if (dirty && !confirm("Discard this unsaved change to the job?"))
               return;
+            mark(false);
             set(undefined);
             return;
           }
@@ -662,7 +789,7 @@ export function OrderChanges({
           try {
             fail("");
             confirmSave(false);
-            dirty.current = false;
+            mark(false);
             set(job ?? (await api<JobInfo>("job", { id: jobId })));
           } catch (e) {
             fail((e as Error).message);
@@ -672,6 +799,7 @@ export function OrderChanges({
         {current ? "Cancel change" : "+ Add Service / Edit Pricing"}
       </button>
       {error && <p role="alert">{error}</p>}
+      {dirty && <p role="status">Unsaved service changes</p>}
       {saved && (
         <p role="status">
           Decision saved. Check agreed scope and change history.
@@ -679,9 +807,12 @@ export function OrderChanges({
       )}
       {current?.provisional && (
         <OrderEditor
+          changed={() => mark(true)}
           j={current}
           q={current.provisional}
           done={() => {
+            savedChanges();
+            mark(false);
             set(undefined);
             confirmSave(true);
             done();

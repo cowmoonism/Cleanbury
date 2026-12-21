@@ -215,6 +215,11 @@ async function completeDay(id) {
     await dispatch("transition", { status, version: await version() });
   const forms = (await dispatch("read")).checklist;
   const report = {
+    serviceDate: (
+      await sql.query(
+        "SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS d",
+      )
+    ).rows[0].d,
     services: ["dryer"],
     notes: "Test work",
     problems: "",

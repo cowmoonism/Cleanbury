@@ -306,7 +306,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
             }
           : { entity: "technicians" },
         select: {
-          actor: true,
+          actorName: true,
           target: true,
           action: true,
           createdAt: true,
@@ -314,12 +314,6 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
         },
         take: 100,
         orderBy: { createdAt: "desc" },
-      });
-  const actors = field
-    ? []
-    : await tx.user.findMany({
-        where: { id: { in: [...new Set(events.map((e) => e.actor))] } },
-        select: { id: true, name: true },
       });
   const services = field
     ? []
@@ -391,16 +385,15 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
     limited: visits.length > 500,
     events: events.map((e) => ({
       target: e.target,
-      actor:
-        actors.find((a) => a.id === e.actor)?.name ||
-        "Staff member unavailable",
+      actor: e.actorName || "Author not recorded",
       action: e.action,
       at: local(e.createdAt),
       body:
         e.action === "crew_changed"
           ? e.note?.body.replace(
               /[0-9a-f-]{36}/g,
-              (key) => team.find((t) => t.id === key)?.name ?? key,
+              (key) =>
+                team.find((t) => t.id === key)?.name ?? "Previous crew member",
             )
           : e.note?.body,
     })),

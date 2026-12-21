@@ -2,19 +2,13 @@
 import { Pins } from "./timeline.tsx";
 import { useState, useEffect, useRef } from "react";
 import { BrandImage } from "../brand/image.tsx";
-import {
-  local,
-  today,
-  add,
-  period,
-  weekday,
-  nextStages,
-  fieldSteps,
-} from "./time.ts";
+import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
+import { local, today, add, period, weekday } from "./time.ts";
 import {
   caption,
   categories,
   answers,
+  outstandingTasks,
   type Sheet,
   type Stop,
   type Board,
@@ -68,6 +62,7 @@ async function request(
       }),
     signal: AbortSignal.timeout(22000),
   });
+  if (r.status >= 500) throw new TypeError();
   if (!r.ok) {
     const message = (await r.json().catch(() => null))?.error;
     throw new Error(
@@ -77,7 +72,9 @@ async function request(
     );
   }
   if (action === "picture") return r.blob();
-  return r.json();
+  return r.json().catch(() => {
+    throw new TypeError();
+  });
 }
 function Photo({ photo, sheet }: { photo: Picture; sheet: Sheet }) {
   const [url, set] = useState(""),
@@ -256,12 +253,17 @@ export function Portal({
     [report, setReport] = useState<Report>(),
     [reason, note] = useState(""),
     [dirty, mark] = useState(false),
+    [stale, flag] = useState(false),
     [busy, working] = useState(false),
     [error, warn] = useState(""),
     [notice, say] = useState(""),
     [category, select] = useState("Before");
   const gate = useRef(false),
     retry = useRef<(() => Promise<void>) | null>(null);
+  const alertBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) alertBox.current?.focus();
+  }, [error]);
   const run: Run = async (work) => {
     if (gate.current) return;
     gate.current = true;
@@ -297,6 +299,7 @@ export function Portal({
   const leave = () =>
     (!dirty && !noteDirty()) || confirm("Discard unsaved changes?");
   const clear = () => {
+    flag(false);
     addNote(0);
     mark(false);
     note("");
@@ -316,15 +319,41 @@ export function Portal({
     if (m !== "templates")
       run(async () => show(await request("board", { mode: m, day: d })));
   };
-  async function load(id: string, section: string) {
+  async function load(id: string, section: string, refreshing = false) {
     const v: Sheet = await request("detail", { id });
+    if (refreshing && sheet?.id === id) {
+      if (dirty || noteDirty()) {
+        if (sheet.version !== v.version) {
+          flag(true);
+          warn(
+            "This visit changed. Your edits are still here. Review the latest visit in a new tab before discarding changes.",
+          );
+        }
+        return;
+      }
+      if (sheet.version !== v.version)
+        say("Visit updated. Check the time, address and next step.");
+    }
+    flag(false);
     open(v);
     setReport(v.report);
     choose(section);
     note("");
     mark(false);
-    window.scrollTo(0, 0);
+    if (!refreshing) window.scrollTo(0, 0);
   }
+  function refresh() {
+    if (gate.current || mode === "templates" || document.hidden) return;
+    if (sheet) run(() => load(sheet.id, tab, true));
+    else run(async () => show(await request("board", { mode, day })));
+  }
+  useBookingRefresh(!busy, refresh);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  });
   const detail = (v: Stop) => {
     if (leave()) run(() => load(v.id, tech ? "Details" : "Report"));
   };
@@ -334,7 +363,7 @@ export function Portal({
   }, []);
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
-      if (dirty || busy) {
+      if (dirty || busy || noteDirty()) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -360,7 +389,7 @@ export function Portal({
     extra: Record<string, string> = {},
     file?: File,
   ) => {
-    if (!sheet || gate.current) return;
+    if (!sheet || stale || gate.current) return;
     const v = sheet;
     const data = {
       id: v.id,
@@ -368,8 +397,23 @@ export function Portal({
       ...(action === "transition" ? {} : { requestKey: crypto.randomUUID() }),
       ...extra,
     };
+    let committed = false;
     run(async () => {
-      await request(action, data, file);
+      if (!committed) {
+        if (action === "transition") {
+          const current: Sheet = await request("detail", { id: v.id });
+          if (current.version !== v.version) {
+            await load(v.id, "Details");
+            warn(
+              "The visit has changed. Check the current status before continuing.",
+            );
+            return;
+          }
+        }
+        await request(action, data, file);
+        committed = true;
+        bookingChanged();
+      }
       await load(
         v.id,
         action === "transition" && extra.status === "IN_PROGRESS"
@@ -424,9 +468,9 @@ export function Portal({
       ["CONFIRMED", "SCHEDULED"].includes(v.stage) &&
       v.start.slice(0, 10) >= today(),
   );
-  const next =
-    upcoming.find((v) => v.start >= local(new Date())) || upcoming[0];
-  const featured = active || next;
+  const next = upcoming.find((v) => v.start >= local(new Date()));
+  const pending = upcoming.find((v) => v.start < local(new Date()));
+  const featured = active || next || pending;
   const groups = (label: string, rows: Stop[]) => (
     <section>
       <h2>
@@ -439,6 +483,38 @@ export function Portal({
   const v = sheet,
     r = report;
   const canEdit = !!v && tech && editable(v);
+  const tasks = v && r ? outstandingTasks(v.templates, r) : [];
+  function section(name: string) {
+    if (name !== tab && noteDirty() && !confirm("Discard unsaved note?"))
+      return;
+    addNote(0);
+    choose(name);
+    say("");
+    requestAnimationFrame(() => {
+      const heading = document.getElementById("work-section");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
+    });
+  }
+  function stageButton(status: string, label: string, secondary = false) {
+    return (
+      <button
+        className={secondary ? "secondary" : ""}
+        disabled={dirty}
+        onClick={() => {
+          if (
+            status === "IN_PROGRESS" &&
+            noteDirty() &&
+            !confirm("Discard unsaved note and open the checklist?")
+          )
+            return;
+          change("transition", { status });
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
   const attach = (value: string, onChange: (s: string) => void) => (
     <label>
       Linked photo
@@ -493,17 +569,33 @@ export function Portal({
         {busy ? "Working…" : notice || (dirty ? "Unsaved changes" : "")}
       </div>
       {error && (
-        <div className="problem" role="alert">
+        <div ref={alertBox} className="problem" role="alert" tabIndex={-1}>
           {error}{" "}
           {retry.current && (
             <button onClick={() => retry.current && run(retry.current)}>
               Retry request
             </button>
           )}{" "}
-          <button onClick={() => (v ? detail(v) : list(mode))}>Refresh</button>
+          {v && dirty && (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={"/admin/field?item=" + v.id}
+            >
+              Check saved report in a new tab
+            </a>
+          )}
+          <button
+            onClick={() => {
+              if (!v) list(mode);
+              else if (leave()) run(() => load(v.id, tab));
+            }}
+          >
+            Refresh
+          </button>
         </div>
       )}
-      <fieldset className="body" disabled={busy}>
+      <fieldset className="body" disabled={busy || (stale && !!v)}>
         {!v && (
           <>
             <h1>
@@ -528,7 +620,9 @@ export function Portal({
                       ? "Active job"
                       : next
                         ? "Next visit"
-                        : stamp(today())}
+                        : pending
+                          ? "Earlier today · check with dispatch"
+                          : stamp(today())}
                   </small>
                   <h2>{featured ? summary(featured) : "Ready for the day"}</h2>
                   {featured && (
@@ -657,60 +751,90 @@ export function Portal({
               </p>
               {v.address}
               <div>{v.crew.join(", ")}</div>
-              {tech && v.stage === "SCHEDULED" && (
-                <p>
-                  Waiting for office confirmation. Contact dispatch before
-                  travel. Once confirmed, choose On my way to begin.
-                </p>
+              {tech && (
+                <div className="next-step">
+                  {v.stage === "SCHEDULED" ? (
+                    <>
+                      <strong>Appointment awaiting confirmation</strong>
+                      <p>
+                        This appointment must be confirmed before work can
+                        begin.
+                      </p>
+                      <details>
+                        <summary>Contact Dispatcher</summary>
+                        Ask your dispatcher or the owner to confirm the{" "}
+                        {clock(v.start)} ET appointment using your usual staff
+                        channel. Stay here and check again before traveling.
+                      </details>
+                      <button onClick={refresh}>Check confirmation</button>
+                    </>
+                  ) : v.stage === "CONFIRMED" ? (
+                    <>
+                      {v.start > local(new Date()) && (
+                        <p>
+                          Scheduled for {visitDate(v.start)} ET. Confirm early
+                          arrival with the customer.
+                        </p>
+                      )}
+                      {stageButton("EN_ROUTE", "On My Way")}
+                      {stageButton("ARRIVED", "Already here · Arrived", true)}
+                    </>
+                  ) : v.stage === "EN_ROUTE" ? (
+                    stageButton("ARRIVED", "Arrived")
+                  ) : v.stage === "ARRIVED" ? (
+                    stageButton("IN_PROGRESS", "Start Work")
+                  ) : v.stage === "PAUSED" ? (
+                    stageButton("IN_PROGRESS", "Resume Work")
+                  ) : v.stage === "IN_PROGRESS" ? (
+                    <>
+                      {tasks.length ? (
+                        <>
+                          <p>Next · {tasks[0].label}</p>
+                          <button onClick={() => section("Checklist")}>
+                            Complete Checklist
+                          </button>
+                        </>
+                      ) : (
+                        <button onClick={() => section("Report")}>
+                          Review &amp; Submit Report
+                        </button>
+                      )}
+                      {stageButton("PAUSED", "Pause Work", true)}
+                    </>
+                  ) : v.stage === "SUBMITTED" ? (
+                    <>
+                      <strong>Awaiting Approval</strong>
+                      <p>
+                        Your report is with the office. Check your schedule for
+                        the next visit.
+                      </p>
+                    </>
+                  ) : (
+                    <button onClick={() => list("home")}>Back to my day</button>
+                  )}
+                  {dirty && canEdit && (
+                    <p>
+                      Save your draft before changing the visit status or adding
+                      photos.
+                    </p>
+                  )}
+                  {v.instructions && (
+                    <p>
+                      <strong>Access instructions</strong>
+                      <br />
+                      {v.instructions}
+                    </p>
+                  )}
+                </div>
               )}
-              {tech &&
-                nextStages[v.stage]
-                  .filter((s) => fieldSteps.includes(s))
-                  .map((s) => (
-                    <button
-                      disabled={dirty}
-                      key={s}
-                      onClick={() => {
-                        if (
-                          s === "IN_PROGRESS" &&
-                          noteDirty() &&
-                          !confirm(
-                            "Discard unsaved note and open the checklist?",
-                          )
-                        )
-                          return;
-                        change("transition", { status: s });
-                      }}
-                    >
-                      {s === "IN_PROGRESS"
-                        ? v.stage === "PAUSED"
-                          ? "Resume work"
-                          : "Start work"
-                        : s === "EN_ROUTE"
-                          ? "On my way"
-                          : s === "PAUSED"
-                            ? "Pause work"
-                            : caption(s)}
-                    </button>
-                  ))}
             </div>
-            <div className="row tabs">
+            <div className="row tabs" id="work-section" tabIndex={-1}>
               {["Details", "Checklist", "Photos", "Report"].map((t) => (
                 <button
                   key={t}
                   className={tab === t ? "" : "soft"}
                   aria-pressed={tab === t}
-                  onClick={() => {
-                    if (
-                      tab !== t &&
-                      noteDirty() &&
-                      !confirm("Discard unsaved note?")
-                    )
-                      return;
-                    say("");
-                    addNote(0);
-                    choose(t);
-                  }}
+                  onClick={() => section(t)}
                 >
                   {t}
                 </button>
@@ -769,7 +893,7 @@ export function Portal({
                 )}
                 <article>
                   <h2>Instructions &amp; notes</h2>
-                  {v.instructions && <p>{v.instructions}</p>}
+                  {!tech && v.instructions && <p>{v.instructions}</p>}
                   {(!tech || !!v.customer) && (
                     <Pins visit={v.id} notes compose={compose} />
                   )}
@@ -847,8 +971,17 @@ export function Portal({
             {tab === "Checklist" && (
               <>
                 <p>
-                  Initial checklists require owner operational approval.
-                  Required items are marked.
+                  {canEdit
+                    ? "Answer each required item. Explain skipped or unfinished tasks in the comment."
+                    : tech &&
+                        [
+                          "SCHEDULED",
+                          "CONFIRMED",
+                          "ARRIVED",
+                          "EN_ROUTE",
+                        ].includes(v.stage)
+                      ? "Preview only. Start work to complete the checklist."
+                      : "Checklist for this visit."}
                 </p>
                 {v.templates.map((t, j) => (
                   <article key={t.code}>
@@ -903,9 +1036,11 @@ export function Portal({
                 ))}
                 {canEdit && (
                   <div className="row">
-                    <button onClick={() => save("draft")}>Save draft</button>
-                    <button className="soft" onClick={() => choose("Report")}>
-                      Completion report →
+                    <button className="soft" onClick={() => save("draft")}>
+                      Save draft
+                    </button>
+                    <button onClick={() => section("Report")}>
+                      {tasks.length ? "Preview report" : "Continue to report"} →
                     </button>
                   </div>
                 )}
@@ -915,6 +1050,38 @@ export function Portal({
               <>
                 <article>
                   <h2>Completion report</h2>
+                  {tech &&
+                    ["SCHEDULED", "CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(
+                      v.stage,
+                    ) && (
+                      <p>
+                        Preview only. Start work and finish the checklist before
+                        submitting.
+                      </p>
+                    )}
+                  {canEdit ? (
+                    <label>
+                      Actual service date (Eastern time)
+                      <input
+                        required
+                        type="date"
+                        max={today()}
+                        value={r.serviceDate || ""}
+                        onChange={(e) =>
+                          update({ serviceDate: e.target.value })
+                        }
+                      />
+                    </label>
+                  ) : (
+                    <p>
+                      Actual service date · {r.serviceDate || "Not recorded"}
+                    </p>
+                  )}
+                  {canEdit && !!tasks.length && (
+                    <button onClick={() => section("Checklist")}>
+                      Finish checklist · {tasks.length} remaining
+                    </button>
+                  )}
                   {v.revisions.length > 0 && (
                     <p>
                       Latest review · {caption(v.revisions.at(-1)!.decision)}{" "}
@@ -924,6 +1091,17 @@ export function Portal({
                   <p>
                     {r.results.filter((x) => x.result === "Done").length} of{" "}
                     {r.results.length} tasks done · {v.photos.length} photos
+                    <br />
+                    {tasks.length
+                      ? tasks.length + " required items need attention"
+                      : "Required checklist items answered"}{" "}
+                    ·{" "}
+                    {
+                      v.templates
+                        .flatMap((t) => t.items)
+                        .filter((i) => !i.required).length
+                    }{" "}
+                    optional
                   </p>
                   <details open={!tech}>
                     <summary>Actual times &amp; checklist</summary>
@@ -1085,7 +1263,11 @@ export function Portal({
                           Save draft
                         </button>
                         <button
-                          disabled={v.stage === "PAUSED"}
+                          disabled={
+                            v.stage === "PAUSED" ||
+                            !!tasks.length ||
+                            !r.serviceDate
+                          }
                           onClick={() => {
                             if (
                               confirm(
@@ -1095,8 +1277,17 @@ export function Portal({
                               save("submit");
                           }}
                         >
-                          Submit for review
+                          Submit Report
                         </button>
+                        {v.stage === "PAUSED" ? (
+                          <p>Resume work before submitting.</p>
+                        ) : (
+                          !r.serviceDate && (
+                            <p>
+                              Enter the actual service date before submitting.
+                            </p>
+                          )
+                        )}
                       </div>
                     </>
                   )}
@@ -1156,7 +1347,9 @@ export function Portal({
                       Revision {rev.version} · {caption(rev.decision)}
                     </summary>
                     <p>
-                      {rev.time} ET · {rev.reason}
+                      Service date · {rev.report.serviceDate || "Not recorded"}
+                      <br />
+                      Submitted {rev.time} ET · {rev.reason}
                     </p>
                     {rev.templates.map((t) => (
                       <div key={t.code}>

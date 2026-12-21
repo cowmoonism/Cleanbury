@@ -3,6 +3,10 @@ import { useEffect, useRef } from "react";
 
 // Use a content-free invalidation signal. Each tab reauthorizes its own read.
 const channel = "cleanbury-calendar";
+let sender = "";
+function tab() {
+  return (sender ||= crypto.randomUUID());
+}
 function connect() {
   try {
     return new BroadcastChannel(channel);
@@ -12,7 +16,7 @@ function connect() {
 }
 export function bookingChanged() {
   const bus = connect();
-  bus?.postMessage("refresh");
+  bus?.postMessage({ action: "refresh", sender: tab() });
   bus?.close();
 }
 export function useBookingRefresh(ready: boolean, refresh: () => void) {
@@ -32,15 +36,24 @@ export function useBookingRefresh(ready: boolean, refresh: () => void) {
     }
     if (bus)
       bus.onmessage = (e) => {
-        if (e.data === "refresh") {
+        if (
+          e.data === "refresh" ||
+          (e.data?.action === "refresh" && e.data.sender !== tab())
+        ) {
           pending.current = true;
           flush();
         }
       };
     flush();
+    function reconnect() {
+      pending.current = true;
+      flush();
+    }
+    window.addEventListener("online", reconnect);
     document.addEventListener("visibilitychange", flush);
     return () => {
       bus?.close();
+      window.removeEventListener("online", reconnect);
       document.removeEventListener("visibilitychange", flush);
     };
   }, [ready, refresh]);

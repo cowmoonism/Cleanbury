@@ -113,6 +113,12 @@
 .dispatch button.slot:hover {
   outline: 2px solid #237956;
 }
+.dispatch button.slot[data-selected="true"] {
+  box-shadow: 0 0 0 2px #237956;
+}
+.dispatch .calendar-results[aria-busy="true"] {
+  visibility: hidden;
+}
 .dispatch .calendar.week {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
 }
@@ -179,7 +185,7 @@
   margin-top: 0;
 }
 .dispatch dialog [role="alert"] {
-  position: sticky;
+  position: static;
   top: 0;
   z-index: 1;
   background: #ffede4;

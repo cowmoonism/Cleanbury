@@ -13,6 +13,24 @@
   display: block;
   font-size: 16px;
 }
+.price-tools fieldset {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #8da59a;
+  border-radius: 12px;
+}
+.price-tools fieldset label.tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.price-tools fieldset label.tick input {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  flex: 0 0 auto;
+}
 .price-tools :is(input:not([type="checkbox"]), select) {
   display: block;
   margin-top: 5px;

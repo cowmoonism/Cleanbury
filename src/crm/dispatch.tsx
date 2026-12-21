@@ -22,6 +22,8 @@ import { OrderChanges } from "./order.tsx";
 import { Booking, type Result } from "./booking.tsx";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
 import { Pins } from "./timeline.tsx";
+import { useConnectionNotice } from "./unsaved.ts";
+import { ReminderPanel } from "./reminder-panel.tsx";
 type Tech = Board["team"][number];
 type Visit = Board["visits"][number];
 type Job = Board["jobs"][number];
@@ -133,11 +135,16 @@ export function Dispatch({
     ...(field ? {} : { focus, tech: techId }),
   }));
   const [recent, setRecent] = useState("");
+  const connection = useConnectionNotice();
+  const [selectedVisit, selectVisit] = useState(selected);
+  const [filtering, setFiltering] = useState(false);
   const [savedJob, setSavedJob] = useState("");
   const [savedCustomer, setSavedCustomer] = useState("");
   const [visitNotice, say] = useState("");
   const [compose, addNote] = useState(0);
   const initiated = useRef(false);
+  const initialVisit = useRef(selected);
+  const reading = useRef(0);
   const [data, setData] = useState<Board>(),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -147,7 +154,8 @@ export function Dispatch({
   const dialog = useRef<HTMLDialogElement>(null);
   useBookingRefresh(!edit && !busy, () => reload((n) => n + 1));
   const change = (q: Data) => {
-    setData(undefined);
+    reading.current++;
+    setFiltering(true);
     setError("");
     setNotice("");
     setRecent("");
@@ -159,6 +167,7 @@ export function Dispatch({
       .then((r) => {
         if (live) {
           setData(r);
+          setFiltering(false);
           if (
             !initiated.current &&
             modern &&
@@ -175,14 +184,19 @@ export function Dispatch({
               job: focus ? r.jobs.find((j) => j.jobId === focus) : undefined,
             });
           }
-          if (!revision && selected && query.day === initialDay) {
+          if (!revision && initialVisit.current && query.day === initialDay) {
+            initialVisit.current = "";
             const found = r.visits.find((a) => a.id === selected);
             if (found) void inspect(found);
           }
         }
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) {
+          setFiltering(false);
+          if (!edit) setData(undefined);
+          setError(e.message);
+        }
       });
     return () => {
       live = false;
@@ -198,9 +212,44 @@ export function Dispatch({
     }
   }, [edit]);
   const unsaved = useRef(false);
+  const hasChanges = () =>
+    unsaved.current ||
+    !!dialog.current?.querySelector('[data-dirty="true"], .reminder-edit');
+  useEffect(() => {
+    if (busy || field || !edit?.visit) return;
+    const visit = edit.visit;
+    let live = true;
+    async function verify() {
+      if (document.hidden) return;
+      try {
+        const next = await readVisit(visit.id);
+        if (!live || next.visit?.version === visit.version) return;
+        if (hasChanges() || edit?.kind !== "Visit details") {
+          setError(
+            "This visit changed. Your entries are still here. Check the schedule before continuing.",
+          );
+        } else {
+          setEdit(next);
+          say("Visit updated. Check the time, address and next step.");
+        }
+      } catch {
+        if (live)
+          setError(
+            "Could not verify this visit. Check access and the latest schedule.",
+          );
+      }
+    }
+    document.addEventListener("visibilitychange", verify);
+    window.addEventListener("online", verify);
+    return () => {
+      live = false;
+      document.removeEventListener("visibilitychange", verify);
+      window.removeEventListener("online", verify);
+    };
+  }, [busy, edit, field]);
   useEffect(() => {
     function guard(e: BeforeUnloadEvent) {
-      if (unsaved.current) {
+      if (hasChanges()) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -209,17 +258,15 @@ export function Dispatch({
     return () => window.removeEventListener("beforeunload", guard);
   }, []);
   function discard() {
-    if (
-      (unsaved.current ||
-        dialog.current?.querySelector('.cb-notes[data-dirty="true"]')) &&
-      !confirm("Discard unsaved visit changes?")
-    )
+    if (hasChanges() && !confirm("Discard unsaved visit changes?"))
       return false;
     unsaved.current = false;
     return true;
   }
   function open(x: Edit) {
     if (!discard()) return;
+    reading.current++;
+    if (x.visit) selectVisit(x.visit.id);
     addNote(0);
     say("");
     setSavedJob("");
@@ -229,10 +276,13 @@ export function Dispatch({
   }
   async function inspect(v: Visit) {
     if (field) return open({ kind: "Visit details", visit: v });
+    const request = ++reading.current;
     try {
-      open(await readVisit(v.id));
+      const next = await readVisit(v.id);
+      if (request === reading.current) open(next);
     } catch {
-      setError("Could not open this visit. Refresh the schedule.");
+      if (request === reading.current)
+        setError("Could not open this visit. Refresh the schedule.");
     }
   }
   async function readVisit(id: string): Promise<Edit> {
@@ -248,6 +298,7 @@ export function Dispatch({
   }
   function close() {
     if (!discard()) return;
+    reading.current++;
     dialog.current?.close();
     setEdit(undefined);
     setError("");
@@ -271,6 +322,7 @@ export function Dispatch({
     reload((n) => n + 1);
     setNotice(result.message);
     setRecent(result.visitId);
+    selectVisit(result.visitId);
     setSavedJob(result.jobId);
     setSavedCustomer(result.customerId);
     window.scrollTo(0, 0);
@@ -386,7 +438,7 @@ export function Dispatch({
       <button
         className={"slot " + a.stage + (warning ? " issue" : "")}
         key={a.id}
-        data-selected={a.id === (recent || selected)}
+        data-selected={a.id === selectedVisit}
         onClick={() => inspect(a)}
       >
         <strong>
@@ -557,12 +609,18 @@ export function Dispatch({
                 Refresh
               </button>
               {data && people && canManage && (
-                <button onClick={() => open({ kind: "New technician" })}>
+                <button
+                  disabled={filtering}
+                  onClick={() => open({ kind: "New technician" })}
+                >
                   New technician
                 </button>
               )}
               {data && !people && !field && (
-                <button onClick={() => open({ kind: "Schedule visit" })}>
+                <button
+                  disabled={filtering}
+                  onClick={() => open({ kind: "Schedule visit" })}
+                >
                   {modern && !restricted ? "+ Book Job" : "Schedule visit"}
                 </button>
               )}
@@ -718,9 +776,15 @@ export function Dispatch({
           </section>
           {!edit && errorBox}
 
-          {!data && !error && <p role="status">Loading schedule…</p>}
+          {(!data || filtering) && !error && (
+            <p role="status">Loading schedule…</p>
+          )}
           {data && (
-            <>
+            <div
+              inert={filtering}
+              aria-busy={filtering}
+              className="calendar-results"
+            >
               {data.limited && (
                 <p role="alert">
                   Only the first 500 visits are shown. Open a day or filter by
@@ -918,7 +982,7 @@ export function Dispatch({
                   )}
                 </>
               )}
-            </>
+            </div>
           )}
 
           {data && edit && (
@@ -926,7 +990,9 @@ export function Dispatch({
               ref={dialog}
               onChange={(e) => {
                 if (
-                  !e.target.closest(".cb-notes") &&
+                  !e.target.closest(
+                    ".cb-notes, .price-tools[data-editing], .reminders, .reminder-note",
+                  ) &&
                   !e.target.matches('input[type="search"]')
                 )
                   unsaved.current = true;
@@ -948,6 +1014,20 @@ export function Dispatch({
                 </button>
               </div>
               {errorBox}
+              {connection && <p role="status">{connection}</p>}
+              {(error || connection) && (
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={
+                    "/admin/crm/dispatch?day=" +
+                    (v?.day || query.day) +
+                    (v ? "&visit=" + v.id : "")
+                  }
+                >
+                  Check the schedule in a new tab
+                </a>
+              )}
               {busy && <p role="status">Saving…</p>}
               {visitNotice && <p role="status">{visitNotice}</p>}
               {["New technician", "Edit technician"].includes(edit.kind) && (
@@ -1100,6 +1180,42 @@ export function Dispatch({
                     <br />
                     {v.contact}
                   </p>
+                  {modern && v.stage === "SCHEDULED" && (
+                    <p>
+                      Appointment awaiting confirmation. This appointment must
+                      be confirmed before work can begin.{" "}
+                      {field
+                        ? "Contact your dispatcher."
+                        : !v.crew.length
+                          ? "Assign a crew first."
+                          : !v.confirmed
+                            ? "Confirm the service address first."
+                            : v.day + " " + v.time <= local(new Date())
+                              ? "Reschedule for a future time first."
+                              : ""}
+                    </p>
+                  )}
+                  {modern && !field && v.stage === "SCHEDULED" && (
+                    <div className="buttons">
+                      <button
+                        disabled={
+                          busy ||
+                          !v.crew.length ||
+                          !v.confirmed ||
+                          v.day + " " + v.time <= local(new Date())
+                        }
+                        onClick={() =>
+                          open({
+                            kind: "Change status",
+                            visit: v,
+                            status: "CONFIRMED",
+                          })
+                        }
+                      >
+                        Confirm Appointment
+                      </button>
+                    </div>
+                  )}
                   {modern && v.own && (
                     <div className="buttons">
                       {((v.stage === "IN_PROGRESS" &&
@@ -1119,12 +1235,20 @@ export function Dispatch({
                         </button>
                       )}
                       {nextStages[v.stage]
-                        .filter((s) => !["CANCELLED", "NO_SHOW"].includes(s))
+                        .filter(
+                          (s) =>
+                            !["CANCELLED", "NO_SHOW", "CONFIRMED"].includes(s),
+                        )
                         .map((s) => (
                           <button
                             disabled={busy}
                             key={s}
-                            className={s === "PAUSED" ? "plain" : ""}
+                            className={
+                              s === "PAUSED" ||
+                              (v.stage === "CONFIRMED" && s === "ARRIVED")
+                                ? "plain"
+                                : ""
+                            }
                             onClick={() =>
                               open({
                                 kind: "Change status",
@@ -1145,7 +1269,10 @@ export function Dispatch({
                           </button>
                         ))}
                       {v.stage === "COMPLETED" && v.canCloseJob && (
-                        <a href={"/admin/crm/jobs/" + v.jobId + "#closeout"}>
+                        <a
+                          className="primary"
+                          href={"/admin/crm/jobs/" + v.jobId + "#closeout"}
+                        >
                           Review &amp; close job
                         </a>
                       )}
@@ -1162,6 +1289,7 @@ export function Dispatch({
                         Add Note
                       </button>
                       <Pins visit={v.id} notes compose={compose} />
+                      <ReminderPanel visit={v.id} />
                     </>
                   )}
                   {modern &&
@@ -1174,7 +1302,7 @@ export function Dispatch({
                         key={v.id + v.version}
                         jobId={v.jobId}
                         ready={() =>
-                          !unsaved.current ||
+                          !hasChanges() ||
                           confirm(
                             "A saved change requires a fresh checklist. Continue?",
                           )
@@ -1278,6 +1406,7 @@ export function Dispatch({
                             photo: "",
                           }));
                         const report = {
+                          serviceDate: f.get("serviceDate"),
                           results,
                           services: f.getAll("done"),
                           notes: f.get("notes"),
@@ -1356,6 +1485,16 @@ export function Dispatch({
                           </fieldset>
                         ))}
                       <label>
+                        Actual service date (Eastern time)
+                        <input
+                          name="serviceDate"
+                          type="date"
+                          required
+                          max={today()}
+                          defaultValue={edit.correction?.serviceDate}
+                        />
+                      </label>
+                      <label>
                         Work performed
                         <textarea
                           name="notes"
@@ -1415,7 +1554,7 @@ export function Dispatch({
                           maxLength={1000}
                         />
                       </label>
-                      <button disabled={busy}>Complete Field Work</button>
+                      <button disabled={busy}>Submit Report</button>
                     </form>
                   ) : null}
                   {v.own && edit.report && (
@@ -1432,6 +1571,10 @@ export function Dispatch({
                       <h3 id="field-step" tabIndex={-1}>
                         Review your work
                       </h3>
+                      <p>
+                        Actual service date ·{" "}
+                        {edit.report.serviceDate || "Not recorded"}
+                      </p>
                       <p>{edit.report.notes}</p>
                       <p>{edit.report.problems}</p>
                       {edit.report.suggestions.map((r, i) => (
@@ -1520,6 +1663,7 @@ export function Dispatch({
                         </a>
                       )}
                     {nextStages[v.stage]
+                      .filter((s) => !modern || s !== "CONFIRMED")
                       .filter(
                         (s) =>
                           !(modern && v.own) ||

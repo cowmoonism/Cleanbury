@@ -22,6 +22,8 @@ export type Suggestion = {
   photo: string;
 };
 export type Report = {
+  // Absent on earlier revisions. A draft may leave the Eastern date blank.
+  serviceDate?: string;
   results: Answer[];
   services: string[];
   notes: string;
@@ -96,3 +98,16 @@ export const caption = (v: string) =>
         .toLowerCase()
         .replaceAll("_", " ")
         .replace(/^./, (s) => s.toUpperCase());
+
+export function outstandingTasks(templates: Template[], report: Report) {
+  return templates
+    .flatMap((t) => t.items)
+    .filter((item, n) => {
+      const answer = report.results[n];
+      return (
+        (item.required && !answer.result) ||
+        (item.photo && !answer.photo) ||
+        (answer.result && answer.result !== "Done" && !answer.comment.trim())
+      );
+    });
+}
