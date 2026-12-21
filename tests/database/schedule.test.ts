@@ -120,9 +120,21 @@ test("suggestions skip ambiguous and nonexistent times on both Eastern transitio
 test("schedule reviews bind to active visit versions, independently of row order", () => {
   const a = { id: "a", version: 1 },
     b = { id: "b", version: 7 };
-  assert.equal(visitStamp([a, b]), visitStamp([b, a]));
-  assert.notEqual(visitStamp([a, b]), visitStamp([a]));
-  assert.notEqual(visitStamp([a]), visitStamp([{ ...a, version: 2 }]));
+  const job = { property: { addressVersion: 1 }, provisional: { revision: 1 } };
+  assert.equal(visitStamp([a, b], job), visitStamp([b, a], job));
+  assert.notEqual(visitStamp([a, b], job), visitStamp([a], job));
+  assert.notEqual(
+    visitStamp([a], job),
+    visitStamp([{ ...a, version: 2 }], job),
+  );
+  assert.notEqual(
+    visitStamp([], job),
+    visitStamp([], { ...job, property: { addressVersion: 2 } }),
+  );
+  assert.notEqual(
+    visitStamp([], job),
+    visitStamp([], { ...job, provisional: { revision: 2 } }),
+  );
 });
 test("multiple units require an individual quote per unit, preserve floors and forbid stacking a bundle", () => {
   const catalog = [

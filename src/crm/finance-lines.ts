@@ -40,7 +40,13 @@ export type Options = {
     id: string;
     name: string;
     contact: string;
-    properties: { id: string; address: string; region: string }[];
+    stamp: string;
+    properties: {
+      id: string;
+      address: string;
+      region: string;
+      stamp: string;
+    }[];
   }[];
   items: InvoiceItem[];
   recent: string[];

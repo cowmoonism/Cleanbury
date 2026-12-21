@@ -221,6 +221,7 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
       : [];
   const projection = {
     id: true,
+    updatedAt: true,
     firstName: true,
     lastName: true,
     phone: true,
@@ -229,6 +230,7 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
       where: { archivedAt: null },
       select: {
         id: true,
+        updatedAt: true,
         street: true,
         unit: true,
         city: true,
@@ -267,8 +269,10 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
     id: c.id,
     name: fullName(c),
     contact: contact(c),
+    stamp: c.updatedAt.toISOString(),
     properties: c.properties.map((p) => ({
       id: p.id,
+      stamp: p.updatedAt.toISOString(),
       address: address(p),
       region: p.state,
     })),
@@ -408,7 +412,7 @@ function parseLines(raw: string, items: InvoiceItem[], verified: boolean) {
 }
 
 export const composeFields =
-  " kind customer property job revision address region billing due terms notes lines policy fixed rule verified firstName lastName phone email";
+  " kind customer property customerStamp propertyStamp job revision address region billing due terms notes lines policy fixed rule verified firstName lastName phone email";
 export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
   check(
     (b.kind === "INVOICE" || b.kind === "ESTIMATE") && day(b.due) >= today(),
@@ -484,6 +488,11 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
           where: { id: propertyId, customerId, archivedAt: null },
         })
       : null;
+    check(
+      (!b.customerStamp || b.customerStamp === c.updatedAt.toISOString()) &&
+        (!b.propertyStamp || b.propertyStamp === p?.updatedAt.toISOString()),
+      "Contact or property changed. Review the updated record before preparing a new draft.",
+    );
     site = p ? address(p) : safe(b.address, 400);
     region = p?.state || b.region;
     check(

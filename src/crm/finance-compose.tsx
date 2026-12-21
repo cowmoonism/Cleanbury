@@ -218,14 +218,21 @@ export function Composer({
   function selectCustomer(id: string) {
     if (person === id || !o) return;
     if (
-      editedAddress &&
-      !confirm("Change customer and discard the contact and address fields?")
+      (editedAddress || rows.length || (person && dirty)) &&
+      !confirm(
+        "Change customer? Discard all unsaved lines, notes, discounts, terms and address details for this draft.",
+      )
     )
       return;
     const choice = customers.find((c) => c.id === id);
     if (choice && !o.customers.some((c) => c.id === id))
       load({ ...o, customers: [...o.customers, choice] });
     select(id);
+    updateRows([]);
+    setFixed("");
+    setPolicy("");
+    filter("");
+    choose("");
     setTax("");
     place(choice?.properties.length === 1 ? choice.properties[0].id : "");
     locate("");
@@ -273,6 +280,8 @@ export function Composer({
           : {
               customer: person === "new" ? "" : person,
               property,
+              customerStamp: selected?.stamp || "",
+              propertyStamp: site?.stamp || "",
               region: state,
               policy,
               fixed,
@@ -293,6 +302,7 @@ export function Composer({
   }
   return (
     <form
+      key={person + ":" + property}
       className="composer"
       onSubmit={submit}
       onChange={(e) => {
@@ -445,7 +455,18 @@ export function Composer({
                         disabled={!!doc}
                         value={property}
                         onChange={(e) => {
+                          if (
+                            (rows.length || editedAddress) &&
+                            !confirm(
+                              "Switch property and clear this draft’s services, adjustments, terms and notes?",
+                            )
+                          )
+                            return;
                           place(e.target.value);
+                          updateRows([]);
+                          setFixed("");
+                          setPolicy("");
+                          locate("");
                           setTax("");
                         }}
                       >
@@ -801,6 +822,12 @@ export function Composer({
                 {special && (
                   <label className="confirm">
                     <input
+                      key={[
+                        person,
+                        property,
+                        state,
+                        rows.map((r) => r.item).join(","),
+                      ].join(":")}
                       name="verified"
                       type="checkbox"
                       value="yes"

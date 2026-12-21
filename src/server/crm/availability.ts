@@ -82,7 +82,7 @@ async function lookupJobs(tx: Tx, role: string, b: Data) {
           ? (j.provisional as { scope: Data }).scope.access || ""
           : "",
       status: j.stage,
-      expected: visitStamp(j.visits),
+      expected: visitStamp(j.visits, j),
       visits: j.visits.map((v) => ({
         id: v.id,
         start: local(v.start),

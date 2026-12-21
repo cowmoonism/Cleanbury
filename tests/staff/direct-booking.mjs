@@ -237,7 +237,8 @@ export async function directBooking({ origin, owner, page, query }) {
   await crm("clients", { repeat: randomUUID() }, 400);
   const next = async () =>
     (await calendar("jobLookup", { jobId: secondary.jobId })).jobs[0];
-  assert.equal((await next()).instructions, "Use the side gate.");
+  const initialSite = await next();
+  assert.equal(initialSite.instructions, "Use the side gate.");
   assert.match((await next()).service, /× 2/);
   const scoped = { property: secondary.propertyId };
   const pinned = await send("timeline", "add", {
@@ -260,6 +261,7 @@ export async function directBooking({ origin, owner, page, query }) {
   );
   assert.equal(await pins(), false);
   assert.equal((await next()).instructions, "");
+  assert.notEqual((await next()).expected, initialSite.expected);
   assert.ok(
     (await send("timeline", "read", scoped)).rows.some(
       (n) =>

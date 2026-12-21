@@ -186,8 +186,12 @@ async function available(
     );
   }
 }
-export function visitStamp(visits: { id: string; version: number }[]) {
+export function visitStamp(
+  visits: { id: string; version: number }[],
+  job: { property: { addressVersion: number }; provisional: unknown },
+) {
   return createHash("sha256")
+    .update(JSON.stringify([job.property.addressVersion, job.provisional]))
     .update(JSON.stringify(visits.map((v) => v.id + ":" + v.version).sort()))
     .digest("hex");
 }
@@ -675,9 +679,9 @@ export async function writeSchedule(
     });
     requireFree(
       (!existing.length && !b.expected) ||
-        (b.expected === visitStamp(existing) &&
+        (b.expected === visitStamp(existing, job) &&
           (!existing.length || b.additional === "yes")),
-      "Visits changed. Review the current schedule and explicitly choose Add Additional Visit if needed.",
+      "Visit, address or scope changed. Review the current schedule and explicitly choose Add Additional Visit if needed.",
     );
   }
   const changed = !old || +s.start !== +old.start || +s.end !== +old.end;

@@ -514,6 +514,9 @@ export async function financeSuite({
     };
     for (const ctx of [manager, books, tech, dispatch])
       await op(ctx, "compose", standalone, 403);
+    assert.ok(controls.customers[0].stamp);
+    await op(owner, "compose", { ...standalone, customerStamp: "stale" }, 400);
+    await op(owner, "compose", { ...standalone, propertyStamp: "stale" }, 400);
     await op(owner, "compose", { ...standalone, total: "1" }, 400);
     await op(owner, "compose", { ...standalone, job }, 400);
     await op(
