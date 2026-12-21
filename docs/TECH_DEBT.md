@@ -1,5 +1,11 @@
 # Technical debt register
 
+## RC2 release gates
+
+- P1 · Hosted Operations requires scoped grants, a restricted route projection and a separately verified rollback. Existing hosted restrictions remain active.
+- P1 · Finance stays synthetic until legal, tax, numbering and restoration high-water decisions are approved. No independent document transport or delivery acknowledgements exist.
+- P2 · Verify physical printing, device share and human task times before accepting field ergonomics. Track cold browser and database contention independently.
+
 ## Local operations and finance
 
 - TD-047 P1 before issuance. Agree tax basis, business identity, credit/refund handling, numbering and retention. Do not enable commercial documents with the sample policy. The local direct invoice now checks agreement and performance for TD-045.

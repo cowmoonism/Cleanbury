@@ -1,5 +1,9 @@
 # Development roadmap
 
+## RC2 decision sequence
+
+Review Operations A independently. Keep the internal catalog, payments and documents together for a later Finance B decision. Require a separate provider approval for email.
+
 ## Local operations and finance candidate
 
 Validate [v2.2](FINANCE_TESTING.md) with independent owner field trials. Resolve accounting, permission, jurisdiction and device decisions before considering a separate restricted rollout. Hosted finance, sending, vouchers and merchant processing remain deferred.

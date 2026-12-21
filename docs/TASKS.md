@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## RC2 acceptance
+
+Rehearse both profiles and archived document continuity per [the runbook](OPERATIONS_RC2.md). Keep hosted migration, issuance and delivery blocked.
+
 ## Operations v2.2
 
 Run the [owner walkthrough](OWNER_OPERATIONS.md) on a narrow phone with a first-time operator and verify booking recovery, partial payment and re-opening a saved draft. Collect B-04 and B-06 decisions per [release boundaries](FINANCE_DEPLOYMENT.md). Keep marketing analytics in its own review.

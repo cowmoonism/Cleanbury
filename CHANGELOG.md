@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased · 2.2.0 RC2
+
+- Reprice repeat bookings, simplify customer actions and retain active visit context.
+- Separate operations and finance rehearsals. Improve checkout, sample numbering, receipt balances and isolated PDF generation. Record mock delivery retries.
+
 ### Unreleased · 2.2.0 local candidate
 
 - Separate customer availability, service state and balances. Connect scoped notes to customer history, retain revisions and suppress stale site instructions.
