@@ -38,6 +38,7 @@ test("only explicit local tests may enable finance, delivery never connects", as
   assert.ok(financeEnabled(e));
   for (const env of [
     { ...e, APP_ENV: "production" },
+    { ...e, APP_ENV: "development" },
     { ...e, APP_ENV: "staging" },
     { ...e, TEST_OWNER_SCOPE: "yes" },
     { ...e, CRM_RELEASE_PROFILE: "finance" },
