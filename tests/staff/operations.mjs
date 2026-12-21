@@ -68,11 +68,19 @@ export async function operationsSuite({
   const input = (name, p = page) => p.locator('[name="' + name + '"]');
   // The save renders its result before Closeout reloads the job document.
   const closeJob = async (name) => {
-    const [frame] = await Promise.all([
-      page.waitForEvent("framenavigated", (f) => f === page.mainFrame()),
+    // The #closeout fragment can emit a same-document navigation before the reload.
+    const [write] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url() === origin + "/api/crm" &&
+          r.request().method() === "POST" &&
+          r.request().postDataJSON()?.action === "close",
+      ),
+      page.waitForEvent("load"),
       btn(name).click(),
     ]);
-    await frame.waitForLoadState();
+    assert.equal(write.status(), 200);
+    await input("amount").waitFor({ state: "detached" });
     await page.getByRole("heading", { name: "Job progress" }).waitFor();
     assert.equal(await input("amount").count(), 0);
   };
