@@ -474,6 +474,15 @@ export async function cms({
       ).json()
     ).rows.find((r) => r.id === "duct").cells[3];
   assert.match(await catalog(), /220/);
+  const invoiceBeforePublish = async () =>
+    (
+      await query(
+        `SELECT number,total,paid,snapshot FROM "FinanceDoc" WHERE paid=19800 AND snapshot->'lines'->0->>'code'='duct' ORDER BY number`,
+      )
+    ).rows;
+  const priorInvoices = await invoiceBeforePublish();
+  assert.ok(priorInvoices.length);
+  assert.equal(priorInvoices[0].total, 19800);
   await draft(price, { cents: "0" }, 400);
   await draft(price, { cents: "100" }, 400);
   await draft(price, { cents: "22123" });
@@ -491,10 +500,7 @@ export async function cms({
     await query('ALTER TABLE "PublishedSite" DROP CONSTRAINT simulate_failure');
   }
   await step(price, "publish");
-  const frozen = await query(
-    `SELECT total FROM "FinanceDoc" WHERE paid=14800 AND snapshot->'lines'->0->>'code'='duct'`,
-  );
-  assert.equal(frozen.rows[0].total, 19800);
+  assert.deepEqual(await invoiceBeforePublish(), priorInvoices);
   assert.match(await catalog(), /221.23/);
   for (const f of pages) {
     const expected = (

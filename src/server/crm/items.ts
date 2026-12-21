@@ -1,5 +1,5 @@
 import "server-only";
-import {financeEnabled} from "../release.ts";
+import { financeEnabled } from "../release.ts";
 import { randomUUID } from "node:crypto";
 import { type Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
@@ -122,7 +122,7 @@ export async function saveInvoiceItem(
   });
 }
 export async function items(tx: Tx, actor: string, action: string, b: Data) {
-  if (!financeEnabled())throw Error();
+  if (!financeEnabled()) throw Error();
   if (action === "list") {
     fields(b, "");
     return all(tx);

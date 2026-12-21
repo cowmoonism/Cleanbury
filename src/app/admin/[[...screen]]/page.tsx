@@ -1,3 +1,4 @@
+import { reviewPolicy } from "../../../server/crm/finance-policy.ts";
 import { FinanceScope } from "../../../crm/release.tsx";
 import { financeEnabled } from "../../../server/release.ts";
 import { Shell, Home, Lead } from "../../../crm/desk.tsx";
@@ -133,26 +134,46 @@ export default async function Screen({
       </FinanceScope>
     );
   }
-  return (
-    <FinanceScope value={finance}>
-      {await modulePage()}
-    </FinanceScope>
-  );
+  return <FinanceScope value={finance}>{await modulePage()}</FinanceScope>;
   async function modulePage() {
     if (path === "finance" && access(user.role)) {
       const { item, job, tab, customer, new: compose } = await searchParams;
       const valid = (s: unknown) =>
         typeof s === "string" && /^[0-9a-f-]{36}$/.test(s) ? s : "";
       return (
-        <Finance
-          embedded={modern}
-          role={user.role}
-          item={valid(item)}
-          customer={valid(customer)}
-          newDocument={typeof compose === "string" ? compose : ""}
-          job={user.role === "ACCOUNTANT" || item ? "" : valid(job)}
-          tab={typeof tab === "string" ? tab : ""}
-        />
+        <>
+          {user.role === "OWNER" && tab === "settings" && (
+            <details className="card">
+              <summary>Commercial readiness · Live billing disabled</summary>
+              <p>
+                Configured values are samples. Approval requires an owner
+                decision on record. Missing tax policy does not mean zero tax.
+              </p>
+              <dl>
+                {reviewPolicy().map(({ label, state, sample }) => (
+                  <div key={label}>
+                    <dt>
+                      <strong>{label}</strong>
+                    </dt>
+                    <dd>
+                      {state}
+                      {sample && " · " + sample}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+          <Finance
+            embedded={modern}
+            role={user.role}
+            item={valid(item)}
+            customer={valid(customer)}
+            newDocument={typeof compose === "string" ? compose : ""}
+            job={user.role === "ACCOUNTANT" || item ? "" : valid(job)}
+            tab={typeof tab === "string" ? tab : ""}
+          />
+        </>
       );
     }
     if (

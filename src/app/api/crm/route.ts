@@ -119,7 +119,26 @@ export async function POST(req: Request) {
       throw Error();
     if (area === "finance") {
       if (!access(session.user.role)) throw Error();
-      if (action === "pdf" && !(await limit("pdf-" + actor, 12))) throw Error();
+      if (action === "pdf" && !(await limit("pdf-" + actor, 12))) {
+        await audit(
+          staff().db,
+          "finance-pdf",
+          false,
+          actor,
+          target,
+          correlation,
+        );
+        return Response.json(
+          { error: "PDF limit reached. Retry in one minute." },
+          {
+            status: 429,
+            headers: {
+              "Cache-Control": "private, no-store",
+              "Retry-After": "60",
+            },
+          },
+        );
+      }
       if (critical.includes(action)) {
         if (
           data.confirm !== "yes" ||

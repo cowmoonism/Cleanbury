@@ -69,9 +69,17 @@ export function ShareDocument({
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       if (action === "share")
         status("File sharing unavailable. Use the downloaded PDF.");
-    } catch {
+    } catch (error) {
       printTab?.close();
-      status("PDF unavailable. Check your session and try again.");
+      const message = error instanceof Error ? error.message : "";
+      status(
+        [
+          "PDF limit reached. Retry in one minute.",
+          "Another document is printing. Retry in a moment.",
+        ].includes(message)
+          ? message
+          : "PDF unavailable. Check your session and try again.",
+      );
     } finally {
       set(false);
     }
