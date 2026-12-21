@@ -1,5 +1,9 @@
 # Technical debt register
 
+## Operations 2.2 residual risks
+
+The Owner accepts emulation for this narrow release. Physical phones, native app handoffs and user timings still require field validation. Review historical cancellations manually. Unknown authors and actual dates stay unknown. Keep billing disabled pending the separate business and technical gates. Local export and external surveillance depend on the workstation being available.
+
 ## RC3 remaining gates
 
 - P1 · Legacy cancellations and missing author snapshots require manual evidence. Do not infer historical intent or identities.

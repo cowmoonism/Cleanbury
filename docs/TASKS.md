@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## Operations release
+
+Reconcile the 21-migration baseline with the actual ledger, prove recovery and review scoped privileges before merging. Verify a single delivery and the one-hour window before tagging. Follow [the operating procedure](CRM_OPERATIONS_V220.md).
+
 ## RC3 handoff
 
 Reconcile active reminders and site links on a protected restore. Verify the [profile and rollback sequence](OPERATIONS_RC3.md) with the actual restricted grants before an approved rollout. Recheck device usability and measure first document latency separately from sustained traffic.

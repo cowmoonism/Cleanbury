@@ -1,5 +1,9 @@
 # Development roadmap
 
+## Operations milestone
+
+The Owner authorized the gated Operations rollout. Track its status in [the release record](OPERATIONS_RELEASE_RECORD.md). Keep Finance and marketing analytics separate.
+
 ## RC3 release sequence
 
 Evaluate [Operations 2.2](OPERATIONS_RC3.md) for a separate Owner decision. Keep commercial Finance 2.3 isolated until the accounting, delivery, performance and recovery gates are cleared.
