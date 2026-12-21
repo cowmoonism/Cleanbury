@@ -17,7 +17,13 @@ import {
   disabledTransport,
 } from "../../src/server/crm/document-delivery.ts";
 import { financeEnabled } from "../../src/server/release.ts";
-import { pdfFilename } from "../../src/crm/finance.ts";
+import { confirmServiceDays } from "../../src/server/crm/finance-compose.ts";
+import {
+  receiptState,
+  serviceLabel,
+  type Payment,
+  pdfFilename,
+} from "../../src/crm/finance.ts";
 test("Eastern series changes at local midnight, filenames contain only the public number", () => {
   const end = new Date("2027-01-01T04:59:59Z"),
     start = new Date("2027-01-01T05:00:00Z");
@@ -202,4 +208,122 @@ test("Quarantine denies stale, missing, infected, unknown, malformed and oversiz
     Blocked,
   );
   await assert.rejects(scan(new Uint8Array(6 * 1024 * 1024 + 1)), Blocked);
+});
+
+const payment = (
+  id: string,
+  amount: number,
+  totalPaid: number,
+  original: string | null = null,
+  kind = original ? "REFUND" : "PAYMENT",
+): Payment => ({
+  id,
+  amount,
+  kind,
+  totalPaid,
+  original,
+  number: "RCT-" + id,
+  day: "2026-12-21",
+  method: "Cash",
+  reference: "PRIVATE",
+  actor: "PRIVATE",
+  note: "PRIVATE",
+  at: "2026-12-21T15:00:00Z",
+});
+test("An earlier payment refund explains a later historical receipt, including repayments and void", () => {
+  const a = payment("1", 4900, 4900),
+    b = payment("2", 5000, 9900);
+  const payments = [a, b, payment("3", 2500, 7400, a.id)];
+  const d = { state: "ISSUED", total: 9900, paid: 7400, payments };
+  const r = receiptState(d, b);
+  assert.equal(r.paid, 9900);
+  assert.equal(r.net, 5000);
+  assert.equal(r.balance, 2500);
+  assert.equal(r.status, "PAYMENT RECEIVED");
+  assert.match(r.changes[0], /Refund \$25.00 · against RCT-1/);
+  assert.equal(receiptState(d, a).status, "PARTIALLY REFUNDED");
+  payments.push(payment("4", 2400, 5000, a.id), payment("5", 5000, 0, b.id));
+  d.paid = 0;
+  for (const p of [a, b]) {
+    const state = receiptState(d, p);
+    assert.equal(state.net, 0);
+    assert.equal(state.status, "REFUNDED IN FULL");
+    assert.equal(state.balance, 9900);
+    assert.equal(state.refunded, p.amount);
+  }
+  const voided = receiptState({ ...d, state: "VOID" }, b);
+  assert.equal(voided.balance, 0);
+  assert.match(voided.changes.at(-1)!, /voided separately/);
+  payments.push(payment("6", 2500, 2500));
+  d.paid = 2500;
+  assert.equal(receiptState(d, b).balance, 7400);
+  payments.push(payment("7", 7400, 9900));
+  d.paid = 9900;
+  const repaid = receiptState(d, b);
+  assert.equal(repaid.balance, 0);
+  assert.equal(repaid.paid, 9900);
+  assert.equal(repaid.status, "REFUNDED IN FULL");
+  assert.doesNotMatch(JSON.stringify(repaid), /PRIVATE/);
+});
+test("A partial refund followed by a reversal explains both adjustments", () => {
+  const a = payment("1", 10000, 10000);
+  const d = {
+    paid: 0,
+    total: 10000,
+    state: "ISSUED",
+    payments: [
+      a,
+      payment("2", 1000, 9000, a.id),
+      payment("3", 9000, 0, a.id, "REVERSAL"),
+    ],
+  };
+  const r = receiptState(d, a);
+  assert.equal(r.status, "REVERSED");
+  assert.equal(r.refunded, 1000);
+  assert.equal(r.reversed, 9000);
+  assert.equal(r.net, 0);
+  assert.equal(r.changes.length, 2);
+  assert.throws(() => receiptState(d, d.payments[1]));
+});
+test("Service dates stay explicit across DST, separate visits, late reports and historical gaps", () => {
+  const visits = [
+    {
+      visit: "a",
+      scheduled: "2026-03-08",
+      reported: "2026-03-07",
+      services: ["duct"],
+    },
+    { visit: "b", scheduled: "2026-11-01", reported: "", services: ["dryer"] },
+  ];
+  const dates = JSON.stringify(["2026-03-07", "2026-11-01"]);
+  const now = "2026-12-22";
+  assert.throws(() => confirmServiceDays(visits, dates, "", now));
+  for (const raw of [
+    "[]",
+    "bad",
+    JSON.stringify(["2026-02-31", "2026-11-01"]),
+    JSON.stringify(["2026-03-08", "2027-11-01"]),
+  ])
+    assert.throws(() => confirmServiceDays(visits, raw, "evidence", now));
+  const days = confirmServiceDays(
+    visits,
+    dates,
+    "Owner verified both visits",
+    now,
+  );
+  assert.equal(days[1].reported, "");
+  assert.equal(days[1].date, "2026-11-01");
+  assert.equal(
+    serviceLabel({ serviceDays: days }),
+    "Service dates · 2026-03-07, 2026-11-01",
+  );
+  assert.match(serviceLabel({ serviceDate: "2026-12-21" }), /unconfirmed/);
+  const corrected = confirmServiceDays(
+    visits,
+    JSON.stringify(["2026-03-08", "2026-11-01"]),
+    "corrected",
+    now,
+  );
+  assert.equal(corrected[0].reported, "2026-03-07");
+  assert.equal(corrected[0].date, "2026-03-08");
 });

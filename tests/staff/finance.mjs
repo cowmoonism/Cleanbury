@@ -42,7 +42,16 @@ export async function financeSuite({
     op(
       ctx,
       action,
-      { ...base(), ...step, id: d.id, version: String(d.version), ...data },
+      {
+        ...base(),
+        ...step,
+        id: d.id,
+        version: String(d.version),
+        ...(["issue", "issuePay"].includes(action)
+          ? { reviewStamp: d.review?.stamp }
+          : {}),
+        ...data,
+      },
       code,
     );
   const submit = (d) =>
@@ -61,6 +70,7 @@ export async function financeSuite({
     },
   ]);
   const draft = {
+    scopeStamp: opts.scopeStamp,
     job,
     due,
     terms,
@@ -89,6 +99,7 @@ export async function financeSuite({
     { ...draft, ...base(), policy: "Senior + Veteran" },
     400,
   );
+  await op(manager, "create", { ...draft, ...base(), scopeStamp: "" }, 409);
   const doc = await op(manager, "create", { ...draft, ...base() });
   await op(books, "detail", doc, 403);
   await op(tech, "pdf", doc, 403);
@@ -118,6 +129,7 @@ export async function financeSuite({
   await op(manager, "revise", {
     ...base(),
     ...stress,
+    scopeStamp: opts.scopeStamp,
     version: "1",
     lines,
     terms,
@@ -153,11 +165,13 @@ export async function financeSuite({
   console.log("PASS finance estimate, pricing, expiry and approval");
   return async () => {
     const options = await op(manager, "options", { job });
+    draft.scopeStamp = options.scopeStamp;
     const recommendation = options.suggestions[0].key;
     const proposal = () =>
       op(manager, "create", {
         ...base(),
         job,
+        scopeStamp: options.scopeStamp,
         due,
         terms,
         lines: JSON.stringify([
@@ -174,6 +188,7 @@ export async function financeSuite({
     await move(owner, await read(extra.id), "approve");
     await move(manager, await read(extra.id), "accept");
     assert.ok((await op(manager, "options", { job })).codes.includes("deep"));
+    draft.scopeStamp = (await op(manager, "options", { job })).scopeStamp;
     const dupe = await op(manager, "create", { ...draft, ...base() });
     await submit(await read(dupe.id));
     await move(owner, await read(dupe.id), "approve");
@@ -186,6 +201,7 @@ export async function financeSuite({
             ...base(),
             version: String(d.version),
             id: d.id,
+            ...(action === "issue" ? { reviewStamp: d.review?.stamp } : {}),
             ...values,
           }),
         ),
@@ -374,12 +390,63 @@ export async function financeSuite({
     assert.ok(receiptText.includes(paid.payments[1].number));
     assert.match(receiptText, /\$148\.00/);
     assert.match(receiptText, /Balance at receipt \$0\.00/);
+    assert.match(receiptText, /Refund \$5\.00/);
+    assert.match(receiptText, /Reversal \$45\.00/);
+    assert.ok(receiptText.includes(paid.payments[0].number));
     assert.match(receiptText, /Current balance \$50\.00/);
     assert.doesNotMatch(
       receiptText,
       /Recorded by|Accountant|TEST-TWO|AUTO-|Owner|Internal note/,
     );
-    await customerReceipt.getByRole("button", { name: "Close" }).click();
+    await page.setViewportSize({ width: 390, height: 740 });
+    const beforeRetry = (await read(inv)).payments;
+    const failure = customerReceipt.locator(".pdf-feedback");
+    const retry = customerReceipt.getByRole("button", { name: /^Retry/ });
+    const cases = [
+      [500, /generation failed/],
+      [401, /Session expired/],
+      [403, /Permission denied/],
+      [0, /Network unavailable/],
+      [429, /service is busy/],
+    ];
+    await page.route("**/api/crm", async (route) => {
+      const data = route.request().postDataJSON();
+      if (data?.action !== "pdf" || !cases.length) return route.continue();
+      const [status] = cases.shift();
+      if (!status) return route.abort("internetdisconnected");
+      await route.fulfill({
+        status,
+        headers: { "Retry-After": "1" },
+        body: "INTERNAL_EXCEPTION",
+      });
+    });
+    for (const [status, pattern] of [...cases]) {
+      if (status === 500)
+        await customerReceipt
+          .getByRole("button", { name: /Preview PDF/ })
+          .click();
+      else await retry.click();
+      await failure.filter({ hasText: pattern }).waitFor();
+      assert.doesNotMatch(await failure.innerText(), /INTERNAL_EXCEPTION/);
+      await page.waitForFunction(() =>
+        globalThis.document.activeElement?.classList.contains("pdf-feedback"),
+      );
+      assert.ok(
+        await failure.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return b.top >= 0 && b.bottom < globalThis.innerHeight - 48;
+        }),
+      );
+      if (status === 429) assert.ok(await retry.isDisabled());
+    }
+    await retry.click();
+    await customerReceipt.getByText("PDF ready for review.").waitFor();
+    await page.unroute("**/api/crm");
+    assert.deepEqual((await read(inv)).payments, beforeRetry);
+    await customerReceipt
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await page.setViewportSize({ width: 1440, height: 940 });
     await shot(
       "/admin/finance?job=" + job,
       "fieldset,button:has-text('Add service')",
@@ -409,11 +476,23 @@ export async function financeSuite({
     assert.equal((await read(corrected.id)).source.id, dueDoc.id);
     const previous = await read(inv);
     assert.equal(previous.paid, 14800);
-    await move(owner, previous, "refund", {
+    const returned = {
+      ...base(),
+      ...step,
+      id: previous.id,
+      version: String(previous.version),
       amount: "148.00",
       day: todayET,
       original: paid.payments[1].id,
-    });
+    };
+    const attempts = await Promise.all(
+      [returned, { ...returned, ...base() }].map(async (data) => ({
+        data,
+        result: await send(owner, "refund", data),
+      })),
+    );
+    assert.deepEqual(attempts.map((x) => x.result.status()).sort(), [200, 409]);
+    await op(owner, "refund", attempts.find((x) => x.result.ok()).data);
     const zero = await read(inv);
     assert.equal(zero.paid, 0);
     assert.equal(zero.payments.length, 5);
@@ -488,6 +567,7 @@ export async function financeSuite({
       await op(ctx, "options", { mode: "compose" }, 403);
     const dryer = {
       item: "dryer",
+      priceRevision: controls.items.find((i) => i.id === "dryer").priceRevision,
       version: "1",
       qty: "1",
       price: "99.00",
@@ -503,6 +583,7 @@ export async function financeSuite({
     const standalone = {
       ...base(),
       customer,
+      customerStamp: controls.customers[0].stamp,
       due,
       terms,
       kind: "INVOICE",
@@ -515,8 +596,18 @@ export async function financeSuite({
     for (const ctx of [manager, books, tech, dispatch])
       await op(ctx, "compose", standalone, 403);
     assert.ok(controls.customers[0].stamp);
-    await op(owner, "compose", { ...standalone, customerStamp: "stale" }, 400);
-    await op(owner, "compose", { ...standalone, propertyStamp: "stale" }, 400);
+    for (const customerStamp of ["", "stale"])
+      await op(owner, "compose", { ...standalone, customerStamp }, 409);
+    await op(
+      owner,
+      "compose",
+      {
+        ...standalone,
+        lines: JSON.stringify([{ ...dryer, priceRevision: "" }]),
+      },
+      409,
+    );
+    await op(owner, "compose", { ...standalone, propertyStamp: "stale" }, 409);
     await op(owner, "compose", { ...standalone, total: "1" }, 400);
     await op(owner, "compose", { ...standalone, job }, 400);
     await op(
@@ -558,7 +649,7 @@ export async function financeSuite({
     await op(owner, "compose", { ...standalone, fixed: "15.00" }, 400);
     const standaloneId = await op(owner, "compose", standalone);
     assert.deepEqual(await op(owner, "compose", standalone), standaloneId);
-    const draftInvoice = await read(standaloneId.id);
+    let draftInvoice = await read(standaloneId.id);
     assert.equal(draftInvoice.jobId, null);
     assert.equal(draftInvoice.total, 9023);
     assert.equal(draftInvoice.snapshot.bps, null);
@@ -585,6 +676,32 @@ export async function financeSuite({
       rule: tax.id,
     });
     assert.equal((await read(estimate.id)).total, 9474);
+    await move(owner, draftInvoice, "issue", { reviewStamp: "" }, 409);
+    // A second writer commits contact edits while the first tab retains the draft.
+    const original = (
+      await query('SELECT email, phone FROM "Customer" WHERE id=$1', [customer])
+    ).rows[0];
+    const changeContact = (email, phone) =>
+      query(
+        'UPDATE "Customer" SET email=$2, phone=$3,"updatedAt"=clock_timestamp() WHERE id=$1',
+        [customer, email, phone],
+      );
+    try {
+      await changeContact(
+        original.email,
+        original.phone === "+12025550192" ? "+12025550193" : "+12025550192",
+      );
+      await op(owner, "compose", { ...standalone, ...base() }, 409);
+      await move(owner, draftInvoice, "issue", {}, 409);
+      const stale = await read(standaloneId.id);
+      assert.equal(stale.review.changed, true);
+      assert.deepEqual(stale.snapshot, draftInvoice.snapshot);
+      await move(owner, stale, "issue", {}, 400);
+    } finally {
+      await changeContact(original.email, original.phone);
+    }
+    draftInvoice = await read(standaloneId.id);
+    assert.equal(draftInvoice.review.changed, false);
     const payment = { ...base(), day: todayET, amount: "15", method: "Zelle" };
     await move(
       owner,
@@ -617,6 +734,7 @@ export async function financeSuite({
     assert.equal(receipts.rows[0].parent, partialInvoice.number);
     assert.match(receipts.rows[0].actor, / · Owner$/);
     const mock = {
+      recipientStamp: partialInvoice.recipientStamp,
       recipientReviewed: "yes",
       recipient:
         partialInvoice.snapshot.contact
@@ -627,6 +745,7 @@ export async function financeSuite({
       version: String(partialInvoice.version),
       payment: partialInvoice.payments[0].id,
     };
+    await op(owner, "mock", { ...mock, recipientStamp: "stale" }, 409);
     await op(owner, "mock", { ...mock, recipientReviewed: "" }, 400);
     await op(
       owner,
@@ -642,8 +761,38 @@ export async function financeSuite({
     assert.equal((await drain()).state, "SIMULATED");
     assert.equal((await drain()).state, "SIMULATED");
     await op(owner, "mock", { ...mock, ...base() }, 400);
-    await op(owner, "resend", { ...mock, ...base(), previous: "1" });
+    const resend = { ...mock, ...base(), previous: "1" };
+    await op(owner, "resend", resend);
+    const cancellation = { requestKey: resend.requestKey };
+    await op(tech, "cancelMock", cancellation, 403);
+    assert.equal(
+      (await op(owner, "cancelMock", cancellation)).state,
+      "CANCELLED",
+    );
+    assert.equal(
+      (await op(owner, "processMock", cancellation)).state,
+      "CANCELLED",
+    );
     assert.equal((await read(standaloneId.id)).deliveries.length, 2);
+    const queued = { ...mock, ...base(), previous: "2" };
+    await op(owner, "resend", queued);
+    try {
+      const email = randomUUID() + "@example.invalid";
+      await changeContact(email, original.phone);
+      await op(owner, "resend", { ...mock, ...base(), previous: "3" }, 409);
+      assert.equal(
+        (await op(owner, "processMock", { requestKey: queued.requestKey }))
+          .state,
+        "SUPERSEDED",
+      );
+      const updated = await read(standaloneId.id);
+      assert.equal(updated.recipient, email);
+      assert.notEqual(updated.recipientStamp, partialInvoice.recipientStamp);
+      assert.deepEqual(updated.snapshot, partialInvoice.snapshot);
+      assert.deepEqual(updated.payments, partialInvoice.payments);
+    } finally {
+      await changeContact(original.email, original.phone);
+    }
     await move(owner, partialInvoice, "pay", {
       day: todayET,
       amount: "75.23",

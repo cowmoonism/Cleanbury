@@ -415,6 +415,9 @@ try {
       "revise",
       "perform",
       "callback",
+      "reminders",
+      "reminderTargets",
+      "remind",
     ]) {
       const response = await c.post(origin + "/api/crm", {
         headers: { origin },
@@ -765,6 +768,7 @@ try {
   console.log("PASS recovery after key rotation and restart");
   await stop();
   env.OWNER_OPERATOR = "enabled";
+  delete env.CRM_RELEASE_PROFILE;
   env.TEST_OWNER_SCOPE = "yes";
   await query(readFileSync("prisma/launch-access.sql", "utf8"));
   await start();
@@ -922,6 +926,7 @@ try {
   );
   delete env.OWNER_DESK_SCOPE;
   delete env.TEST_OWNER_SCOPE;
+  env.CRM_RELEASE_PROFILE = "finance-test";
   env.CRM_V2 = "enabled";
   env.WEBSITE_V2 = "enabled";
   for (const file of ["crm", "notification", "cms"])
@@ -937,9 +942,88 @@ try {
     query,
     pid: server.pid,
   });
+  // Reuse the exact hosted allowlist with the synthetic Owner and constrained grants.
+  await stop();
+  env.TEST_OWNER_SCOPE = "yes";
+  env.OWNER_DESK_SCOPE = "manual";
+  env.CRM_RELEASE_PROFILE = "operations";
+  for (const script of [
+    "launch",
+    "owner-compat",
+    "owner-desk",
+    "website-attribution",
+    "hosted-operations",
+    "operations",
+  ])
+    await query(readFileSync("prisma/" + script + "-access.sql", "utf8"));
+  await start();
+  for (const area of ["finance", "items"])
+    for (const action of [
+      "list",
+      "detail",
+      "compose",
+      "issue",
+      "issuePay",
+      "pay",
+      "pdf",
+      "refund",
+      "mock",
+      "processMock",
+      "save",
+      "options",
+      "correct",
+      "void",
+      "reverse",
+    ])
+      await scoped(area, action, 403);
+  for (const path of [
+    "/admin/field",
+    "/admin/finance",
+    "/admin/settings/users",
+    "/admin/crm/website",
+  ])
+    await pageStatus(rotated, path, 404);
+  for (const area of [
+    "customers",
+    "properties",
+    "leads",
+    "jobs",
+    "dashboard",
+    "notifications",
+    "catalog",
+    "dispatch",
+  ]) {
+    const response = await scoped(area, "read", 200);
+    assert.doesNotMatch(
+      JSON.stringify(response),
+      /"(finance|invoices|outstanding|balance|payments|receipt|taxId)":/i,
+    );
+  }
+  await scoped("operations", "overview", 200);
+  console.log(
+    "PASS hosted Owner Operations scoped access with 30 financial denials and no billing projection",
+  );
   await (
     await import("./direct-booking.mjs")
   ).directBooking({ origin, owner: rotated, page: testPage, query });
+  await stop();
+  env.CRM_RELEASE_PROFILE = "recovery";
+  await query(readFileSync("prisma/recovery-access.sql", "utf8"));
+  await start();
+  await scoped("customers", "read", 200);
+  await scoped("operations", "overview", 200);
+  for (const [area, action] of [
+    ["operations", "direct"],
+    ["operations", "contact"],
+    ["timeline", "add"],
+    ["leads", "edit"],
+    ["dispatch", "book"],
+    ["notifications", "retry"],
+  ])
+    await scoped(area, action, 403);
+  console.log(
+    "PASS recovery CRM read with write denials at route and database",
+  );
   await testUI.close();
   assert.ok(
     !log.includes(password) &&

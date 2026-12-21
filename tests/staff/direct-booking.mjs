@@ -400,4 +400,17 @@ export async function directBooking({ origin, owner, page, query }) {
   console.log(
     "PASS customer profile to calendar, mobile conflict recovery, confirmation and selected visit",
   );
+  await (
+    await import("./operations-profile.mjs")
+  ).operationsDay({
+    send,
+    crm,
+    page,
+    query,
+    person,
+    team,
+    day,
+    origin,
+    offers,
+  });
 }

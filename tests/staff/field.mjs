@@ -1,5 +1,6 @@
 import { financeSuite } from "./finance.mjs";
 import { fieldNotes } from "./timeline.mjs";
+import { add, today } from "../../src/crm/time.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -187,23 +188,58 @@ export async function fieldSuite({
   await act(tech, "picture", { ...get, expires: "0" }, 403);
   await act(owner, "picture", get, 403);
   await moveAway(v.version);
+  await btn(page, "On My Way");
+  await page.getByText(/Access changed/).waitFor();
+  assert.equal(await page.locator(".next-step").count(), 0);
   await verifyRevoked();
   await act(tech, "detail", { id }, 403);
   await act(tech, "picture", get, 403);
   assert.equal((await upload(raw, v.version)).status(), 403);
   await moveBack(v.version + 1);
-  let version = v.version + 2;
-  const transition = async (status, ctx = tech, expected = 200) =>
-    op(ctx, "transition", { id, status, version: String(version++) }, expected);
-  await transition("CONFIRMED", dispatch);
-  for (const status of [
-    "EN_ROUTE",
-    "ARRIVED",
-    "IN_PROGRESS",
-    "PAUSED",
-    "IN_PROGRESS",
-  ])
-    await transition(status);
+  await page.reload();
+  await page.getByText("Appointment awaiting confirmation").waitFor();
+  await page.getByText("Contact Dispatcher").click();
+  await page.getByText(/Ask your dispatcher/).waitFor();
+  await shot(page, "confirmation");
+  assert.equal(
+    await page.getByRole("button", { name: "On My Way" }).count(),
+    0,
+  );
+  const confirm = { id, status: "CONFIRMED", version: String(v.version + 2) };
+  await op(tech, "transition", confirm, 403);
+  await op(dispatch, "transition", confirm);
+  await btn(page, "Check confirmation");
+  const travel = page.getByRole("button", { name: "On My Way", exact: true });
+  await travel.waitFor();
+  assert.ok(
+    await travel.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return (
+        box.top >= 0 &&
+        box.bottom < globalThis.innerHeight &&
+        el.contains(
+          document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          ),
+        )
+      );
+    }),
+  );
+  for (const [label, stage] of [
+    ["On My Way", "EN_ROUTE"],
+    ["Arrived", "ARRIVED"],
+    ["Start Work", "IN_PROGRESS"],
+    ["Pause Work", "PAUSED"],
+    ["Resume Work", "IN_PROGRESS"],
+  ]) {
+    await btn(page, label);
+    await page.locator(".field .body:not([disabled])").waitFor();
+    assert.equal((await detail()).stage, stage);
+    assert.equal(await page.locator(".next-step").count(), 1);
+  }
+  const version = v.version + 8;
+  assert.equal((await detail()).version, version);
   for (const ctx of [tech, owner, dispatch])
     await op(
       ctx,
@@ -255,13 +291,14 @@ export async function fieldSuite({
   await page.getByText("Private photo saved").waitFor();
   await page.locator("figure img").nth(1).waitFor();
   await shot(page, "photos");
-  await btn(page, "Checklist");
+  await btn(page, "Complete Checklist");
   const controls = page.getByRole("combobox", { name: "Result", exact: true });
   await controls.first().waitFor();
   assert.equal(await controls.count(), base.report.results.length);
   for (const el of await controls.all()) await el.selectOption("Done");
   await shot(page, "checklist");
-  await btn(page, "Report");
+  await btn(page, "Continue to report →");
+  await page.getByLabel("Actual service date").fill(add(today(), -1));
   await page.getByRole("checkbox").first().check();
   await page
     .getByLabel("Technician comments")
@@ -276,10 +313,18 @@ export async function fieldSuite({
   await btn(page, "Save draft");
   await page.getByText("Draft saved").waitFor();
   await shot(page, "report");
-  await btn(page, "Submit for review");
+  await page.reload();
+  await btn(page, "Report");
+  assert.equal(
+    await page.getByLabel("Technician comments").inputValue(),
+    "Synthetic visit complete.",
+  );
+  await btn(page, "Submit Report");
   await page.getByText("Report submitted for review").waitFor();
+  await page.getByText("Awaiting Approval").waitFor();
   const submitted = await detail();
   assert.equal(submitted.stage, "SUBMITTED");
+  assert.equal(submitted.report.serviceDate, add(today(), -1));
   const review = {
     id,
     version: String(submitted.version),

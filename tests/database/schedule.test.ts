@@ -1,6 +1,56 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { instant, period, local, hours } from "../../src/crm/time.ts";
+import { reminderChange, reviewDecisions } from "../../src/crm/reminders.ts";
+test("Conversion keeps each open promise unless the entire reviewed set is current", () => {
+  const rows = [
+    { id: "first", version: 4 },
+    { id: "second", version: 2 },
+  ];
+  const defaults = rows.map((c) => ({ ...c, mode: "Keep" }));
+  assert.deepEqual(reviewDecisions(undefined, rows), defaults);
+  const next = [
+    { ...rows[1], mode: "Complete" },
+    { ...rows[0], mode: "Reschedule", day: "2028-06-06", time: "10:00" },
+  ];
+  assert.deepEqual(reviewDecisions(JSON.stringify(next), rows), next);
+  for (const list of [
+    [],
+    [next[1], next[1]],
+    [next[1], { ...next[0], version: 1 }],
+    [next[1], { ...next[0], id: "other" }],
+    [next[1], { ...next[0], mode: "Snooze" }],
+    [next[1], { ...next[0], actor: "fake" }],
+  ])
+    assert.equal(reviewDecisions(JSON.stringify(list), rows), null);
+  assert.equal(reviewDecisions("bad", rows), null);
+});
+test("Reminder dates reject DST gaps, folds, invalid and past times while snoozing uses elapsed time", () => {
+  const now = Date.parse("2026-02-01T14:00Z");
+  const due = new Date("2026-03-08T06:55Z");
+  for (const [day, time] of [
+    ["2026-03-08", "02:30"],
+    ["2026-11-01", "01:15"],
+    ["2026-02-29", "12:00"],
+    ["2026-02-01", "09:00"],
+  ])
+    assert.equal(reminderChange("Reschedule", due, day, time, now), null);
+  assert.deepEqual(reminderChange("Keep", due, "", "", now), {});
+  assert.deepEqual(reminderChange("Cancel", due, "", "", now), {
+    state: "Cancelled",
+  });
+  assert.deepEqual(reminderChange("Complete", due, "", "", now), {
+    state: "Completed",
+  });
+  assert.deepEqual(reminderChange("Snooze", due, "", "", now), {
+    state: "Snoozed",
+    due: new Date("2026-03-08T07:10Z"),
+  });
+  assert.deepEqual(
+    reminderChange("Reschedule", due, "2026-12-22", "11:00", now),
+    { state: "Open", due: new Date("2026-12-22T16:00Z") },
+  );
+});
 test("New York civil dates reject gaps and folds on any device", () => {
   assert.equal(instant("2026-03-08", "02:30"), null);
   assert.equal(instant("2026-11-01", "01:15"), null);

@@ -25,7 +25,13 @@ export async function settlement({ owner, origin, job, password, page }) {
   const fin = (action, data, status) => send("finance", action, data, status);
   const item = (action, data, status) => send("items", action, data, status);
   const reason = "Synthetic settlement";
+  const options = (await fin("options", { mode: "compose", job })).job;
   const draft = {
+    revision: String(options.revision),
+    customerStamp: options.customerStamp,
+    propertyStamp: options.propertyStamp,
+    jobStamp: options.jobStamp,
+    serviceDays: JSON.stringify(options.serviceDays.map((v) => v.reported)),
     kind: "INVOICE",
     job,
     due: add(today(), 14),
@@ -33,6 +39,23 @@ export async function settlement({ owner, origin, job, password, page }) {
     terms: "Test only. Do not pay.",
     requestKey: randomUUID(),
   };
+  for (const key of ["revision", "customerStamp", "propertyStamp", "jobStamp"])
+    await fin("compose", { ...draft, [key]: "" }, 409);
+  await fin("compose", { ...draft, serviceDays: "[]" }, 400);
+  assert.ok(options.serviceDays.length);
+  const manual = options.serviceDays.map((v) => add(v.reported, -1));
+  await fin("compose", { ...draft, serviceDays: JSON.stringify(manual) }, 400);
+  await fin(
+    "compose",
+    {
+      ...draft,
+      serviceDays: JSON.stringify(
+        options.serviceDays.map(() => add(today(), 1)),
+      ),
+      dateReason: "Future day",
+    },
+    400,
+  );
   const [first, second] = await Promise.all([
     fin("compose", draft),
     fin("compose", draft),
@@ -40,6 +63,17 @@ export async function settlement({ owner, origin, job, password, page }) {
   assert.deepEqual(first, second);
   await fin("compose", { ...draft, requestKey: randomUUID() }, 400);
   const d = await fin("detail", first);
+  assert.deepEqual(
+    d.snapshot.serviceDays.map((v) => v.date),
+    options.serviceDays.map((v) => v.reported),
+  );
+  assert.equal(
+    d.snapshot.serviceDate,
+    options.serviceDays
+      .map((v) => v.reported)
+      .sort()
+      .at(-1),
+  );
   assert.match(d.snapshot.serviceDate, /^\d{4}-\d\d-\d\d$/);
   assert.equal(
     (await fin("list", { tab: "Invoices", job })).jobAction.invoice,
@@ -66,6 +100,7 @@ export async function settlement({ owner, origin, job, password, page }) {
     ...first,
     version: String(d.version),
     confirm: "yes",
+    reviewStamp: d.review.stamp,
     password,
     reason,
     requestKey: randomUUID(),
@@ -73,6 +108,7 @@ export async function settlement({ owner, origin, job, password, page }) {
     method: "Cash",
     amount: "314.00",
   };
+  await fin("issuePay", { ...step, reviewStamp: "stale" }, 409);
   await fin("issuePay", step);
   await fin("issuePay", step);
   const paid = await fin("detail", first);
@@ -113,6 +149,7 @@ export async function settlement({ owner, origin, job, password, page }) {
   const sale = {
     kind: "INVOICE",
     customer: d.customerId,
+    customerStamp: options.customerStamp,
     due: d.due,
     reason,
     terms: d.snapshot.terms,

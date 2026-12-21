@@ -19,7 +19,12 @@ export async function customerTimeline({
   const summary = (await op("customers", "read", { id: customer }))
     .summaries[0];
   assert.equal(summary.properties, 2);
-  assert.ok(summary.jobs > 0 && summary.last);
+  assert.ok(summary.jobs > 0 && summary.completed);
+  assert.equal(
+    summary.last,
+    null,
+    "A manual close without a field service date cannot supply a last visit date.",
+  );
   assert.equal(summary.finance.status, "No Invoices");
   const secondary = (
     await query('SELECT id FROM "Property" WHERE "customerId"=$1 AND id<>$2', [
@@ -31,7 +36,10 @@ export async function customerTimeline({
   assert.ok(
     prior.rows.some(
       (n) =>
-        n.lead === lead && n.body.includes("Confirm access") && n.role === null,
+        n.lead === lead &&
+        n.body.includes("Confirm access") &&
+        n.role === "OWNER" &&
+        n.author,
     ),
   );
   const input = {
@@ -111,6 +119,39 @@ export async function customerTimeline({
     ["archive", "pin", "unpin", "edit", "add"],
   );
   assert.equal(changes.at(-1).body, input.body);
+  assert.ok(
+    changes.every((c) => c.role === "OWNER" && c.author === changes[0].author),
+  );
+  const {
+    rows: [writer],
+  } = await query(
+    `SELECT u.id,u.name FROM "User" u JOIN "TeamNoteRevision" r ON r.actor=u.id WHERE r."noteId"=$1 AND r.version=1`,
+    [id],
+  );
+  try {
+    await query(
+      `UPDATE "User" SET name='Synthetic renamed staff member' WHERE id=$1`,
+      [writer.id],
+    );
+    assert.deepEqual((await api("history", { id })).changes, changes);
+    const renamed = await api("read", { customer, q: "Confirm access" });
+    assert.ok(
+      renamed.rows.some(
+        (row) =>
+          row.lead === lead &&
+          row.author === writer.name &&
+          row.role === "OWNER",
+      ),
+    );
+  } finally {
+    await query(`UPDATE "User" SET name=$2 WHERE id=$1`, [
+      writer.id,
+      writer.name,
+    ]);
+  }
+  console.log(
+    "PASS archived team notes and record notes retain original author and role after rename",
+  );
   const original = (await op("customers", "read", { id: archived })).fields;
   await op("customers", "restore", { id: archived, version: original.version });
   await op(
@@ -334,8 +375,38 @@ export async function fieldNotes({
       (n) => n.noteId === secret.id,
     ),
   );
+  const {
+    rows: [employee],
+  } = await query(
+    `SELECT u.id,u.name,u.role,u.enabled FROM "User" u JOIN "TeamNoteRevision" r ON u.id=r.actor WHERE r."noteId"=$1 AND r.version=1`,
+    [office.id],
+  );
+  try {
+    await query(
+      `UPDATE "User" SET name='Renamed synthetic dispatcher',role='MANAGER',enabled=false WHERE id=$1`,
+      [employee.id],
+    );
+    const historical = await api(owner, "read", {
+      customer,
+      q: "Office private fixture",
+      role: "DISPATCHER",
+    });
+    assert.equal(historical.rows[0].author, employee.name);
+    assert.equal(historical.rows[0].role, employee.role);
+  } finally {
+    await query(`UPDATE "User" SET name=$2,role=$3,enabled=$4 WHERE id=$1`, [
+      employee.id,
+      employee.name,
+      employee.role,
+      employee.enabled,
+    ]);
+  }
+  assert.equal(
+    (await api(owner, "history", { id: office.id })).changes[0].author,
+    employee.name,
+  );
   console.log(
-    "PASS field notes, office privacy, owner privacy, immutable authorship",
+    "PASS field notes, office privacy, owner privacy, immutable authorship through rename, role change, deactivation and reactivation",
   );
   return async () => {
     await api(tech, "read", { visit }, 403);

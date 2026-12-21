@@ -102,6 +102,33 @@ export async function changeOrders(op, id, query) {
     (await get()).provisional.history.length,
     (original.provisional.history?.length || 0) + 4,
   );
+  await accept("duct", 22000);
+  const split = await make("duct,chimney,camera", 43800, {
+    decision: "Partial",
+    declinedCodes: "camera",
+    approvedTotal: "33900",
+  });
+  for (const denied of [
+    { approvedTotal: "43800" },
+    { declinedCodes: "duct" },
+    { declinedCodes: "camera,chimney" },
+    { decision: "Approved" },
+  ])
+    await send({ ...split, ...denied, requestKey: randomUUID() }, 400);
+  await send(split);
+  await send(split);
+  const mixed = await get();
+  assert.deepEqual(
+    mixed.items.map((l) => l.serviceCode),
+    ["duct", "chimney"],
+  );
+  assert.equal(mixed.provisional.total, 33900);
+  const evidence = mixed.provisional.history.at(-1);
+  assert.equal(evidence.decision, "Partial");
+  assert.equal(evidence.proposed.total, 43800);
+  assert.equal(evidence.proposed.approved, undefined);
+  assert.equal(evidence.accepted.total, 33900);
+  assert.equal(evidence.accepted.approved.actor, evidence.actor);
   await accept("fresh-home", 27900);
   await accept("fresh-home,deodorize", 37800, { odor: "yes" });
   const previous = await get();
