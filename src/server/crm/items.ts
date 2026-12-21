@@ -53,6 +53,7 @@ async function published(tx: Tx): Promise<InvoiceItem[]> {
             cents: price.cents,
             tax: "",
             version: 1,
+            priceRevision: price.effectiveFrom.toISOString(),
             unit: "service",
             cost: null,
             sku: "",
@@ -96,7 +97,12 @@ export async function invoiceItems(tx: Tx): Promise<InvoiceItem[]> {
         !r.archived &&
         (!r.serviceCode || base.some((s) => s.id === r.serviceCode)),
     ),
-  ].map((r) => ({ ...r, cost: null }));
+  ].map((r) => ({
+    ...r,
+    cost: null,
+    priceRevision:
+      base.find((s) => s.id === r.serviceCode)?.priceRevision || "",
+  }));
 }
 export async function saveInvoiceItem(
   tx: Tx,

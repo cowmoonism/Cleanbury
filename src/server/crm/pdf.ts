@@ -1,7 +1,14 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
-import { pdfFilename, usd, type DocumentView } from "../../crm/finance.ts";
+import {
+  pdfFilename,
+  usd,
+  receiptState,
+  serviceLabel,
+  lineDates,
+  type DocumentView,
+} from "../../crm/finance.ts";
 import { company } from "../../crm/items.ts";
 import { local } from "../../crm/time.ts";
 
@@ -40,35 +47,21 @@ export async function pdf(
       r = d.payments.find((p) => p.id === payment);
     const number = r?.number ?? d.number;
     const business = s.company ?? company;
-    const paid = r
-      ? (r.totalPaid ??
-        d.payments
-          .slice(0, d.payments.indexOf(r) + 1)
-          .reduce(
-            (balance, p) =>
-              balance + (p.kind === "PAYMENT" ? p.amount : -p.amount),
-            0,
-          ))
-      : d.paid;
+    const receipt = r && receiptState(d, r);
+    const paid = receipt?.paid ?? d.paid;
     const outstanding = !r && d.state === "VOID" ? 0 : d.total - paid;
-    const label = r
-      ? outstanding
-        ? "Partially paid"
-        : "Paid"
+    const label = receipt
+      ? receipt.status
       : d.state === "DRAFT"
         ? "DRAFT"
         : d.state === "ISSUED"
           ? [
               d.status === "OVERDUE" ? "Overdue" : "Issued",
-              d.paid !== d.total && d.payments.some((p) => p.kind === "REFUND")
-                ? d.paid
-                  ? "Partially refunded"
-                  : "Refunded"
-                : d.paid === d.total
-                  ? "Paid"
-                  : d.paid
-                    ? "Partially paid"
-                    : "Unpaid",
+              d.paid === d.total
+                ? "Paid"
+                : d.paid
+                  ? "Partially paid"
+                  : "Unpaid",
             ].join(" · ")
           : d.status;
     if (!/^[a-z0-9-]+$/i.test(number)) throw Error();
@@ -77,43 +70,23 @@ export async function pdf(
     const rows = s.lines
       .map(
         (l) =>
-          `<tr><td><strong>${esc(l.name)}</strong><div>${esc(l.description)}</div></td><td>${esc(String(l.qty))}</td><td>${usd(l.unit)}</td><td>${usd(l.amount)}</td></tr>`,
+          `<tr><td><strong>${esc(l.name)}</strong><div>${esc(lineDates(s, l.code))}</div><div>${esc(l.description)}</div></td><td>${esc(String(l.qty))}</td><td>${usd(l.unit)}</td><td>${usd(l.amount)}</td></tr>`,
       )
       .join("");
     const pair = (a: string, b: string) =>
       `<div class="pair"><span>${a}</span><b>${b}</b></div>`;
     const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title} · ${number}</title>
- <style>@page{size:Letter}*{box-sizing:border-box}body{font:10pt/1.45 Arial,sans-serif;color:#223b34;margin:0;overflow-wrap:anywhere}header,section,.pair{display:flex;justify-content:space-between;gap:18px}header{align-items:center;border-bottom:3px solid #86c653;padding-bottom:16px}img{width:160px;display:block;margin-bottom:9px}h1{font-size:25pt;line-height:1;margin:0 0 8px;color:#004929;letter-spacing:-1px}h2,small{display:block;font-size:8pt;text-transform:uppercase;letter-spacing:1px;color:#27634c;margin:0 0 5px}section{margin:12px 0}section>div{width:50%}aside{text-align:right}address{font:9pt/1.45 Arial}table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:right}th,td{padding:8px;vertical-align:top;border-bottom:1px solid #dce7de}th{background:#004929;color:white}td:first-child,th:first-child{text-align:left;width:48%}td:nth-child(2),th:nth-child(2){width:9%}tr,article,section,header{break-inside:avoid}td div,.copy{white-space:pre-line;font-size:9pt;color:#425c54}.pair{padding:4px 10px}.pair:last-child{background:#e2f4e9;color:#004929;font-size:12pt;padding:10px}article{margin:12px 0 15px auto;width:51%}.current{break-inside:avoid;border-left:3px solid #226145;padding:4px 10px;background:#f2f7f4}tr:last-child{break-after:avoid}p,.copy{orphans:3;widows:3}th{border-bottom:2px solid #263f37}td:not(:first-child),.pair b{white-space:nowrap;font-variant-numeric:tabular-nums}h2{break-after:avoid;margin-top:12px}thead{display:table-header-group}.status{display:inline-block;border:1px solid #226145;padding:4px 9px;border-radius:6px;margin:6px 0;font-weight:700;text-transform:uppercase}aside{min-width:32%}td:not(:first-child){font-variant-numeric:tabular-nums}footer{border-top:1px solid #bfd4c6;margin-top:20px;padding-top:10px;color:#456658;font-size:8pt}</style>
+ <style>@page{size:Letter}*{box-sizing:border-box}body{font:10pt/1.45 Arial,sans-serif;color:#223b34;margin:0;overflow-wrap:anywhere}header,section,.pair{display:flex;justify-content:space-between;gap:18px}header{align-items:center;border-bottom:3px solid #86c653;padding-bottom:16px}img{width:160px;display:block;margin-bottom:9px}h1{font-size:25pt;line-height:1;margin:0 0 8px;color:#004929;letter-spacing:-1px}h2,small{display:block;font-size:8pt;text-transform:uppercase;letter-spacing:1px;color:#27634c;margin:0 0 5px}section{margin:12px 0}section>div{width:50%}aside{text-align:right}address{font:9pt/1.45 Arial}table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:right}th,td{padding:8px;vertical-align:top;border-bottom:1px solid #dce7de}th{background:#004929;color:white}td:first-child,th:first-child{text-align:left;width:48%}td:nth-child(2),th:nth-child(2){width:9%}tr,article,section,header{break-inside:avoid}td div,.copy{white-space:pre-line;font-size:9pt;color:#425c54}.pair{padding:4px 10px}.pair:last-child{background:#e2f4e9;color:#004929;font-size:12pt;padding:10px}article{margin:12px 0 15px auto;width:51%}.current{break-inside:avoid;border-left:3px solid #226145;padding:4px 10px;background:#f2f7f4}tr:last-child{break-after:avoid}p,.copy{orphans:3;widows:3}th{border-bottom:2px solid #263f37}td:not(:first-child),.pair b{white-space:nowrap;font-variant-numeric:tabular-nums}h2{break-after:avoid;margin-top:12px}thead{display:table-header-group}.status[data-adjusted="true"]{border:2px solid #9b440f;background:#fff4e5;color:#69310d}.status[data-void="true"]{border:3px double #463443;background:#f6f0f4;color:#463443}.status{display:inline-block;border:1px solid #226145;padding:4px 9px;border-radius:6px;margin:6px 0;font-weight:700;text-transform:uppercase}aside{min-width:32%}td:not(:first-child){font-variant-numeric:tabular-nums}footer{border-top:1px solid #bfd4c6;margin-top:20px;padding-top:10px;color:#456658;font-size:8pt}</style>
  <header><div><img alt="Cleanbury" src="data:image/webp;base64,${logo}"><b>${esc(business.name)}</b><address>${esc(business.address)}<br>${esc(business.phone)} · ${esc(business.email)}<br>${esc(business.website)}</address></div>
- <aside><small>SAMPLE · No payment requested</small><h1>${title}</h1><b>${number}</b><br>${r ? "Invoice " + d.number + "<br>Paid on " + r.day : (d.issued ? "Issued " + d.issued : "Created " + local(new Date(d.created)).slice(0, 10)) + "<br>" + (estimate ? "Valid through " : "Due ") + d.due}<br><span class="status">${(r ? "At receipt · " : "") + esc(label)}</span></aside></header>
- <section><div><small>Billing address</small><b>${esc(s.name)}</b><br>${esc(s.billing)}<br>${esc(s.contact)}</div><div><small>Service address${s.job ? " · " + esc(s.job) : ""}</small>${esc(s.address)}<br>${s.serviceDate ? "Service date " + esc(s.serviceDate) + "<br>" : ""}${d.source ? "Source " + d.source.number : ""}</div></section>
- ${r ? `<section><div><small>Payment method</small>${esc(r.method)}</div><div><small>This payment</small><b>${usd(r.amount)} USD</b></div></section>` : ""}
+ <aside><small>SAMPLE · No payment requested</small><h1>${title}</h1><b>${number}</b><br>${r ? "Invoice " + d.number + "<br>Paid on " + r.day : (d.issued ? "Issued " + d.issued : "Created " + local(new Date(d.created)).slice(0, 10)) + "<br>" + (estimate ? "Valid through " : "Due ") + d.due}<br><span class="status" data-adjusted="${!!receipt && receipt.net !== r?.amount}" data-void="${d.state === "VOID"}">${esc(label)}${receipt && d.state === "VOID" ? " · Invoice VOID" : ""}</span></aside></header>
+ <section><div><small>Billing address</small><b>${esc(s.name)}</b><br>${esc(s.billing)}<br>${esc(s.contact)}</div><div><small>Service address${s.job ? " · " + esc(s.job) : ""}</small>${esc(s.address)}<br>${serviceLabel(s) ? esc(serviceLabel(s)) + "<br>" : ""}${d.source ? "Source " + d.source.number : ""}</div></section>
+ ${r ? `<section><div><small>Payment method</small>${esc(r.method)}</div><div><small>Payment at time of receipt</small><b>${usd(r.amount)} USD</b></div></section>` : ""}
  <table><thead><tr><th>Service</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table>
- <article>${pair("Subtotal", usd(s.subtotal))}${pair("Discount", (s.discount ? "−" : "") + usd(s.discount))}${pair("Fees", usd(s.fees))}${pair("Tax", s.bps === null ? "Not configured" : usd(s.tax) + " (test)")}${pair(r ? "Invoice total (USD)" : "Total USD", usd(s.total))}${estimate ? "" : r ? pair("Previously paid", usd(paid - r.amount)) + pair("Payment received", usd(r.amount)) + pair("Total paid to date", usd(paid)) + pair("Remaining balance", usd(outstanding)) : pair("Net payments", usd(paid)) + pair("Balance due", usd(outstanding))}</article>
- ${r ? '<div class="current"><strong>Current invoice · ' + esc(d.state === "VOID" ? "Void" : d.status.replaceAll("_", " ").toLowerCase()) + "</strong> · Balance now " + usd(d.state === "VOID" ? 0 : d.total - d.paid) + " USD<br>Payment figures above are as of this receipt.</div>" : ""}
+ <article>${pair("Subtotal", usd(s.subtotal))}${pair("Discount", (s.discount ? "−" : "") + usd(s.discount))}${pair("Fees", usd(s.fees))}${pair("Tax", s.bps === null ? "Not configured" : usd(s.tax) + " (test)")}${pair(r ? "Invoice total (USD)" : "Total USD", usd(s.total))}${estimate ? "" : r ? pair("Previously paid", usd(paid - r.amount)) + pair("Original payment", usd(r.amount)) + pair("Paid at receipt", usd(paid)) + pair("Balance at receipt", usd(outstanding)) : pair("Net payments", usd(paid)) + pair("Balance due", usd(outstanding))}</article>
+ ${receipt ? `<div class="current"><strong>Current payment status · ${receipt.status}</strong><br>Refunded ${usd(receipt.refunded)} · Reversed ${usd(receipt.reversed)} · Net payment ${usd(receipt.net)}<br>Current invoice · ${esc(d.status)} · Outstanding balance <strong>${usd(receipt.balance)} USD</strong></div>${receipt.changes.length ? "<h2>Subsequent adjustments and payments on this invoice</h2>" + receipt.changes.map((c) => "<div>" + esc(c) + "</div>").join("") : ""}` : ""}
  ${r ? "<p>" + esc(business.thanks) + "</p>" : "<p>" + esc(business.instructions) + "</p>"}
  ${s.feeNote ? "<h2>Additional fees</h2>" + esc(s.feeNote) : ""}<h2>${estimate ? "Service" : "Payment"} terms</h2><div class="copy">${esc(s.terms)}</div>
  ${s.notes ? '<h2>Notes</h2><div class="copy">' + esc(s.notes) + "</div>" : ""}
- ${
-   r
-     ? d.payments
-         .filter((a) => a.original === r.id)
-         .map(
-           (a) =>
-             "<p>" +
-             "Subsequent adjustment · " +
-             esc(a.kind) +
-             " · " +
-             esc(a.number) +
-             " · " +
-             a.day +
-             " · " +
-             usd(a.amount) +
-             "</p>",
-         )
-         .join("")
-     : ""
- }
  </html>`;
     const ready = Date.now();
     const cold = !engine?.isConnected();
@@ -178,6 +151,11 @@ export async function pdf(
         engine = undefined;
       });
     }
+  } catch {
+    return Response.json(
+      { error: "PDF generation failed." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } },
+    );
   } finally {
     idle = setTimeout(() => {
       const expired = engine;

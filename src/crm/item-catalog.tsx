@@ -121,10 +121,10 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
   }
   const quote = ["QUOTE", "CONDITION_QUOTE", "PARTS_LABOR"].includes(kind);
   return (
-    <section aria-label="Item catalog">
+    <section className="paper" aria-label="Item catalog">
       <div className="bar">
         <h2 tabIndex={-1} ref={formStart} style={{ scrollMarginTop: 80 }}>
-          Item catalog
+          {item ? "Item details" : "Services and private items"}
         </h2>
         {!item && <button onClick={() => start({})}>+ New catalog item</button>}
       </div>
@@ -334,11 +334,11 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
                 <small>
                   {r.category} /{" "}
                   {internal
-                    ? r.type + " · Internal · v" + r.version
-                    : "Published service"}{" "}
+                    ? r.type + " · Finance only · v" + r.version
+                    : "Published service · Read only"}{" "}
                   {r.sku}
                 </small>
-                <div className="bar">
+                <div className="tools">
                   <strong>{r.name}</strong>
                   <b>{show(r)}</b>
                 </div>

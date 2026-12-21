@@ -33,6 +33,7 @@ export type InvoiceItem = {
   tax: string;
   serviceCode: string | null;
   version: number;
+  priceRevision?: string;
   unit: string;
   sku: string;
   cost: number | null;

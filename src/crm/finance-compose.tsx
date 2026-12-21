@@ -89,6 +89,7 @@ export function Composer({
   const [requestKey] = useState(() => crypto.randomUUID());
   const [busy, wait] = useState(false);
   const [dirty, mark] = useState(false);
+  const [dates, editDates] = useState<Record<string, string>>({});
   const [editedAddress, flagAddress] = useState(false);
   const [existing, showInvoice] = useState("");
   const [matches, showMatches] = useState<Options["customers"]>();
@@ -123,6 +124,7 @@ export function Composer({
           ...newLine(l.type),
           item: l.item ?? (l.type ? "" : l.code),
           version: String(l.version || 1),
+          priceRevision: l.effectiveFrom,
           name: l.name,
           price: dollars(l.unit),
           qty: String(l.qty),
@@ -138,6 +140,7 @@ export function Composer({
                   name: "Additional charge",
                   price: dollars(s.fees),
                   description: s.feeNote,
+                  priceRevision: "",
                   version: "1",
                 },
               ]
@@ -173,6 +176,23 @@ export function Composer({
       live = false;
     };
   }, [job, customer, doc, options, lookup]);
+  useEffect(() => {
+    if (q.trim().length < 2 || finding || matches || busy || job || doc) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void options({ mode: "compose", q })
+        .then((data) => {
+          if (live) showMatches(data.customers);
+        })
+        .catch((e) => {
+          if (live) warn(e.message);
+        });
+    }, 350);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [q, finding, matches, busy, job, doc, options]);
   if (!o)
     return error ? (
       <div className="paper">
@@ -191,7 +211,7 @@ export function Composer({
   const current = o.customers.find((c) => c.id === person);
   if (current && !customers.some((c) => c.id === current.id))
     customers.push(current);
-  const selected = customers.find((c) => c.id === person);
+  const selected = current ?? customers.find((c) => c.id === person);
   const site = selected?.properties.find((p) => p.id === property);
   const state = o.job?.region || site?.region || region;
   const rule = o.rules.find((r) => r.region === state);
@@ -225,8 +245,11 @@ export function Composer({
     )
       return;
     const choice = customers.find((c) => c.id === id);
-    if (choice && !o.customers.some((c) => c.id === id))
-      load({ ...o, customers: [...o.customers, choice] });
+    if (choice)
+      load({
+        ...o,
+        customers: [...o.customers.filter((c) => c.id !== choice.id), choice],
+      });
     select(id);
     updateRows([]);
     setFixed("");
@@ -258,6 +281,41 @@ export function Composer({
       looking(false);
     }
   }
+  async function refresh() {
+    if (busy || finding) return;
+    wait(true);
+    try {
+      const fresh = await options({
+        mode: "compose",
+        job,
+        customer: person === "new" ? "" : person,
+      });
+      if (
+        !job &&
+        person &&
+        person !== "new" &&
+        (!fresh.customers.length ||
+          (property &&
+            !fresh.customers[0].properties.some((p) => p.id === property)))
+      ) {
+        warn(
+          "This customer or property is no longer available. Check the original record before continuing.",
+        );
+        return;
+      }
+      load(fresh);
+      search("");
+      showMatches(undefined);
+      warn(
+        "Updated. Check the customer, service address, items and totals before saving.",
+      );
+      window.scrollTo({ top: 0 });
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || finding || !o) return;
@@ -276,7 +334,18 @@ export function Composer({
             : "Owner created draft",
         ...(doc ? { id: doc.id, version: String(doc.version) } : {}),
         ...(o.job
-          ? { job, revision: String(o.job.revision) }
+          ? {
+              job,
+              revision: String(o.job.revision),
+              jobStamp: o.job.jobStamp,
+              customerStamp: o.job.customerStamp,
+              propertyStamp: o.job.propertyStamp,
+              serviceDays: JSON.stringify(
+                o.job.serviceDays.map(
+                  (day) => dates[day.visit] ?? day.reported,
+                ),
+              ),
+            }
           : {
               customer: person === "new" ? "" : person,
               property,
@@ -322,7 +391,35 @@ export function Composer({
                   {o.job.name} · {o.job.reference}
                 </strong>
                 <p>{o.job.address}</p>
-                {o.job.serviceDate && <p>Service date · {o.job.serviceDate}</p>}
+                <p>{contactLabel(o.job.contact)}</p>
+                {o.job.serviceDays.map((day, i) => (
+                  <label key={day.visit}>
+                    Actual service date · Visit {i + 1}
+                    <small>
+                      Scheduled {day.scheduled} · Reported service date{" "}
+                      {day.reported || "not recorded"}
+                    </small>
+                    <input
+                      required
+                      type="date"
+                      max={today()}
+                      value={dates[day.visit] ?? day.reported}
+                      onChange={(e) =>
+                        editDates({ ...dates, [day.visit]: e.target.value })
+                      }
+                    />
+                  </label>
+                ))}
+                {o.job.serviceDays.some(
+                  (d) =>
+                    !d.reported ||
+                    (dates[d.visit] ?? d.reported) !== d.reported,
+                ) && (
+                  <label>
+                    How did you verify these service dates?
+                    <input name="dateReason" maxLength={300} required />
+                  </label>
+                )}
               </>
             ) : (
               <>
@@ -549,6 +646,45 @@ export function Composer({
               </>
             ) : (
               <>
+                {!term && !category && (
+                  <div className="tools">
+                    {[
+                      ...new Set([
+                        ...o.recent.slice(0, 2),
+                        ...o.frequent,
+                        ...o.recent,
+                      ]),
+                    ]
+                      .filter((id) => !rows.some((l) => l.item === id))
+                      .slice(0, 3)
+                      .map((id) => {
+                        const item = o.items.find((x) => x.id === id);
+                        return (
+                          item && (
+                            <button
+                              className="quiet"
+                              type="button"
+                              key={id}
+                              onClick={() =>
+                                set([...rows, newLine(item.type, item)])
+                              }
+                            >
+                              + {item.name}
+                              <small>
+                                {item.cents
+                                  ? usd(item.cents)
+                                  : "Individual quote"}{" "}
+                                ·{" "}
+                                {item.id === item.serviceCode
+                                  ? "Published"
+                                  : "Internal"}
+                              </small>
+                            </button>
+                          )
+                        );
+                      })}
+                  </div>
+                )}
                 <div className="grid">
                   <label>
                     Search catalog
@@ -591,7 +727,8 @@ export function Composer({
                     </option>
                     {available.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {i.name} · {i.cents ? usd(i.cents) : "Individual quote"}
+                        {i.name} · {i.cents ? usd(i.cents) : "Individual quote"}{" "}
+                        · {i.id === i.serviceCode ? "Published" : "Internal"}
                       </option>
                     ))}
                   </select>
@@ -681,7 +818,10 @@ export function Composer({
                         {i + 1}. {l.name || l.type} · {amount}
                       </legend>
                       {!!l.item &&
-                        (!item || String(item.version) !== l.version) && (
+                        (!item ||
+                          String(item.version) !== l.version ||
+                          (item.priceRevision &&
+                            item.priceRevision !== l.priceRevision)) && (
                           <p role="alert">
                             This catalog item has changed. Remove and reselect
                             it before saving.
@@ -722,6 +862,36 @@ export function Composer({
                           }
                         />
                       </label>
+                      {!locked && Number.isInteger(Number(l.qty)) && (
+                        <div className="tools">
+                          <button
+                            className="quiet"
+                            type="button"
+                            aria-label={
+                              "Decrease quantity of " + (l.name || l.type)
+                            }
+                            disabled={Number(l.qty) <= 1}
+                            onClick={() =>
+                              update({ qty: String(Number(l.qty) - 1) })
+                            }
+                          >
+                            −1
+                          </button>
+                          <button
+                            className="quiet"
+                            type="button"
+                            aria-label={
+                              "Increase quantity of " + (l.name || l.type)
+                            }
+                            disabled={Number(l.qty) >= 999}
+                            onClick={() =>
+                              update({ qty: String(Number(l.qty) + 1) })
+                            }
+                          >
+                            +1
+                          </button>
+                        </div>
+                      )}
                       <div className="grid quantity-price">
                         <label>
                           Quantity {item?.unit && "(" + item.unit + ")"}
@@ -948,6 +1118,11 @@ export function Composer({
         {error && (
           <p role="alert">
             {error}{" "}
+            {error.includes("Information has changed") && (
+              <button type="button" disabled={busy} onClick={refresh}>
+                Review updated details
+              </button>
+            )}
             <a
               href={
                 existing

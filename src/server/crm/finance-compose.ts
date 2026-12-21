@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FinanceDoc } from "../../../generated/prisma/client.ts";
-import type { Tx } from "../staff/runtime.ts";
+import { digest, type Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import type { Line, Snapshot } from "../../crm/finance.ts";
 import type { Quote } from "../../crm/operations.ts";
@@ -14,9 +14,14 @@ import {
 } from "../../crm/finance-lines.ts";
 import { company, type InvoiceItem } from "../../crm/items.ts";
 import { checkItemText, invoiceItems, saveInvoiceItem } from "./items.ts";
-import { check, fields, id, Invalid, mutate } from "./mutations.ts";
+import { check, fields, id, Invalid, mutate, Conflict } from "./mutations.ts";
 import { cents, day, safe, uniqueServices } from "./money.ts";
 
+export const stale =
+  "Information has changed since you opened this record. Review the updated information before continuing.";
+export function current(ok: unknown): asserts ok {
+  if (!ok) throw new Conflict(stale);
+}
 const fullName = (c: { firstName: string; lastName: string | null }) =>
   [c.firstName, c.lastName].filter(Boolean).join(" ");
 const address = (p: {
@@ -51,7 +56,8 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
       items: true,
       visits: {
         where: { stage: "COMPLETED" },
-        select: { id: true, version: true },
+        select: { id: true, version: true, start: true },
+        orderBy: [{ start: "asc" }, { id: "asc" }],
       },
       finance: {
         where: { OR: [{ kind: "INVOICE" }, { state: "ACCEPTED" }] },
@@ -77,7 +83,7 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
       action: "submit",
       OR: j.visits.map((v) => ({ visitId: v.id, version: v.version - 1 })),
     },
-    select: { payload: true, at: true },
+    select: { visitId: true, payload: true, at: true },
     orderBy: { at: "desc" },
   });
   const done = new Set(
@@ -85,6 +91,22 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
       (e) => (e.payload as { report: { services: string[] } }).report.services,
     ),
   );
+  const serviceDays = j.visits.map((v) => {
+    const entry = reports.find((r) => r.visitId === v.id);
+    check(
+      entry,
+      "An approved field report is missing. Review the visit before billing.",
+    );
+    const { report } = entry.payload as {
+      report: { serviceDate?: string; services: string[] };
+    };
+    return {
+      visit: v.id,
+      scheduled: local(v.start).slice(0, 10),
+      reported: report.serviceDate || "",
+      services: report.services,
+    };
+  });
   const q = j.provisional as Quote | null;
   check(
     q && !q.error && (q.approved || q.approval),
@@ -165,7 +187,7 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
       performedAt: { not: null },
       performedVisit: { in: j.visits.map((v) => v.id) },
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   for (const a of additions)
     extra(
@@ -180,8 +202,22 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
     propertyId: j.propertyId,
     contact: contact(j.property.customer),
     job: {
-      // The reviewer may approve a report days after the field visit.
-      ...(reports[0] ? { serviceDate: local(reports[0].at).slice(0, 10) } : {}),
+      contact: contact(j.property.customer),
+      customerStamp: j.property.customer.updatedAt.toISOString(),
+      propertyStamp: j.property.updatedAt.toISOString(),
+      jobStamp: digest(
+        JSON.stringify([
+          j.id,
+          j.updatedAt,
+          j.visits,
+          j.closedSite,
+          serviceDays,
+          lines,
+          discount,
+          policy,
+        ]),
+      ),
+      serviceDays,
       reference: j.reference,
       revision: j.revision,
       name: fullName(j.property.customer),
@@ -192,6 +228,87 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
       discount,
       policy,
     },
+  };
+}
+
+// Issue uses a fresh checkpoint tied to the document version. Never reprice
+// accepted work or rewrite the service location when the directory changes.
+export async function billingReview(tx: Tx, d: FinanceDoc) {
+  const s = d.snapshot as unknown as Snapshot;
+  const c = await tx.customer.findUniqueOrThrow({
+    where: { id: d.customerId },
+  });
+  const p = d.propertyId
+    ? await tx.property.findFirstOrThrow({
+        where: { id: d.propertyId, customerId: d.customerId },
+      })
+    : null;
+  const j = d.jobId
+    ? await tx.job.findUniqueOrThrow({
+        where: { id: d.jobId },
+        select: {
+          id: true,
+          customerId: true,
+          propertyId: true,
+          revision: true,
+          stage: true,
+          updatedAt: true,
+          provisional: true,
+          visits: {
+            select: { id: true, version: true },
+            orderBy: { id: "asc" },
+          },
+        },
+      })
+    : null;
+  const active =
+    !c.archivedAt &&
+    !p?.archivedAt &&
+    (!j ||
+      (j.stage !== "CANCELLED" &&
+        j.customerId === c.id &&
+        j.propertyId === p?.id &&
+        (!s.revision ||
+          (s.revision === j.revision && j.stage === "COMPLETED"))));
+  const items = d.ownerOnly && !j && !d.sourceId ? await invoiceItems(tx) : [];
+  const affected = items.filter((i) => s.lines.some((l) => l.item === i.id));
+  const changedItems =
+    !j &&
+    !d.sourceId &&
+    d.ownerOnly &&
+    s.lines.some(
+      (l) =>
+        l.item &&
+        !affected.some(
+          (i) =>
+            i.id === l.item &&
+            i.version === l.version &&
+            (!i.priceRevision || l.effectiveFrom === i.priceRevision),
+        ),
+    );
+  const current = [fullName(c), contact(c), p ? address(p) : ""]
+    .filter(Boolean)
+    .join(" · ");
+  const changed =
+    s.name !== fullName(c) ||
+    s.contact !== contact(c) ||
+    !!(p && s.address !== address(p));
+  return {
+    current,
+    changed,
+    active,
+    changedItems,
+    stamp: digest(
+      JSON.stringify([
+        d.id,
+        d.version,
+        c.updatedAt,
+        p?.updatedAt,
+        current,
+        j,
+        affected.map((i) => [i.id, i.version, i.priceRevision]).sort(),
+      ]),
+    ),
   };
 }
 
@@ -323,7 +440,7 @@ function parseLines(raw: string, items: InvoiceItem[], verified: boolean) {
     );
     fields(
       x,
-      "item version name type price qty description tax save linePolicy",
+      "item version priceRevision name type price qty description tax save linePolicy",
     );
     const item = items.find((i) => i.id === x.item);
     check(
@@ -334,6 +451,8 @@ function parseLines(raw: string, items: InvoiceItem[], verified: boolean) {
       ? items.find((i) => i.id === item.serviceCode)
       : undefined;
     check(!item?.serviceCode || service, "Service unavailable.");
+    if (service)
+      current(x.priceRevision === service.priceRevision && !!x.priceRevision);
     const name = visible(item?.name ?? x.name, 120),
       type = item?.type ?? x.type;
     check(name && types.includes(type), "Name the item and choose its type.");
@@ -386,7 +505,7 @@ function parseLines(raw: string, items: InvoiceItem[], verified: boolean) {
       recommendation: "",
       kind: service?.kind ?? item?.kind ?? "QUOTE",
       cents: service?.cents ?? null,
-      effectiveFrom: "",
+      effectiveFrom: service?.priceRevision || "",
       tax: visible(x.tax ?? item?.tax ?? "", 64),
       linePolicy: x.linePolicy || "",
       item: x.item || "",
@@ -411,8 +530,39 @@ function parseLines(raw: string, items: InvoiceItem[], verified: boolean) {
   return { lines, save };
 }
 
+export function confirmServiceDays(
+  source: NonNullable<Options["job"]>["serviceDays"],
+  raw: string,
+  reason: string,
+  now: string,
+) {
+  let dates: unknown;
+  try {
+    dates = JSON.parse(raw);
+  } catch {
+    throw new Invalid("Confirm the actual service date for each visit.");
+  }
+  check(
+    Array.isArray(dates) && dates.length === source.length,
+    "Confirm the actual service date for each visit.",
+  );
+  return source.map((entry, i) => {
+    const date = dates[i];
+    check(
+      typeof date === "string" && day(date) <= now && date >= "1900-01-01",
+      "Use the actual service date, no later than today in Eastern time.",
+    );
+    if (date !== entry.reported)
+      check(
+        safe(reason, 300),
+        "Explain how you verified the actual service date.",
+      );
+    return { ...entry, date };
+  });
+}
+
 export const composeFields =
-  " kind customer property customerStamp propertyStamp job revision address region billing due terms notes lines policy fixed rule verified firstName lastName phone email";
+  " kind customer property customerStamp propertyStamp job jobStamp serviceDays dateReason revision address region billing due terms notes lines policy fixed rule verified firstName lastName phone email";
 export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
   check(
     (b.kind === "INVOICE" || b.kind === "ESTIMATE") && day(b.due) >= today(),
@@ -426,7 +576,7 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
     phoneEmail: string,
     site: string,
     reference = "",
-    serviceDate: string | undefined,
+    serviceDays: Snapshot["serviceDays"],
     revision = 0;
   let lines: Line[],
     policy = "",
@@ -443,16 +593,23 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
       name,
       region,
       reference,
-      serviceDate,
       address: site,
       revision,
       lines,
       policy,
       discount: agreedDiscount,
     } = source.job);
-    check(
-      !b.revision || String(revision) === b.revision,
-      "Job changed. Review it before billing.",
+    current(
+      String(revision) === b.revision &&
+        b.jobStamp === source.job.jobStamp &&
+        b.customerStamp === source.job.customerStamp &&
+        b.propertyStamp === source.job.propertyStamp,
+    );
+    serviceDays = confirmServiceDays(
+      source.job.serviceDays,
+      b.serviceDays,
+      b.dateReason,
+      today(),
     );
   } else {
     customerId = b.customer
@@ -488,10 +645,9 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
           where: { id: propertyId, customerId, archivedAt: null },
         })
       : null;
-    check(
-      (!b.customerStamp || b.customerStamp === c.updatedAt.toISOString()) &&
-        (!b.propertyStamp || b.propertyStamp === p?.updatedAt.toISOString()),
-      "Contact or property changed. Review the updated record before preparing a new draft.",
+    current(
+      (!b.customer || b.customerStamp === c.updatedAt.toISOString()) &&
+        (p ? b.propertyStamp === p.updatedAt.toISOString() : !b.propertyStamp),
     );
     site = p ? address(p) : safe(b.address, 400);
     region = p?.state || b.region;
@@ -535,7 +691,15 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
     billing: safe(b.billing, 400) || site,
     region,
     job: reference,
-    ...(serviceDate ? { serviceDate } : {}),
+    ...(serviceDays
+      ? {
+          serviceDate: serviceDays
+            .map((d) => d.date)
+            .sort()
+            .at(-1)!,
+          serviceDays,
+        }
+      : {}),
     revision,
     rule: b.rule || "",
     terms: visible(b.terms, 1800),

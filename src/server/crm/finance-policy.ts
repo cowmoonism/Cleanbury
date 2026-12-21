@@ -27,6 +27,8 @@ export const decisions: Record<string, Decision> = {
   Deposits: disabled,
   "Discount permissions": pending,
   "Refund permissions": pending,
+  "Correction policy": pending,
+  "Staff financial permissions": pending,
   "Technician financial access": disabled,
   "Customer notes policy": pending,
   "Document warranty wording": pending,

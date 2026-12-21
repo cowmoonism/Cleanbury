@@ -7,6 +7,9 @@ import {
   contactLabel,
   usd,
   refundable,
+  receiptState,
+  serviceLabel,
+  lineDates,
   methods,
   discounts,
   critical,
@@ -17,7 +20,7 @@ import {
 import { type Data, priceText } from "./shared.ts";
 import { local, add, today, period } from "./time.ts";
 import { Composer } from "./finance-compose.tsx";
-import { ShareDocument } from "./share-document.tsx";
+import { ShareDocument, PdfFailure } from "./share-document.tsx";
 import { ItemCatalog } from "./item-catalog.tsx";
 import { dollars } from "./finance-lines.ts";
 import { money as cents } from "./operations.ts";
@@ -31,11 +34,14 @@ async function request(action: string, data: Data) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ area: "finance", action, ...data }),
   }).catch(() => {
+    if (action === "pdf") throw new PdfFailure(0);
     throw Error("Connection lost. Check the record before retrying.");
   });
+  if (action === "pdf" && !r.ok)
+    throw new PdfFailure(r.status, r.headers.get("retry-after"));
   if (r.status === 409)
     throw Error(
-      "Another change was saved. Keep this tab open and review the latest record before continuing.",
+      "Information has changed since you opened this record. Review the updated information before continuing.",
     );
   if (r.status === 401 || r.status === 403)
     throw Error(
@@ -406,7 +412,13 @@ export function Ledger({
               <span>Date</span>
               <span>Status</span>
               <span>Amount</span>
-              <span>Balance</span>
+              <span>
+                {b.tab === "Receipts"
+                  ? "Balance at receipt"
+                  : b.tab === "Payments"
+                    ? "Balance after entry"
+                    : "Balance"}
+              </span>
             </div>
             {report.rows.map((r) => (
               <a
@@ -591,7 +603,12 @@ function Editor({
         ...data,
         requestKey: key,
         ...(d ? { id: d.id, version: String(d.version) } : {}),
-        ...(quote ? { lines: JSON.stringify(lines) } : {}),
+        ...(quote
+          ? { lines: JSON.stringify(lines), scopeStamp: opts?.scopeStamp || "" }
+          : {}),
+        ...(["issue", "issuePay"].includes(action)
+          ? { reviewStamp: d?.review?.stamp || "" }
+          : {}),
         ...(action === "create" ? { job } : {}),
       });
       saved();
@@ -625,6 +642,42 @@ function Editor({
       <h2 tabIndex={-1} style={{ scrollMarginTop: 80 }} ref={heading}>
         {actions[action]}
       </h2>
+      {d && ["issue", "issuePay"].includes(action) && (
+        <div className="entry">
+          <b>{d.snapshot.name}</b> · {contactLabel(d.snapshot.contact)}
+          <br />
+          Service · {d.snapshot.address}
+          <br />
+          Billing · {d.snapshot.billing}
+          <p>{serviceLabel(d.snapshot)}</p>
+          {d.snapshot.lines.map((l) => (
+            <div className="bar" key={l.code}>
+              <span>
+                {l.qty} × {l.name}
+              </span>
+              <b>{usd(l.amount)}</b>
+            </div>
+          ))}
+          {d.review?.changed && (
+            <>
+              <p role="alert">
+                The customer record has changed. Current details ·{" "}
+                {d.review.current}
+              </p>
+              <label className="confirm">
+                <input
+                  name="retainSnapshot"
+                  type="checkbox"
+                  required
+                  value="yes"
+                />
+                I checked the changes and want to issue with the original draft
+                details.
+              </label>
+            </>
+          )}
+        </div>
+      )}
       {quote && opts && (
         <>
           <b>
@@ -937,7 +990,18 @@ function Editor({
       </p>
       <label>
         Reason or evidence
-        <input name="reason" required maxLength={500} />
+        <input
+          name="reason"
+          required
+          maxLength={500}
+          defaultValue={
+            payable
+              ? "Manual payment record"
+              : action === "issue"
+                ? "Reviewed draft for issue"
+                : ""
+          }
+        />
       </label>
       {critical.includes(action) && (
         <>
@@ -1024,9 +1088,18 @@ function Simulate({
   const latest = commands[0],
     current = latest?.attempts[0]?.state;
   const pending = current === "QUEUED" || current === "RETRY";
-  const recipient = d.snapshot.contact
-    .split(" · ")
-    .find((x) => x.includes("@"));
+  const recipient = d.recipient;
+  async function cancel() {
+    if (!pending || busy) return;
+    set(true);
+    try {
+      await api("cancelMock", { requestKey: latest.requestKey });
+      location.reload();
+    } catch {
+      warn("Check delivery history before trying again.");
+      set(false);
+    }
+  }
   async function send() {
     if (busy || (!pending && !checked)) return;
     set(true);
@@ -1043,6 +1116,7 @@ function Simulate({
           payment,
           recipient: recipient || "",
           recipientReviewed: "yes",
+          recipientStamp: d.recipientStamp || "",
         });
       for (let n = 0; n < 3; n++) {
         const r = await api("processMock", { requestKey });
@@ -1063,10 +1137,35 @@ function Simulate({
         {pending ? "Resume email simulation" : "Preview test email"}
       </summary>
       <p>Test only · No email will leave Cleanbury.</p>
+      <p role="status">
+        {busy
+          ? "Preparing"
+          : pending
+            ? "Queued"
+            : current === "SIMULATED"
+              ? "Simulated"
+              : current === "FAILED"
+                ? "Failed"
+                : current === "CANCELLED"
+                  ? "Cancelled"
+                  : "Not sent"}
+      </p>
+      {pending && (
+        <button type="button" disabled={busy} onClick={cancel}>
+          Cancel simulation
+        </button>
+      )}
       {recipient ? (
         <>
           <p>
             To · {recipient}
+            {!d.snapshot.contact.split(" · ").includes(recipient) && (
+              <strong>
+                {" "}
+                · The customer email has changed. Verify this address before
+                continuing.
+              </strong>
+            )}
             <br />
             Subject · Cleanbury {number}
           </p>
@@ -1108,7 +1207,7 @@ function Simulate({
           </button>
         </>
       ) : (
-        <p>This document has no customer email.</p>
+        <p>No active customer email is available.</p>
       )}
       {error && <p role="alert">{error}</p>}
     </details>
@@ -1116,6 +1215,7 @@ function Simulate({
 }
 function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const payment = receipt && receiptState(d, receipt);
   const s = d.snapshot;
   return (
     <>
@@ -1141,7 +1241,7 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
               Close
             </button>
           </div>
-          {receipt ? (
+          {receipt && payment ? (
             <>
               <h2>Sample receipt · {receipt.number}</h2>
               <p>
@@ -1152,27 +1252,52 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
               <p>
                 {receipt.day} · {receipt.method}
               </p>
-              <div className="sum">
-                Payment received (USD)<strong>{usd(receipt.amount)}</strong>
-                {receipt.totalPaid != null && (
+              <div className="sum" data-payment={payment.status}>
+                Current payment status<strong>{payment.status}</strong>
+                Original payment {usd(receipt.amount)}
+                <br />
+                Refunded {usd(payment.refunded)}
+                <br />
+                {!!payment.reversed && (
                   <>
-                    Paid to date at receipt {usd(receipt.totalPaid)}
+                    Reversed {usd(payment.reversed)}
                     <br />
-                    Balance at receipt {usd(s.total - receipt.totalPaid)}
                   </>
                 )}
+                Net payment {usd(payment.net)}
               </div>
-              <p>Invoice total {usd(s.total)}</p>
-              {d.payments
-                .filter((p) => p.original === receipt.id)
-                .map((p) => (
-                  <p key={p.id}>
-                    {title(p.kind)} · {p.day} · {usd(p.amount)}
-                  </p>
-                ))}
-              {d.state === "ISSUED" && (
-                <p>Current balance {usd(s.total - d.paid)}</p>
+              <div className="entry" data-invoice={d.state}>
+                <b>Current invoice status · {d.status}</b>
+                <br />
+                Current balance {usd(payment.balance)}
+              </div>
+              <p>{serviceLabel(s)}</p>
+              <h3>Payment at time of receipt</h3>
+              <p>
+                Invoice total {usd(s.total)}
+                <br />
+                Previously paid {usd(payment.paid - receipt.amount)}
+                <br />
+                Original payment {usd(receipt.amount)}
+                <br />
+                Balance at receipt {usd(s.total - payment.paid)}
+              </p>
+              {!!payment.changes.length && (
+                <>
+                  <h3>Subsequent adjustments and payments on this invoice</h3>
+                  {payment.changes.map((text, i) => (
+                    <p key={i}>{text}</p>
+                  ))}
+                </>
               )}
+              <ShareDocument
+                number={receipt.number}
+                file={async () =>
+                  (
+                    await request("pdf", { id: d.id, payment: receipt.id })
+                  ).blob()
+                }
+              />
               <p>{s.company?.thanks}</p>
             </>
           ) : (
@@ -1185,10 +1310,10 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
                 Billing · {s.billing}
                 <br />
                 Service · {s.address}
-                {s.serviceDate && (
+                {serviceLabel(s) && (
                   <>
                     <br />
-                    Service date · {s.serviceDate}
+                    {serviceLabel(s)}
                   </>
                 )}
               </p>
@@ -1202,6 +1327,9 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
                     <b>{usd(l.amount)}</b>
                   </div>
                   {l.qty} × {usd(l.unit)}
+                  {lineDates(s, l.code) && (
+                    <small>{lineDates(s, l.code)}</small>
+                  )}
                   <p>{l.description}</p>
                 </div>
               ))}
@@ -1220,7 +1348,7 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
               <div className="bar">
                 Tax <b>{s.bps === null ? "Pending" : usd(s.tax)}</b>
               </div>
-              <div className="sum">
+              <div className="sum" data-invoice={d.state}>
                 Total USD<strong>{usd(s.total)}</strong>
                 {d.state === "ISSUED" && (
                   <>
@@ -1283,9 +1411,9 @@ function Document({
     if (state === "ACCEPTED" && role !== "MANAGER") choices.push("convert");
   } else {
     if (state === "DRAFT") {
-      if (!s.reviewRequired) {
+      if (!s.reviewRequired && d.review?.active && !d.review.changedItems) {
         choices.push("issue");
-        if (owner) choices.push("issuePay");
+        if (owner) choices.unshift("issuePay");
       }
       choices.push(
         d.ownerOnly && !d.jobId && !d.source ? "editLines" : "amend",
@@ -1341,10 +1469,10 @@ function Document({
               Billing · {s.billing}
               <br />
               Service · {s.address}
-              {s.serviceDate && (
+              {serviceLabel(s) && (
                 <>
                   <br />
-                  Service date · {s.serviceDate}
+                  {serviceLabel(s)}
                 </>
               )}
             </p>
@@ -1389,6 +1517,7 @@ function Document({
                 </div>
                 {l.qty} × {usd(l.unit)}
                 {l.recommendation ? " · Reviewed change" : ""}
+                {lineDates(s, l.code) && <small>{lineDates(s, l.code)}</small>}
                 {!!l.lineDiscount && (
                   <small>Discount {usd(l.lineDiscount)}</small>
                 )}
@@ -1410,7 +1539,7 @@ function Document({
                   s.bps === null
                     ? "Tax policy pending"
                     : "Test tax · " + s.bps + " bps",
-                  usd(s.tax),
+                  s.bps === null ? "Pending" : usd(s.tax),
                 ],
                 ["Total USD", usd(s.total)],
               ].map(([k, v]) => (
@@ -1441,6 +1570,9 @@ function Document({
                     {p.day}
                   </div>
                   {p.method} · {p.number}
+                  {p.kind === "PAYMENT" && (
+                    <small>{receiptState(d, p).status}</small>
+                  )}
                   {!p.reference.startsWith("AUTO-") && (
                     <small>Reference {p.reference}</small>
                   )}
@@ -1482,7 +1614,8 @@ function Document({
           <b>
             {s.name} · {d.number}
           </b>
-          <div className="sum">
+          <div className="sum" data-invoice={d.state}>
+            {state === "VOID" && <strong>VOID</strong>}
             {est || state === "DRAFT"
               ? "Document total"
               : "Outstanding balance"}
@@ -1523,6 +1656,17 @@ function Document({
               {est
                 ? "Review before submitting."
                 : "Issue only after reviewing the amounts."}
+            </p>
+          )}
+          {d.review && !d.review.active && (
+            <p role="alert">
+              Check the customer, property and job status before issuing.
+            </p>
+          )}
+          {d.review?.changedItems && (
+            <p role="alert">
+              An item changed. Edit the draft and review the latest catalog
+              prices before issuing.
             </p>
           )}
           {s.reviewRequired && (
@@ -1604,7 +1748,8 @@ function Document({
                                 SIMULATED: "Simulation complete",
                                 RETRY: "Provider unavailable · Retry",
                                 FAILED: "Test failed",
-                                SUPERSEDED: "Version changed",
+                                SUPERSEDED: "Document or contact changed",
+                                CANCELLED: "Cancelled",
                               })[a.state] || "Unknown",
                           )
                           .reverse()
@@ -1645,6 +1790,8 @@ function Document({
                     {l.name} · {l.qty} × {usd(l.unit)}
                   </p>
                 ))}
+                {serviceLabel(e.snapshot.snapshot)}
+                <br />
                 {e.snapshot.snapshot.terms}
               </details>
             );

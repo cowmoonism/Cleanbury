@@ -58,6 +58,7 @@ export type Offer = {
   effectiveFrom: string;
 };
 export type Scope = {
+  scopeStamp?: string;
   reference: string;
   codes: string[];
   offers: Offer[];
@@ -81,6 +82,12 @@ export type Line = Offer & {
 };
 export type Snapshot = {
   serviceDate?: string;
+  serviceDays?: {
+    visit: string;
+    date: string;
+    reported: string;
+    services: string[];
+  }[];
   reviewRequired?: boolean;
   company?: {
     name: string;
@@ -137,6 +144,15 @@ export function refundable(payments: Payment[], payment: Payment) {
   );
 }
 export type DocumentView = {
+  review?: {
+    stamp: string;
+    current: string;
+    changed: boolean;
+    active: boolean;
+    changedItems: boolean;
+  };
+  recipientStamp?: string;
+  recipient?: string;
   id: string;
   number: string;
   kind: string;
@@ -209,6 +225,87 @@ export function transactionHistory({
     index++;
   }
   return index === payments.length ? matches : undefined;
+}
+export function lineDates(s: Pick<Snapshot, "serviceDays">, code: string) {
+  const dates =
+    s.serviceDays
+      ?.filter((day) => day.services.includes(code))
+      .map((day) => day.date) ?? [];
+  return s.serviceDays && s.serviceDays.length > 1
+    ? [...new Set(dates)].sort().join(", ")
+    : "";
+}
+export function serviceLabel(s: Pick<Snapshot, "serviceDays" | "serviceDate">) {
+  if (s.serviceDays?.length) {
+    const dates = [...new Set(s.serviceDays.map((x) => x.date))].sort();
+    return (
+      "Service date" + (dates.length > 1 ? "s" : "") + " · " + dates.join(", ")
+    );
+  }
+  return s.serviceDate
+    ? "Historical report date · " +
+        s.serviceDate +
+        " (service date unconfirmed)"
+    : "";
+}
+
+// Keep the immutable receipt separate from the current per-payment and invoice ledgers.
+export function receiptState(
+  d: Pick<DocumentView, "payments" | "paid" | "total" | "state">,
+  r: Payment,
+) {
+  const at = d.payments.findIndex((p) => p.id === r.id);
+  if (at < 0 || r.kind !== "PAYMENT") throw Error();
+  const following = d.payments.slice(at + 1);
+  const adjustments = d.payments.filter((p) => p.original === r.id);
+  const sum = (kind: string) =>
+    adjustments.reduce(
+      (total, p) => total + (p.kind === kind ? p.amount : 0),
+      0,
+    );
+  const refunded = sum("REFUND"),
+    reversed = sum("REVERSAL"),
+    net = r.amount - refunded - reversed;
+  const status = reversed
+    ? "REVERSED"
+    : !net
+      ? "REFUNDED IN FULL"
+      : refunded
+        ? "PARTIALLY REFUNDED"
+        : "PAYMENT RECEIVED";
+  const paid =
+    r.totalPaid ??
+    d.payments
+      .slice(0, at + 1)
+      .reduce(
+        (total, p) => total + (p.kind === "PAYMENT" ? p.amount : -p.amount),
+        0,
+      );
+  const changes = following.map((p) => {
+    const source = d.payments.find((x) => x.id === p.original);
+    const label =
+      p.kind === "REFUND"
+        ? "Refund"
+        : p.kind === "REVERSAL"
+          ? "Reversal"
+          : "Payment";
+    return [
+      p.day,
+      label + " " + usd(p.amount),
+      source ? "against " + source.number : p.number,
+    ].join(" · ");
+  });
+  if (d.state === "VOID")
+    changes.push("Invoice voided separately. No balance is due.");
+  return {
+    status,
+    refunded,
+    reversed,
+    net,
+    paid,
+    balance: d.state === "VOID" ? 0 : d.total - d.paid,
+    changes,
+  };
 }
 export type Row = {
   parent: string;

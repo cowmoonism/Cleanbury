@@ -440,3 +440,51 @@
   height: 1px;
   overflow: hidden;
 }
+
+.fin .sum[data-payment="REFUNDED IN FULL"] {
+  background: #ffe9dc;
+  color: #73330d;
+  border-left: 6px solid #a74612;
+}
+.fin .sum[data-payment="PARTIALLY REFUNDED"] {
+  background: #fff2c6;
+  color: #643500;
+  border-left: 5px dashed #885109;
+}
+.fin .sum[data-payment="REVERSED"] {
+  background: #eee6ff;
+  color: #513578;
+  border-left: 6px double #513578;
+}
+.fin [data-invoice="VOID"] {
+  background: #f1eef2;
+  color: #4a3949;
+  border: 3px double #704c64;
+  padding: 12px;
+}
+.fin .pdf-controls {
+  width: 100%;
+  min-width: 0;
+}
+.fin .pdf-feedback {
+  scroll-margin-block: 110px 160px;
+  margin: 10px 0;
+  padding: 12px;
+  background: #f0f6ef;
+  border-radius: 10px;
+}
+.fin .pdf-feedback[role="alert"] {
+  background: #ffede6;
+  color: #762509;
+  border-left: 4px solid #ae4726;
+}
+.fin .pdf-feedback:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.fin .pdf-feedback button {
+  margin-left: 6px;
+}
+.fin .pdf-controls .tools {
+  gap: 8px;
+}

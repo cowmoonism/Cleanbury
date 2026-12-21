@@ -17,11 +17,18 @@ import { check, fields, id } from "./mutations.ts";
 import { calculate, cents, day, safe, uniqueServices } from "./money.ts";
 import { list, staffLabels } from "./finance-list.ts";
 import { Conflict } from "./schedule.ts";
-import { compose, composeFields, composeOptions } from "./finance-compose.ts";
+import {
+  compose,
+  composeFields,
+  composeOptions,
+  billingReview,
+  current as checkCurrent,
+  stale,
+} from "./finance-compose.ts";
 import { company } from "../../crm/items.ts";
 import { checkItemText } from "./items.ts";
 import { financeEnabled } from "../release.ts";
-import { allocate, reviewedRecipient, runMock } from "./document-delivery.ts";
+import { allocate, recipientReview, runMock } from "./document-delivery.ts";
 import { heldServices } from "../launch.ts";
 
 function allow(ok: unknown): asserts ok {
@@ -130,7 +137,20 @@ async function scope(tx: Tx, jobId: string) {
     .filter(Boolean)
     .join(", ");
   return {
-    options,
+    options: {
+      ...options,
+      scopeStamp: digest(
+        JSON.stringify([
+          job.id,
+          job.updatedAt,
+          p.updatedAt,
+          c.updatedAt,
+          options.offers.map((o) => [o.code, o.effectiveFrom]).sort(),
+          options.codes.toSorted(),
+          options.suggestions.map((v) => v.key).sort(),
+        ]),
+      ),
+    },
     customerId: c.id,
     propertyId: p.id,
     client: {
@@ -143,6 +163,7 @@ async function scope(tx: Tx, jobId: string) {
 }
 async function proposal(tx: Tx, jobId: string, b: Data) {
   const { options, client, customerId, propertyId } = await scope(tx, jobId);
+  checkCurrent(b.scopeStamp === options.scopeStamp);
   const snapshot = {
     company,
     region: options.region,
@@ -176,10 +197,10 @@ export async function finance(
   b: Data,
 ) {
   allow(financeEnabled() && access(role));
-  if (action === "processMock") {
+  if (action === "processMock" || action === "cancelMock") {
     allow(role === "OWNER");
     fields(b, "requestKey");
-    return runMock(tx, actor, id(b.requestKey));
+    return runMock(tx, actor, id(b.requestKey), action === "cancelMock");
   }
   const manager = role === "MANAGER",
     books = role === "ACCOUNTANT",
@@ -206,6 +227,8 @@ export async function finance(
           orderBy: { version: "desc" },
           select: {
             actor: true,
+            actorName: true,
+            actorRole: true,
             reason: true,
             version: true,
             at: true,
@@ -247,6 +270,9 @@ export async function finance(
       status: status(doc, now),
     } as unknown as DocumentView;
     if (action === "detail") {
+      if (doc.state === "DRAFT" && doc.kind === "INVOICE")
+        view.review = await billingReview(tx, doc);
+      if (owner) Object.assign(view, await recipientReview(tx, doc.customerId));
       const transactions = transactionHistory(view);
       for (const entry of view.entries) {
         const p = transactions?.get(entry.version);
@@ -258,12 +284,19 @@ export async function finance(
             kind: p.kind,
           };
       }
-      const history = [...view.entries, ...view.payments, ...view.deliveries];
       const label = await staffLabels(
         tx,
-        history.map((row) => row.actor),
+        view.deliveries.map((row) => row.actor),
       );
-      for (const row of history) row.actor = label(row.actor);
+      for (const row of view.deliveries) row.actor = label(row.actor);
+      for (const row of [...doc.entries, ...doc.payments])
+        row.actor =
+          row.actorName && row.actorRole
+            ? row.actorName +
+              " · " +
+              row.actorRole[0] +
+              row.actorRole.slice(1).toLowerCase()
+            : "Author not recorded";
       return view;
     }
     if (b.payment)
@@ -285,7 +318,8 @@ export async function finance(
   check(reason, "Give the reason or evidence for this entry.");
   const base = "requestKey reason",
     common = base + " id version",
-    quote = " lines policy rule fees feeNote due terms notes billing";
+    quote =
+      " scopeStamp lines policy rule fees feeNote due terms notes billing";
   if (
     [
       "compose",
@@ -298,7 +332,10 @@ export async function finance(
   )
     allow(owner);
   if (action === "mock" || action === "resend") {
-    fields(b, common + " payment previous recipient recipientReviewed");
+    fields(
+      b,
+      common + " payment previous recipient recipientReviewed recipientStamp",
+    );
     const prior = await tx.financeDelivery.findUnique({
       where: { requestKey: key },
     });
@@ -316,12 +353,14 @@ export async function finance(
         ),
       "Refresh or approve this document before testing delivery.",
     );
-    const recipient = reviewedRecipient(
-      (d.snapshot as { contact: string }).contact,
+    const { recipient, recipientStamp } = await recipientReview(
+      tx,
+      d.customerId,
     );
+    checkCurrent(b.recipientStamp === recipientStamp);
     check(
       recipient && b.recipientReviewed === "yes" && b.recipient === recipient,
-      "Review the email from this document before continuing.",
+      "Review the current customer email before continuing.",
     );
     const document = b.payment
       ? (
@@ -350,6 +389,7 @@ export async function finance(
     await tx.financeDelivery.create({
       data: {
         ...where,
+        recipientStamp,
         actor,
         reason,
         attempt: count + 1,
@@ -409,8 +449,14 @@ export async function finance(
     return { id: action === "convert" ? old.doc.derived!.id : old.docId };
   }
   async function journal(d: FinanceDoc, op = action, k = key) {
+    const evidence =
+      action === "compose" && b.job && b.dateReason
+        ? safe(reason + " · Service dates: " + safe(b.dateReason, 300))
+        : op === "issue" && b.retainSnapshot === "yes"
+          ? safe(reason + " · Original draft details reconfirmed")
+          : reason;
     await tx.$executeRaw`INSERT INTO "FinanceEvent"("docId",actor,operation,reason,version,"requestKey",digest,snapshot)
- SELECT id,${actor},${op},${reason},version,${k}::uuid,${hash},to_jsonb(d) FROM "FinanceDoc" d WHERE id=${d.id}::uuid`;
+ SELECT id,${actor},${op},${evidence},version,${k}::uuid,${hash},to_jsonb(d) FROM "FinanceDoc" d WHERE id=${d.id}::uuid`;
     return { id: d.id };
   }
   if (action === "compose") {
@@ -449,8 +495,7 @@ export async function finance(
   const estimate = d.kind === "ESTIMATE",
     s = d.snapshot as unknown as Snapshot;
   allow(estimate ? (action === "convert" ? !manager : !books) : !manager);
-  if (String(d.version) !== b.version)
-    throw new Conflict("Refresh this document before continuing.");
+  if (String(d.version) !== b.version) throw new Conflict(stale);
   const expired = status(d, now) === "EXPIRED";
   const update = (data: Prisma.FinanceDocUpdateInput) =>
     tx.financeDoc.update({
@@ -485,6 +530,7 @@ export async function finance(
       })),
     };
     delete snapshot.serviceDate;
+    delete snapshot.serviceDays;
     return journal(
       await tx.financeDoc.create({
         data: {
@@ -618,7 +664,7 @@ export async function finance(
       !s.reviewRequired,
       "Review copied items, discount eligibility and tax before issuing.",
     );
-    if (action === "issue") fields(b, common);
+    if (action === "issue") fields(b, common + " reviewStamp retainSnapshot");
     check(
       d.state === "DRAFT" && d.due >= now,
       "Review draft status and due date.",
@@ -629,6 +675,16 @@ export async function finance(
     );
     for (const l of s.lines) checkItemText(l.name + " " + l.description);
     checkItemText(s.terms + " " + s.notes + " " + s.feeNote);
+    const review = await billingReview(tx, d);
+    checkCurrent(review.active && review.stamp === b.reviewStamp);
+    check(
+      !review.changedItems,
+      "The item catalog changed. Review your lines and save the updated draft before issue.",
+    );
+    check(
+      !review.changed || b.retainSnapshot === "yes",
+      "Review the updated customer and property before keeping the original document details.",
+    );
     current = await update({ state: "ISSUED", issued: now });
     if (action === "issue") return journal(current);
     await journal(current, "issue", key);
@@ -645,7 +701,10 @@ export async function finance(
   );
   fields(
     b,
-    common + " day amount reference note " + (paying ? "method" : "original"),
+    common +
+      (action === "issuePay" ? " reviewStamp retainSnapshot" : "") +
+      " day amount reference note " +
+      (paying ? "method" : "original"),
   );
   const amount = Number(cents(b.amount)),
     reference =

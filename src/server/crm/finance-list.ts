@@ -103,7 +103,12 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
   const payments = tab === "Payments" || tab === "Receipts";
   const rows = await tx.$queryRaw<Row[]>`
  WITH records AS (SELECT d.id,coalesce(p.number,d.number) AS number,d.snapshot->>'name' AS name,d.snapshot->>'job' AS job,d.snapshot->>'address' AS address,p.method,
- CASE WHEN d.state='ISSUED' AND p.id IS NULL THEN
+ CASE WHEN p.kind='PAYMENT' THEN
+   CASE WHEN EXISTS (SELECT FROM "PaymentEntry" a WHERE a.original=p.id AND a.kind='REVERSAL') THEN 'REVERSED'
+   WHEN p.amount=(SELECT sum(a.amount) FROM "PaymentEntry" a WHERE a.original=p.id AND a.kind='REFUND') THEN 'REFUNDED IN FULL'
+   WHEN EXISTS (SELECT FROM "PaymentEntry" a WHERE a.original=p.id AND a.kind='REFUND') THEN 'PARTIALLY REFUNDED'
+   ELSE 'PAYMENT RECEIVED' END
+ WHEN d.state='ISSUED' AND p.id IS NULL THEN
   CASE WHEN d.paid=d.total THEN 'PAID' WHEN EXISTS(SELECT FROM "PaymentEntry" r WHERE r."docId"=d.id AND r.kind='REFUND') THEN
     CASE WHEN d.paid=0 THEN 'REFUNDED' ELSE 'PARTIALLY REFUNDED' END
    WHEN d.paid=0 THEN 'UNPAID' ELSE 'PARTIALLY PAID' END END AS "paymentState",
@@ -111,7 +116,7 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
  WHEN d.kind='ESTIMATE' AND d.state IN ('DRAFT','PENDING','APPROVED','SENT') AND d.due<${today} THEN 'EXPIRED' ELSE d.state END) AS status,
  coalesce(p.day,d.issued,to_char(d.created AT TIME ZONE 'America/New_York','YYYY-MM-DD')) AS day,
  coalesce(p.amount,d.total) AS amount,CASE WHEN p.id IS NOT NULL THEN d.total-p."totalPaid" WHEN d.state='ISSUED' THEN d.total-d.paid END AS balance,coalesce(p.at,d.created) AS ts,
- d.due,d.issued,d.paid,p.actor,original.number AS receipt,
+ d.due,d.issued,d.paid,CASE WHEN p.id IS NOT NULL THEN coalesce(p."actorName" || ' · ' || initcap(p."actorRole"),'Author not recorded') END AS actor,original.number AS receipt,
  d.number AS parent,p.reference AS ref
  FROM "FinanceDoc" d
  LEFT JOIN "PaymentEntry" p ON ${payments} AND p."docId"=d.id
@@ -127,13 +132,6 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
  AND amount BETWEEN ${min} AND ${max}
  AND strpos(lower(concat_ws(' ',number,parent,ref,name,job,address)),lower(${q}::text))>0
  ORDER BY CASE WHEN ${sort}='Amount' THEN amount END DESC,CASE WHEN ${sort}='Oldest' THEN ts END ASC,ts DESC,number LIMIT 11 OFFSET ${(Number(page) - 1) * 10}`;
-  if (payments && rows.length) {
-    const label = await staffLabels(
-      tx,
-      rows.flatMap((r) => (r.actor ? [r.actor] : [])),
-    );
-    for (const r of rows) if (r.actor) r.actor = label(r.actor);
-  }
   const context =
     job && !books
       ? await tx.job.findUnique({

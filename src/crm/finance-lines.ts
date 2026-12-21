@@ -11,6 +11,7 @@ export const dollars = (n: number) => usd(n).replace(/[$,]/g, "");
 export type InputLine = {
   item: string;
   version: string;
+  priceRevision?: string;
   name: string;
   type: string;
   price: string;
@@ -22,6 +23,7 @@ export type InputLine = {
 };
 export function newLine(type = "Service", item?: InvoiceItem): InputLine {
   return {
+    priceRevision: item?.priceRevision || "",
     item: item?.id ?? "",
     version: item ? String(item.version) : "",
     name: item?.name ?? "",
@@ -53,7 +55,16 @@ export type Options = {
   frequent: string[];
   rules: { id: string; region: string; bps: number }[];
   job?: {
-    serviceDate?: string;
+    customerStamp: string;
+    propertyStamp: string;
+    jobStamp: string;
+    contact: string;
+    serviceDays: {
+      visit: string;
+      scheduled: string;
+      reported: string;
+      services: string[];
+    }[];
     name: string;
     address: string;
     region: string;

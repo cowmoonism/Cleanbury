@@ -1,7 +1,7 @@
 import "server-only";
-import type { Tx } from "../staff/runtime.ts";
+import { digest, type Tx } from "../staff/runtime.ts";
 import { financeEnabled } from "../release.ts";
-import { check } from "./mutations.ts";
+
 import { local } from "../../crm/time.ts";
 
 export function sampleNumber(series: string, ordinal: number, at: Date) {
@@ -62,9 +62,28 @@ export function reviewedRecipient(contact: string) {
   );
 }
 
+export async function recipientReview(tx: Tx, customerId: string) {
+  const c = await tx.customer.findUniqueOrThrow({
+    where: { id: customerId },
+    select: { email: true, updatedAt: true, archivedAt: true },
+  });
+  const recipient = c.archivedAt ? "" : reviewedRecipient(c.email || "");
+  return {
+    recipient,
+    recipientStamp: digest(
+      JSON.stringify([customerId, recipient, c.updatedAt, c.archivedAt]),
+    ),
+  };
+}
+
 // Persistent commands are separate from immutable provider attempts. Only a test provider
 // can run here. A network adapter must run outside any CRM database transaction.
-export async function runMock(tx: Tx, actor: string, key: string) {
+export async function runMock(
+  tx: Tx,
+  actor: string,
+  key: string,
+  cancel = false,
+) {
   if (!financeEnabled()) throw Error();
   const request = await tx.financeDelivery.findUniqueOrThrow({
     where: { requestKey: key },
@@ -77,15 +96,21 @@ export async function runMock(tx: Tx, actor: string, key: string) {
     where: { id: request.docId },
   });
   const attempt = last.attempt + 1;
-  let state = "SUPERSEDED";
-  if (doc.version === request.version) {
-    const recipient = reviewedRecipient(
-      (doc.snapshot as { contact: string }).contact,
-    );
-    check(recipient, "A customer email is required.");
+  const { recipient, recipientStamp } = await recipientReview(
+    tx,
+    doc.customerId,
+  );
+  let state = cancel ? "CANCELLED" : "SUPERSEDED";
+  if (
+    !cancel &&
+    doc.version === request.version &&
+    recipient &&
+    recipientStamp === request.recipientStamp
+  ) {
     const mock = mockProvider(
       process.env.APP_ENV === "test" &&
-        process.env.MOCK_DOCUMENT_PROVIDER === "unavailable",
+        !!process.env.MOCK_DOCUMENT_PROVIDER &&
+        !["mock", "MOCK"].includes(process.env.MOCK_DOCUMENT_PROVIDER),
     );
     const answer = await mock.submit({
       intent: request.id,
