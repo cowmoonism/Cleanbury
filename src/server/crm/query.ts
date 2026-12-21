@@ -1,5 +1,7 @@
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
+import { customers } from "./customers.ts";
+import { restrictedCRM } from "./operator.ts";
 import { campaignValue } from "../../../assets/website-attribution.js";
 import { siteFields, complete, verified } from "./site.ts";
 import { today } from "../../crm/time.ts";
@@ -325,6 +327,21 @@ export async function read(
     orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
   };
   const contact = [
+    ...((b.q || "").trim().includes(" ")
+      ? [
+          {
+            AND: (b.q || "")
+              .trim()
+              .split(/\s+/)
+              .map((contains) => ({
+                OR: [
+                  { firstName: { ...search, contains } },
+                  { lastName: { ...search, contains } },
+                ],
+              })),
+          },
+        ]
+      : []),
     { firstName: search },
     { lastName: search },
     { phone: search },
@@ -383,6 +400,7 @@ export async function read(
     };
   }
   if (area === "customers") {
+    if (!restrictedCRM()) return customers(tx, role, b.q || "", filter, page);
     check(["", "ACTIVE", "ARCHIVED"].includes(filter));
     const where = {
       OR: contact,
@@ -737,12 +755,14 @@ async function detail(
         select: {
           ...contact,
           archivedAt: true,
+          updatedAt: true,
           properties: { select: address },
         },
       });
       v.title = name(c);
       v.fields = {
         status: c.archivedAt ? "ARCHIVED" : "ACTIVE",
+        version: c.updatedAt.toISOString(),
         firstName: c.firstName,
         lastName: c.lastName || "",
         email: c.email || "",
@@ -754,6 +774,27 @@ async function detail(
       ];
       for (const p of c.properties)
         related.push({ area: "properties", id: p.id, label: place(p) });
+      if (!restrictedCRM()) {
+        v.summaries = (await customers(tx, role, "", "", 1, key)).summaries;
+        v.visits = (
+          await tx.visit.findMany({
+            where: { job: { customerId: key } },
+            orderBy: [{ start: "desc" }, { id: "desc" }],
+            select: {
+              id: true,
+              start: true,
+              stage: true,
+              closedSite: true,
+              job: { select: { property: { select: address } } },
+            },
+          })
+        ).map((a) => ({
+          id: a.id,
+          start: a.start.toISOString(),
+          stage: a.stage,
+          address: a.closedSite || place(a.job.property),
+        }));
+      }
     } else {
       const p = await tx.property.findUniqueOrThrow({
         where,
@@ -816,15 +857,49 @@ async function detail(
       area === "customers" ? { customerId: key } : { propertyId: key };
     for (const l of await tx.lead.findMany({
       where: linked,
-      select: { id: true, reference: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        reference: true,
+        status: true,
+        requested: { select: { name: true } },
+      },
     }))
-      related.push({ area: "leads", id: l.id, label: l.reference });
+      related.push({
+        area: "leads",
+        id: l.id,
+        label: restrictedCRM()
+          ? l.reference
+          : [l.requested.name, l.status, l.reference].join(" · "),
+      });
     if (canJobs)
       for (const j of await tx.job.findMany({
         where: linked,
-        select: { id: true, reference: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          reference: true,
+          stage: true,
+          closedSite: true,
+          property: { select: address },
+          provisional: true,
+          items: { select: { name: true, serviceCode: true } },
+        },
       }))
-        related.push({ area: "jobs", id: j.id, label: j.reference });
+        related.push({
+          area: "jobs",
+          id: j.id,
+          label: restrictedCRM()
+            ? j.reference
+            : [
+                agreedItems(j)
+                  .map((i) => i.name)
+                  .join(", "),
+                j.closedSite || place(j.property),
+                j.stage.replaceAll("_", " "),
+                j.reference,
+              ].join(" · "),
+        });
   }
   v.history = await history(tx, role, area, key);
   return v;

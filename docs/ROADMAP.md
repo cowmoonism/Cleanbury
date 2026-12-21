@@ -1,5 +1,9 @@
 # Development roadmap
 
+## Local operations and finance candidate
+
+Validate [v2.2](FINANCE_TESTING.md) with independent owner field trials. Resolve accounting, permission, jurisdiction and device decisions before considering a separate restricted rollout. Hosted finance, sending, vouchers and merchant processing remain deferred.
+
 ## Website 2.0
 
 A future decision on inquiry-only booking belongs to the catalog and operations scope. Website hardening preserves these boundaries.

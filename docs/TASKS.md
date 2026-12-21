@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## Operations v2.2
+
+Run the [owner walkthrough](OWNER_OPERATIONS.md) on a narrow phone with a first-time operator and verify booking recovery, partial payment and re-opening a saved draft. Collect B-04 and B-06 decisions per [release boundaries](FINANCE_DEPLOYMENT.md). Keep marketing analytics in its own review.
+
 ## Website 2.0 candidate
 
 Resolve TD-043 before claiming all public inquiries can be booked under their original codes. Keep the current inquiry-only model pending approval.

@@ -65,6 +65,8 @@ export const pageSize = 10;
 export type Data = Record<string, string>;
 export type Choice = { id: string; label: string; owner?: string };
 export type View = {
+  summaries?: import("./notes.ts").Summary[];
+  visits?: { id: string; start: string; stage: string; address: string }[];
   title: string;
   subtitle?: string;
   columns?: string[];

@@ -1,4 +1,5 @@
-import { v2 } from "./operator.ts";
+import { v2, restrictedCRM } from "./operator.ts";
+import { noteText } from "./note-text.ts";
 import "server-only";
 import { changeSite, complete, proof } from "./site.ts";
 import { uniqueServices } from "./money.ts";
@@ -77,6 +78,7 @@ function address(b: Data) {
     access,
   } = b;
   const region = state?.toUpperCase();
+  if (access) noteText(access);
   check(
     street &&
       street.length <= 160 &&
@@ -203,6 +205,27 @@ export async function mutate(
       return k;
     }
     const data = address(b);
+    if (!restrictedCRM()) {
+      const normalizeSite = (s: string | null) =>
+        s?.trim().toLowerCase().replace(/\s+/g, " ") || "";
+      const candidates = await tx.property.findMany({
+        where: {
+          customerId,
+          state: data.state,
+          zip: { startsWith: data.zip.slice(0, 5) },
+          archivedAt: null,
+        },
+        select: { street: true, unit: true, city: true },
+      });
+      check(
+        !candidates.some((p) =>
+          (["street", "unit", "city"] as const).every(
+            (k) => normalizeSite(p[k]) === normalizeSite(data[k]),
+          ),
+        ),
+        "This property already exists. Select the existing address.",
+      );
+    }
     if (action === "convert")
       check(
         complete(data),
@@ -281,7 +304,7 @@ export async function mutate(
   if (action === "note") {
     fields(b, "id body");
     const key = id(b.id);
-    check(b.body && b.body.length <= 2000);
+    noteText(b.body);
     const found =
       entity === "customers"
         ? await tx.customer.count({ where: { ...where, archivedAt: null } })
@@ -341,6 +364,52 @@ export async function mutate(
     return entry.id;
   }
   if (entity === "customers") {
+    if (action === "restore" && !restrictedCRM()) {
+      fields(b, "id version");
+      if (!["OWNER", "ADMINISTRATOR"].includes(role)) throw Error();
+      const key = id(b.id);
+      const record = await tx.customer.findUniqueOrThrow({
+        where: { id: key },
+        select: { archivedAt: true, updatedAt: true, email: true, phone: true },
+      });
+      if (!record.archivedAt || record.updatedAt.toISOString() !== b.version)
+        throw new Conflict("Customer changed. Refresh the profile.");
+      check(
+        !(await tx.customer.count({
+          where: {
+            archivedAt: null,
+            OR: [
+              ...(record.email
+                ? [
+                    {
+                      email: {
+                        equals: record.email,
+                        mode: "insensitive" as const,
+                      },
+                    },
+                  ]
+                : []),
+              ...(record.phone ? [{ phone: record.phone }] : []),
+            ],
+          },
+        })),
+        "An active contact matches this record. Review duplicates first.",
+      );
+      await tx.customer.update({
+        where: {
+          id: key,
+          updatedAt: record.updatedAt,
+          archivedAt: record.archivedAt,
+        },
+        data: { archivedAt: null },
+        select: { id: true },
+      });
+      const event = await audit(entity, key, "edited");
+      await tx.recordNote.create({
+        data: { activityId: event.id, body: "Customer restored from archive." },
+      });
+      return key;
+    }
     if (action === "archive") {
       fields(b, "id");
       check(role === "OWNER" || role === "ADMINISTRATOR");

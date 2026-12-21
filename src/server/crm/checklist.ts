@@ -1,6 +1,7 @@
 import type { Item, Report, Template } from "../../crm/field.ts";
 import { answers } from "../../crm/field.ts";
 import { check } from "./mutations.ts";
+import { noteText } from "./note-text.ts";
 import type { Tx } from "../staff/runtime.ts";
 
 const initial: Record<string, [string, string, string]> = {
@@ -114,7 +115,10 @@ export function validateReport(
   final: boolean,
 ) {
   exact(r, "results services notes problems incomplete suggestions");
-  for (const v of [r.notes, r.problems, r.incomplete]) text(v, 1000);
+  for (const v of [r.notes, r.problems, r.incomplete]) {
+    text(v, 1000);
+    if (v.trim()) noteText(v);
+  }
   const list = templates.flatMap((t) => t.items);
   check(
     Array.isArray(r.results) && r.results.length === list.length,
@@ -135,6 +139,7 @@ export function validateReport(
   for (const [n, a] of r.results.entries()) {
     exact(a, "result comment photo");
     text(a.comment);
+    if (a.comment.trim()) noteText(a.comment);
     owned(a.photo);
     check(a.result === "" || answers.includes(a.result));
     if (!final) continue;
@@ -152,6 +157,8 @@ export function validateReport(
     text(s.service, 120);
     text(s.issue);
     text(s.comment);
+    if (s.comment.trim()) noteText(s.comment);
+    if (s.issue.trim()) noteText(s.issue);
     owned(s.photo);
     if (final)
       check(

@@ -45,7 +45,131 @@ test("effective days off, temporary hours and breaks", () => {
   assert.equal(hours(rules, "2026-01-12").blocks.length, 1);
 });
 
-import { postal } from "../../src/crm/operations.ts";
+import { postal, preliminary } from "../../src/crm/operations.ts";
+import { openings } from "../../src/server/crm/availability.ts";
+import { visitStamp } from "../../src/server/crm/schedule.ts";
+test("direct booking proposes common shifts around days off, travel, breaks and occupied windows", () => {
+  const day = "2027-01-03";
+  const shift = {
+    id: "9",
+    day: "2027-01-01",
+    kind: "WEEKLY",
+    weekday: 1,
+    start: 540,
+    end: 1080,
+  };
+  const absence = {
+    ...shift,
+    day: "2027-01-04",
+    kind: "BLOCK",
+    start: 660,
+    end: 720,
+  };
+  const request = {
+    day,
+    time: "08:00",
+    duration: "60",
+    before: "10",
+    after: "10",
+  };
+  const now = new Date("2027-01-02T12:00Z");
+  const busy = [{ day: "2027-01-04", start: 570, end: 610 }];
+  const team = [[shift], [{ ...shift, start: 555 }, absence]];
+  const result = openings(request, team, busy, now);
+  assert.equal(result.off, true);
+  assert.deepEqual(result.suggestions[0], {
+    day: "2027-01-04",
+    time: "12:10",
+    end: "13:10",
+  });
+  assert.equal(
+    openings({ ...request, day: "2027-01-04", time: "11:00" }, team, busy, now)
+      .blocked,
+    true,
+  );
+  assert.equal(
+    openings({ ...request, day: "2027-01-04", time: "09:45" }, team, busy, now)
+      .overlap,
+    true,
+  );
+  assert.equal(openings(request, [[]], busy, now).suggestions.length, 0);
+  assert.throws(() => openings({ ...request, duration: "0" }, team, busy, now));
+});
+test("suggestions skip ambiguous and nonexistent times on both Eastern transitions", () => {
+  for (const [day, time, first] of [
+    ["2027-03-14", "01:30", "03:00"],
+    ["2027-11-07", "01:00", "02:00"],
+  ]) {
+    const shift = {
+      id: "7",
+      day,
+      kind: "EXTRA",
+      weekday: 0,
+      start: 60,
+      end: 330,
+    };
+    const openingsForDay = openings(
+      { day, time, duration: "60", before: "0", after: "0" },
+      [[shift]],
+      [],
+      new Date("2027-01-02T12:00Z"),
+    );
+    assert.equal(openingsForDay.suggestions[0].time, first);
+  }
+});
+test("schedule reviews bind to active visit versions, independently of row order", () => {
+  const a = { id: "a", version: 1 },
+    b = { id: "b", version: 7 };
+  assert.equal(visitStamp([a, b]), visitStamp([b, a]));
+  assert.notEqual(visitStamp([a, b]), visitStamp([a]));
+  assert.notEqual(visitStamp([a]), visitStamp([{ ...a, version: 2 }]));
+});
+test("multiple units require an individual quote per unit, preserve floors and forbid stacking a bundle", () => {
+  const catalog = [
+    {
+      code: "dryer",
+      kind: "STARTING",
+      cents: 9900,
+      revision: "A",
+      name: "Synthetic dryer",
+    },
+    {
+      code: "fresh-home",
+      kind: "FIXED",
+      cents: 27900,
+      revision: "A",
+      name: "Synthetic bundle",
+    },
+  ];
+  const data = {
+    codes: "dryer",
+    dryer: "Standard",
+    kind: "Residential",
+    quantities: JSON.stringify({ dryer: "2" }),
+    custom: "120.25",
+    explanation: "Two synthetic vents",
+  };
+  const price = preliminary(catalog, data);
+  assert.equal(price.error, "");
+  assert.equal(price.total, 24050);
+  assert.equal(price.lines[0].quantity, 2);
+  for (const custom of ["", "-10", "98", "99.999"])
+    assert.ok(preliminary(catalog, { ...data, custom }).error);
+  for (const dryer of ["0", "1.5", "1000", "bad"])
+    assert.ok(
+      preliminary(catalog, { ...data, quantities: JSON.stringify({ dryer }) })
+        .error,
+    );
+  assert.ok(
+    preliminary(catalog, {
+      ...data,
+      codes: "fresh-home",
+      hvac: "1",
+      sizeSqFt: "700",
+      quantities: JSON.stringify({ "fresh-home": "2" }),
+    }).error,
+  );
+});
 test("service ZIP guidance preserves border and non-ZCTA review", () => {
   for (const [zip, state] of [
     ["06033", "CT"],

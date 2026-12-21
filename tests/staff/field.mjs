@@ -1,4 +1,5 @@
 import { financeSuite } from "./finance.mjs";
+import { fieldNotes } from "./timeline.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -20,6 +21,15 @@ export async function fieldSuite({
   moveBack,
 }) {
   const id = own.id;
+  const verifyRevoked = await fieldNotes({
+    origin,
+    owner,
+    dispatch,
+    tech,
+    books,
+    visit: id,
+    query,
+  });
   const finishFinance = await financeSuite({
     id,
     password,
@@ -177,6 +187,7 @@ export async function fieldSuite({
   await act(tech, "picture", { ...get, expires: "0" }, 403);
   await act(owner, "picture", get, 403);
   await moveAway(v.version);
+  await verifyRevoked();
   await act(tech, "detail", { id }, 403);
   await act(tech, "picture", get, 403);
   assert.equal((await upload(raw, v.version)).status(), 403);

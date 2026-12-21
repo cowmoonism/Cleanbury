@@ -56,7 +56,7 @@ async function parse(req: Request) {
         typeof v === "string" &&
         v.length <=
           (body.area === "finance" && key === "lines"
-            ? 40000
+            ? 100000
             : (body.area === "field" || body.area === "dispatch") &&
                 ["report", "items"].includes(key)
               ? 100000
@@ -98,6 +98,8 @@ export async function POST(req: Request) {
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
     if (
+      area !== "timeline" &&
+      area !== "items" &&
       area !== "operations" &&
       area !== "finance" &&
       area !== "field" &&
@@ -155,6 +157,24 @@ export async function POST(req: Request) {
         });
         const role = live.user.role;
         if (restrictedCRM() && role !== "OWNER") throw Error();
+        if (area === "timeline")
+          return (await import("../../../server/crm/timeline.ts")).timeline(
+            tx,
+            session.user.id,
+            role,
+            action,
+            data,
+            correlation,
+          );
+        if (area === "items") {
+          if (role !== "OWNER") throw Error();
+          return (await import("../../../server/crm/items.ts")).items(
+            tx,
+            session.user.id,
+            action,
+            data,
+          );
+        }
         if (area === "operations")
           return operations(tx, session.user.id, role, action, data);
         if (
@@ -204,6 +224,14 @@ export async function POST(req: Request) {
           );
         if (area === "dispatch") {
           if (!plans(role) && role !== "TECHNICIAN") throw Error();
+          if (action === "jobLookup" || action === "suggest")
+            return (await import("../../../server/crm/availability.ts")).lookup(
+              tx,
+              session.user.id,
+              role,
+              action,
+              data,
+            );
           if (action === "read") return board(tx, session.user.id, role, data);
           return {
             id: await writeSchedule(

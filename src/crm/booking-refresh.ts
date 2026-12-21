@@ -1,0 +1,47 @@
+"use client";
+import { useEffect, useRef } from "react";
+
+// Use a content-free invalidation signal. Each tab reauthorizes its own read.
+const channel = "cleanbury-calendar";
+function connect() {
+  try {
+    return new BroadcastChannel(channel);
+  } catch {
+    return null;
+  }
+}
+export function bookingChanged() {
+  const bus = connect();
+  bus?.postMessage("refresh");
+  bus?.close();
+}
+export function useBookingRefresh(ready: boolean, refresh: () => void) {
+  const pending = useRef(false);
+  useEffect(() => {
+    const bus = connect();
+    function flush() {
+      if (
+        ready &&
+        pending.current &&
+        document.visibilityState === "visible" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        pending.current = false;
+        refresh();
+      }
+    }
+    if (bus)
+      bus.onmessage = (e) => {
+        if (e.data === "refresh") {
+          pending.current = true;
+          flush();
+        }
+      };
+    flush();
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      bus?.close();
+      document.removeEventListener("visibilitychange", flush);
+    };
+  }, [ready, refresh]);
+}

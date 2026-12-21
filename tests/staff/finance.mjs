@@ -276,6 +276,22 @@ export async function financeSuite({
     assert.equal((await read(dueDoc.id)).status, "OVERDUE");
     const report = await op(books, "list", { job, tab: "Receivables" });
     assert.equal(report.metrics.Overdue, "4511");
+    const events = async () =>
+      (
+        await query(
+          `SELECT 1 FROM "OutboxEvent" WHERE type='invoice.overdue' AND operation=$1`,
+          [dueDoc.id + ":1"],
+        )
+      ).rowCount;
+    assert.equal(
+      await events(),
+      0,
+      "An accountant read must not enqueue overdue notices",
+    );
+    await op(owner, "list", { job, tab: "Receivables" });
+    assert.equal(await events(), 1);
+    await op(owner, "list", { job, tab: "Receivables" });
+    assert.equal(await events(), 1, "Duplicate overdue notice");
     assert.equal(report.metrics.Outstanding, "9511");
     assert.equal(
       (await op(books, "list", { job, tab: "Payments", q: "TEST-TWO" })).rows
@@ -339,7 +355,7 @@ export async function financeSuite({
       });
     }
     await shot("/admin/finance?tab=Invoices", "a.record", "dashboard");
-    await shot("/admin/finance?item=" + inv, ".sum", "invoice");
+    await shot("/admin/finance?item=" + inv, ".paper > .sum", "invoice");
     await shot(
       "/admin/finance?job=" + job,
       "fieldset,button:has-text('Add service')",
@@ -351,10 +367,14 @@ export async function financeSuite({
     await page.getByLabel("Service terms").fill(terms);
     await page.getByLabel("Reason or evidence").fill("Synthetic browser test");
     await page.getByRole("button", { name: "Create estimate" }).click();
-    await page.locator(".sum").waitFor();
+    await page.locator(".paper > .sum").waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await shot("/admin/finance?tab=Payments", "a.record", "mobile");
-    await shot("/admin/finance?item=" + accepted.id, ".sum", "estimate");
+    await shot(
+      "/admin/finance?item=" + accepted.id,
+      ".paper > .sum",
+      "estimate",
+    );
     await ctx.close();
     console.log("PASS finance desktop, mobile, browser creation and axe");
     await move(owner, await read(dueDoc.id), "void");
@@ -363,5 +383,177 @@ export async function financeSuite({
       due,
     });
     assert.equal((await read(corrected.id)).source.id, dueDoc.id);
+
+    const customer = accepted.customerId;
+    const controls = await op(owner, "options", { mode: "compose", customer });
+    assert.equal(controls.customers[0].id, customer);
+    assert.ok(!controls.items.some((l) => l.serviceCode === "sanitize"));
+    assert.ok(controls.items.every((l) => l.cost === null));
+    for (const ctx of [books, dispatch, tech, manager])
+      await op(ctx, "options", { mode: "compose" }, 403);
+    const dryer = {
+      item: "dryer",
+      version: "1",
+      qty: "1",
+      price: "99.00",
+      description: "Synthetic dryer service",
+    };
+    const material = {
+      name: "Sample material",
+      type: "Material",
+      qty: "1.125",
+      price: "1.00",
+      description: "Synthetic material",
+    };
+    const standalone = {
+      ...base(),
+      customer,
+      due,
+      terms,
+      kind: "INVOICE",
+      address: "Test fixture, CT",
+      region: "CT",
+      lines: JSON.stringify([dryer, material]),
+      policy: "Senior",
+      fixed: "9.90",
+    };
+    for (const ctx of [manager, books, tech, dispatch])
+      await op(ctx, "compose", standalone, 403);
+    await op(owner, "compose", { ...standalone, total: "1" }, 400);
+    await op(owner, "compose", { ...standalone, job }, 400);
+    await op(
+      owner,
+      "compose",
+      { ...standalone, lines: JSON.stringify([dryer, dryer]) },
+      400,
+    );
+    await op(
+      owner,
+      "compose",
+      {
+        ...standalone,
+        lines: JSON.stringify([
+          dryer,
+          { ...material, description: "Enviro-CON treatment" },
+        ]),
+      },
+      400,
+    );
+    await op(
+      owner,
+      "compose",
+      {
+        ...standalone,
+        lines: JSON.stringify([dryer, { ...material, name: "Sani-tizing" }]),
+      },
+      400,
+    );
+    await op(
+      owner,
+      "compose",
+      {
+        ...standalone,
+        lines: JSON.stringify([dryer, { ...material, tax: "Disinfect" }]),
+      },
+      400,
+    );
+    await op(owner, "compose", { ...standalone, fixed: "15.00" }, 400);
+    const standaloneId = await op(owner, "compose", standalone);
+    assert.deepEqual(await op(owner, "compose", standalone), standaloneId);
+    const draftInvoice = await read(standaloneId.id);
+    assert.equal(draftInvoice.jobId, null);
+    assert.equal(draftInvoice.total, 9023);
+    assert.equal(draftInvoice.snapshot.bps, null);
+    assert.equal(draftInvoice.snapshot.lines[1].amount, 113);
+    for (const ctx of [books, manager, tech, dispatch]) {
+      await op(ctx, "detail", standaloneId, 403);
+      await op(ctx, "pdf", standaloneId, 403);
+    }
+    assert.equal(
+      (await op(books, "list", { tab: "Invoices", q: draftInvoice.number }))
+        .rows.length,
+      0,
+    );
+    const tax = await op(owner, "tax", {
+      ...base(),
+      ...step,
+      bps: "500",
+      region: "CT",
+    });
+    const estimate = await op(owner, "compose", {
+      ...standalone,
+      ...base(),
+      kind: "ESTIMATE",
+      rule: tax.id,
+    });
+    assert.equal((await read(estimate.id)).total, 9474);
+    const payment = { ...base(), day: todayET, amount: "15", method: "Zelle" };
+    await move(
+      owner,
+      draftInvoice,
+      "issuePay",
+      { ...payment, amount: "200" },
+      400,
+    );
+    assert.equal((await read(standaloneId.id)).state, "DRAFT");
+    await move(owner, draftInvoice, "issuePay", payment);
+    await move(owner, draftInvoice, "issuePay", payment);
+    const partialInvoice = await read(standaloneId.id);
+    assert.equal(partialInvoice.paid, 1500);
+    assert.equal(partialInvoice.payments.length, 1);
+    assert.equal(partialInvoice.payments[0].totalPaid, 1500);
+    const partialPdf = await send(owner, "pdf", standaloneId);
+    assert.equal(partialPdf.status(), 200);
+    writeFileSync(
+      "test-results/finance-partially-paid.pdf",
+      await partialPdf.body(),
+    );
+    const receipts = await op(owner, "list", {
+      tab: "Receipts",
+      customer,
+      method: "Zelle",
+      q: partialInvoice.number,
+    });
+    assert.equal(receipts.rows.length, 1);
+    const mock = {
+      ...base(),
+      id: partialInvoice.id,
+      version: String(partialInvoice.version),
+      payment: partialInvoice.payments[0].id,
+    };
+    await op(owner, "mock", mock);
+    await op(owner, "mock", mock);
+    await op(owner, "mock", { ...mock, ...base() }, 400);
+    await op(owner, "resend", { ...mock, ...base(), previous: "1" });
+    assert.equal((await read(standaloneId.id)).deliveries.length, 2);
+    await move(owner, partialInvoice, "pay", {
+      day: todayET,
+      amount: "75.23",
+      method: "Cash",
+    });
+    const settled = await read(standaloneId.id);
+    assert.equal(settled.status, "PAID");
+    assert.deepEqual(
+      settled.payments.map((p) => p.totalPaid),
+      [1500, 9023],
+    );
+    const duplicate = await op(owner, "duplicate", {
+      ...base(),
+      id: settled.id,
+      version: String(settled.version),
+    });
+    const copy = await read(duplicate.id);
+    assert.equal(copy.state, "DRAFT");
+    assert.notEqual(copy.number, settled.number);
+    assert.equal(copy.payments.length, 0);
+    assert.equal(copy.source, null);
+    const overview = await op(owner, "list", { tab: "Overview", customer });
+    assert.ok(
+      overview.services.some((s) => s.name === settled.snapshot.lines[0].name),
+    );
+    assert.ok(overview.byMethod.some((s) => s.name === "Zelle"));
+    console.log(
+      "PASS owner-only standalone invoice, exact fractional materials, pinned tax, split receipts, mock delivery, duplicate draft and overview",
+    );
   };
 }

@@ -31,7 +31,12 @@ assert.ok(
 const source = "cleanbury_domain_test",
   target = "cleanbury_restore_test";
 const url = (user: string, name: string) =>
-  "postgresql://" + user + "@127.0.0.1:55432/" + name;
+  "postgresql://" +
+  user +
+  "@127.0.0.1:" +
+  (process.env.CB_TEST_PORT === "15432" ? "15432" : "55432") +
+  "/" +
+  name;
 const admin = new pg.Client({
   connectionString: url("postgres", "cleanbury_test"),
 });

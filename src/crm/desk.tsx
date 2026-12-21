@@ -1,4 +1,7 @@
 "use client";
+import { Pins } from "./timeline.tsx";
+import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
+import { LeadAvailability } from "./lead-availability.tsx";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { BrandImage } from "../brand/image.tsx";
 import type {
@@ -185,6 +188,14 @@ function useRecord<T>(action: string, id = "") {
     dirty = useRef(false),
     working = useRef(false),
     contacting = useRef(false);
+  const [revision, reload] = useState(0);
+  useBookingRefresh(
+    !busy && (action === "job" || action === "overview"),
+    () => {
+      if (!dirty.current && !working.current && !contacting.current)
+        reload((n) => n + 1);
+    },
+  );
   useEffect(() => {
     let live = true;
     let reading = false;
@@ -231,7 +242,7 @@ function useRecord<T>(action: string, id = "") {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [action, id]);
+  }, [action, id, revision]);
   async function save(a: string, b: Data) {
     if (pending.current) return;
     const data = { id, ...b },
@@ -249,6 +260,7 @@ function useRecord<T>(action: string, id = "") {
         return;
       }
       if (r.jobId) {
+        bookingChanged();
         dirty.current = false;
         working.current = false;
         window.location.assign(
@@ -370,7 +382,13 @@ const visitRank = (stage: string) =>
         ? 5
         : 4;
 const visitLabel = (stage: string) => stage.replaceAll("_", " ").toLowerCase();
-export function Home({ day }: { day: boolean }) {
+export function Home({
+  day,
+  restricted = false,
+}: {
+  day: boolean;
+  restricted?: boolean;
+}) {
   const { value: o, message } = useRecord<Overview>(
       "overview",
       day ? "mine" : "",
@@ -554,6 +572,12 @@ export function Home({ day }: { day: boolean }) {
                     </a>
                   </div>
                   <Reach phone={v.phone} address={v.address} />
+                  {!restricted && <Pins visit={v.id} />}
+                  {!restricted && v.stage === "COMPLETED" && (
+                    <a className="primary" href={root + "jobs/" + v.job}>
+                      Review job & billing
+                    </a>
+                  )}
                 </section>
               ))}
             </>
@@ -636,7 +660,8 @@ function Scope({ j }: { j: JobInfo }) {
                 .filter((a) => a.decision === "Approved" && !a.withdrawal)
                 .reduce((s, a) => s + a.cents, 0),
           )}{" "}
-          including approved additions · No payment recorded here
+          including approved additions · Agreed price only · See invoice for
+          payment status
         </p>
       )}
       <h3>Completed services</h3>
@@ -674,7 +699,7 @@ function ReplaceScope({
     j.provisional
       ? selectData(
           orderDraft(j.provisional),
-          "custom explanation rates overrides policy materials materialNote",
+          "custom explanation rates overrides policy materials materialNote quantities",
         )
       : {},
   );
@@ -1222,7 +1247,17 @@ function Contact({
     </section>
   );
 }
-function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
+function Editor({
+  s,
+  d,
+  book,
+  restricted = true,
+}: {
+  s: Store;
+  d: Detail;
+  book: boolean;
+  restricted?: boolean;
+}) {
   const f = d.view.fields!;
   const submission = useRef<HTMLButtonElement>(null);
   const [b, set] = useState<Data>(() => ({
@@ -1267,6 +1302,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
       ...old,
       ...resetRates(k, v, old, d.catalog),
       review: "",
+      ...(["day", "time", "duration", "before", "after", "team"].includes(k)
+        ? { outside: "" }
+        : {}),
       ...("street unit city state zip".split(" ").includes(k)
         ? {
             confirmed: "",
@@ -1433,6 +1471,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
       )}
       <section className="tile">
         <h2>{book ? "Customer" : "Working details"}</h2>
+        {book && !restricted && b.customerId && (
+          <Pins customer={b.customerId} property={b.propertyId || ""} />
+        )}
         <details open={!book}>
           <summary>
             {[b.firstName, b.lastName, b.phone || b.email]
@@ -1740,6 +1781,13 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                 </details>
               </>
             )}
+            {!restricted && (
+              <LeadAvailability
+                b={b}
+                own={d.crew.some((t) => t.self && t.id === b.team)}
+                change={change}
+              />
+            )}
           </section>
           <section className="tile">
             <h2 id="review" tabIndex={-1}>
@@ -1780,7 +1828,15 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
     </form>
   );
 }
-export function Lead({ id, book }: { id: string; book: boolean }) {
+export function Lead({
+  id,
+  book,
+  restricted = false,
+}: {
+  id: string;
+  book: boolean;
+  restricted?: boolean;
+}) {
   const s = useRecord<Detail>("detail", id),
     d = s.value,
     f = d?.view.fields;
@@ -1821,8 +1877,9 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
         {d.view.title} · {f.status}
       </div>
       <h1>{book ? "Book job" : d.view.subtitle}</h1>
+      {!restricted && book && <Pins lead={id} />}
       {book && active ? (
-        <Editor s={s} d={d} book />
+        <Editor s={s} d={d} book restricted={restricted} />
       ) : (
         <>
           <section className="tile">
@@ -1895,6 +1952,7 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
               )
             )}
           </section>
+          {!restricted && <Pins lead={id} notes />}
           <div className="columns">
             <div>
               <section className="tile">

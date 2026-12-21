@@ -45,7 +45,7 @@ export function databaseUrl(
           : ["/cleanbury_dev"];
       if (
         url.hostname !== "127.0.0.1" ||
-        url.port !== "55432" ||
+        (url.port !== "55432" && !(stage === "test" && url.port === "15432")) ||
         url.search ||
         !allowed.includes(url.pathname) ||
         (stage === "development" && !url.password)

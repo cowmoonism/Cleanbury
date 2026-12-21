@@ -43,6 +43,9 @@ export default async function Screen({
 }: {
   searchParams: Promise<{
     day?: string;
+    new?: string;
+    customer?: string;
+    property?: string;
     visit?: string;
     job?: string;
     filter?: string;
@@ -105,7 +108,7 @@ export default async function Screen({
     const [, section, id, extra] = path.split("/");
     let content;
     if (path === "crm/day" || path === "crm" || path === "crm/dashboard")
-      content = <Home day={section === "day"} />;
+      content = <Home restricted={restricted} day={section === "day"} />;
     else if (
       path.startsWith("crm/") &&
       !extra &&
@@ -113,7 +116,9 @@ export default async function Screen({
       id &&
       /^[a-f0-9-]{36}$/.test(id)
     )
-      content = <Lead id={id} book={section === "booking"} />;
+      content = (
+        <Lead restricted={restricted} id={id} book={section === "booking"} />
+      );
     else content = await modulePage();
     return (
       <Shell path={path} restricted={restricted}>
@@ -124,13 +129,16 @@ export default async function Screen({
   return modulePage();
   async function modulePage() {
     if (path === "finance" && access(user.role)) {
-      const { item, job, tab } = await searchParams;
+      const { item, job, tab, customer, new: compose } = await searchParams;
       const valid = (s: unknown) =>
         typeof s === "string" && /^[0-9a-f-]{36}$/.test(s) ? s : "";
       return (
         <Finance
+          embedded={modern}
           role={user.role}
           item={valid(item)}
+          customer={valid(customer)}
+          newDocument={typeof compose === "string" ? compose : ""}
           job={user.role === "ACCOUNTANT" || item ? "" : valid(job)}
           tab={typeof tab === "string" ? tab : ""}
         />
@@ -168,13 +176,29 @@ export default async function Screen({
         ((plans(user.role) && ["dispatch", "technicians"].includes(area)) ||
           (area === "schedule" && user.role === "TECHNICIAN"))
       ) {
-        const { filter, tech, day, visit } = await searchParams;
+        const { filter, tech, day, visit, customer, property } =
+          await searchParams;
         return (
           <Dispatch
+            customer={
+              typeof customer === "string" && /^[a-f0-9-]{36}$/.test(customer)
+                ? customer
+                : ""
+            }
+            property={
+              typeof property === "string" && /^[a-f0-9-]{36}$/.test(property)
+                ? property
+                : ""
+            }
             modern={modern}
-            initialDay={modern && typeof day === "string" ? day : ""}
+            initialDay={
+              (modern || (!restricted && plans(user.role))) &&
+              typeof day === "string"
+                ? day
+                : ""
+            }
             selected={
-              modern &&
+              (modern || (!restricted && plans(user.role))) &&
               typeof visit === "string" &&
               /^[a-f0-9-]{36}$/.test(visit)
                 ? visit

@@ -1,4 +1,5 @@
 "use client";
+import { Pins } from "./timeline.tsx";
 import { useState, useEffect, useRef } from "react";
 import { BrandImage } from "../brand/image.tsx";
 import {
@@ -722,6 +723,7 @@ export function Portal({
                 )}
                 <article>
                   <h2>Dispatch instructions</h2>
+                  {(!tech || !!v.customer) && <Pins visit={v.id} notes />}
                   <p>{v.instructions || "No instructions."}</p>
                   <b>Assigned services</b>
                   {v.services.map((s) => (
@@ -901,6 +903,10 @@ export function Portal({
                   </details>
                   <fieldset disabled={!canEdit}>
                     <legend>Completed services</legend>
+                    <p>
+                      Check a service only when all listed units are complete.
+                      Describe any remaining work below.
+                    </p>
                     {v.templates.map((t) => (
                       <label className="tick" key={t.code}>
                         <input

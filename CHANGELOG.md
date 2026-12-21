@@ -1,5 +1,11 @@
 # Changelog
 
+### Unreleased · 2.2.0 local candidate
+
+- Separate customer availability, service state and balances. Connect scoped notes to customer history, retain revisions and suppress stale site instructions.
+- Add direct calendar booking, availability suggestions, explicit owner exceptions and searchable existing jobs.
+- Extend local estimates, approved job billing, standalone sales, catalog revisions, receipts and private PDFs. Preserve the restricted hosted profile. See [acceptance](docs/FINANCE_TESTING.md).
+
 ## [2.1.0] - 2026-12-18
 
 **Website 2.0 and Owner commercial workflow**

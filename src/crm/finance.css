@@ -68,7 +68,7 @@
   overflow: hidden;
   background: #477464;
   margin: 15px 0 9px;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
 }
 .fin .tiles > div,
 .fin .sum {
@@ -117,7 +117,7 @@
   align-items: end;
   margin: 20px 0;
   gap: 10px;
-  grid-template-columns: 1.4fr repeat(4, minmax(135px, 1fr)) auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
 }
 .fin .switch {
   gap: 6px;
@@ -139,6 +139,73 @@
 .fin button[aria-pressed="false"] {
   background: #edf3e9;
   color: #174e37;
+}
+.fin .button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.fin .button:not(.quiet) {
+  background: #12523c;
+  color: white;
+}
+.fin .composer .tools {
+  margin: 12px 0;
+  align-items: flex-end;
+}
+.fin .composer fieldset {
+  margin: 16px 0;
+}
+.fin .composer .review {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+}
+.fin .sticky-total {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border: 1px solid #a3c88b;
+  border-radius: 16px;
+  padding: 10px 18px;
+  background: #e3f7c0;
+  color: #153f37;
+  box-shadow: 0 -4px 20px #13382018;
+}
+.fin .sticky-total .tools,
+.fin .sticky-total .bar {
+  margin: 0;
+}
+.fin .sticky-total strong {
+  font-size: 20px;
+}
+.fin dialog {
+  border: 0;
+  background: white;
+  width: min(100%, 820px);
+  max-height: 100dvh;
+  color: #143d32;
+  border-radius: 16px;
+}
+.fin dialog::backdrop {
+  background: #f3f8f4;
+}
+.fin .customer-document {
+  padding: clamp(4px, 3vw, 36px);
+}
+.fin input,
+.fin select,
+.fin textarea,
+.fin fieldset,
+.fin legend,
+.fin .grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.fin .composer input,
+.fin .composer select,
+.fin .composer textarea {
+  scroll-margin-bottom: 170px;
 }
 .fin .quiet:hover,
 .fin button[aria-pressed="false"]:hover {
@@ -245,6 +312,19 @@
   }
 }
 @media (max-width: 810px) {
+  .fin .composer .review {
+    position: static;
+  }
+  .fin .composer .tools,
+  .fin .composer .bar {
+    gap: 7px;
+  }
+  .fin .sticky-total {
+    padding: 10px;
+  }
+  .fin .composer button {
+    padding: 10px 12px;
+  }
   .fin .split {
     grid-template-columns: 100%;
   }
@@ -287,4 +367,26 @@
   .fin .tiles > div {
     padding: 15px 12px;
   }
+}
+
+@media (max-width: 960px) {
+  #crm2 .fin .sticky-total {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  #crm2 .fin .composer :is(input, textarea, select, button) {
+    scroll-margin-bottom: calc(220px + env(safe-area-inset-bottom));
+  }
+}
+
+.fin .entry:target {
+  scroll-margin-top: 80px;
+  outline: 3px solid #31724a;
+  padding: 12px;
+}
+.fin .document-reference {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }

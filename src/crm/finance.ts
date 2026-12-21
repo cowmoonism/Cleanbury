@@ -15,6 +15,7 @@ export const critical = [
   "decline",
   "convert",
   "issue",
+  "issuePay",
   "void",
   "correct",
   "pay",
@@ -57,8 +58,28 @@ export type Line = Offer & {
   amount: number;
   description: string;
   recommendation: string;
+  item?: string;
+  version?: number;
+  type?: string;
+  tax?: string;
+  lineDiscount?: number;
+  lineTax?: number;
+  linePolicy?: string;
 };
 export type Snapshot = {
+  reviewRequired?: boolean;
+  company?: {
+    name: string;
+    address: string;
+    phone: string;
+    email: string;
+    website: string;
+    instructions: string;
+    thanks: string;
+  };
+  region?: string;
+  fixed?: number;
+  revision?: number;
   lines: Line[];
   name: string;
   contact: string;
@@ -79,6 +100,7 @@ export type Snapshot = {
   notes: string;
 };
 export type Payment = {
+  totalPaid?: number | null;
   id: string;
   number: string;
   day: string;
@@ -91,11 +113,29 @@ export type Payment = {
   note: string;
   at: string;
 };
+export function refundable(payments: Payment[], payment: Payment) {
+  return (
+    payment.amount -
+    payments.reduce(
+      (sum, p) => (p.original === payment.id ? sum + p.amount : sum),
+      0,
+    )
+  );
+}
 export type DocumentView = {
   id: string;
   number: string;
   kind: string;
-  jobId: string;
+  jobId: string | null;
+  ownerOnly: boolean;
+  propertyId: string | null;
+  deliveries: {
+    document: string;
+    attempt: number;
+    version: number;
+    actor: string;
+    at: string;
+  }[];
   customerId: string;
   state: string;
   status: string;
@@ -127,12 +167,19 @@ export type Row = {
   day: string;
   amount: number;
   balance: number | null;
+  method: string | null;
+  paymentState: string | null;
+  address: string;
 };
 export type Report = {
+  jobAction?: { estimate: boolean; accepted?: string };
   rows: Row[];
   metrics: Record<string, string>;
   today: string;
   more: boolean;
+  partial?: string;
+  services?: { name: string; amount: string }[];
+  byMethod?: { name: string; amount: string }[];
 };
 export function status(
   d: { state: string; kind: string; total: number; paid: number; due: string },

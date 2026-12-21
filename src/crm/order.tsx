@@ -22,7 +22,13 @@ const active = (j: JobInfo) =>
   j.visits.filter((v) => !["CANCELLED", "NO_SHOW"].includes(v.stage));
 function summary(q: Calc) {
   return q.lines
-    .map((x) => x.name + " · " + (x.agreed ? dollars(x.agreed) : "Individual"))
+    .map(
+      (x) =>
+        (x.quantity > 1 ? x.quantity + " × " : "") +
+        x.name +
+        " · " +
+        (x.agreed ? dollars(x.agreed) : "Individual"),
+    )
     .join(" / ");
 }
 export function ApprovalMethod({
@@ -60,6 +66,7 @@ export function Pricing({ b, p, change }: { b: Data; p: Calc; change: Edit }) {
   const duct = codes.some((c) => c === "duct" || c === "residential-duct");
   const suggest =
     duct &&
+    p.lines.every((x) => x.quantity === 1) &&
     codes.includes("dryer") &&
     b.kind === "Residential" &&
     Number(b.sizeSqFt) > 0 &&
@@ -122,7 +129,8 @@ export function Pricing({ b, p, change }: { b: Data; p: Calc; change: Edit }) {
           {["PLUS_PARTS", "PARTS_LABOR"].includes(l.kind)
             ? "Labor"
             : "Individual price"}{" "}
-          (USD){l.cents ? " · from " + dollars(l.cents) : ""}
+          (USD{l.quantity > 1 ? " per unit" : ""})
+          {l.cents ? " · from " + dollars(l.cents) : ""}
           <input
             required
             name={manual.length === 1 ? "custom" : "line-" + l.code}
@@ -289,12 +297,16 @@ export function orderDraft(q: Quote): Data {
     ...selectData(q.scope, "sizeSqFt hvac dryer chimney kind odor"),
     codes: q.lines.map((x) => x.code).join(","),
     policy: q.policy,
-    custom: manual.length === 1 ? usd(q.custom) : "",
+    quantities: JSON.stringify(
+      Object.fromEntries(q.lines.map((l) => [l.code, String(l.quantity || 1)])),
+    ),
+    custom:
+      manual.length === 1 ? usd(q.custom / (manual[0].quantity || 1)) : "",
     rates: JSON.stringify(
       Object.fromEntries(
         manual
           .filter(() => manual.length > 1)
-          .map((x) => [x.code, usd(x.agreed)]),
+          .map((x) => [x.code, usd(x.agreed / (x.quantity || 1))]),
       ),
     ),
     overrides: manual
@@ -312,7 +324,7 @@ export function resetRates(
   old: Data,
   offers: Offer[],
 ): Data {
-  if (k === "codes" || k === "overrides") {
+  if (k === "codes" || k === "overrides" || k === "quantities") {
     const codes = (k === "codes" ? v : old.codes || "").split(",");
     const overrides = (k === "overrides" ? v : old.overrides || "")
       .split(",")
@@ -333,6 +345,17 @@ export function resetRates(
     );
     return {
       overrides,
+      ...(old.quantities
+        ? {
+            quantities: JSON.stringify(
+              Object.fromEntries(
+                Object.entries(
+                  parseRates(k === "quantities" ? v : old.quantities),
+                ).filter(([key]) => codes.includes(key)),
+              ),
+            ),
+          }
+        : {}),
       custom: after.length === 1 ? retained[after[0].code] || "" : "",
       rates: after.length > 1 ? JSON.stringify(retained) : "",
       explanation: after.some((x) => before.some((l) => l.code === x.code))
@@ -393,7 +416,7 @@ function OrderEditor({
     const payload = {
       ...selectData(
         b,
-        "sizeSqFt hvac dryer chimney codes rates custom overrides materials materialNote explanation odor policy reason approvalMethod consent decision",
+        "sizeSqFt hvac dryer chimney codes rates custom overrides materials materialNote explanation odor policy reason approvalMethod consent decision quantities",
       ),
       id: j.id,
       version: String(j.revision),
@@ -419,6 +442,7 @@ function OrderEditor({
       <h3>Edit Pricing</h3>
       {p.lines.map((l) => (
         <div key={l.code}>
+          {l.quantity > 1 ? l.quantity + " × " : ""}
           {l.name} · {l.agreed ? dollars(l.agreed) : "Quote needed"}{" "}
           <button
             type="button"

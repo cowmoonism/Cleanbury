@@ -18,7 +18,11 @@ import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
 const url = (user) =>
-  "postgresql://" + user + "@127.0.0.1:55432/cleanbury_domain_test";
+  "postgresql://" +
+  user +
+  "@127.0.0.1:" +
+  (process.env.CB_TEST_PORT === "15432" ? "15432" : "55432") +
+  "/cleanbury_domain_test";
 const fresh = () => randomBytes(48).toString("base64url");
 const key = { version: 1, value: fresh() },
   password = fresh(),
@@ -838,6 +842,7 @@ try {
   await start();
   const { operationsSuite } = await import("./operations.mjs");
   await operationsSuite({
+    password,
     bundle: journeys.bundle,
     origin,
     owner: rotated,
@@ -845,6 +850,9 @@ try {
     query,
     pid: server.pid,
   });
+  await (
+    await import("./direct-booking.mjs")
+  ).directBooking({ origin, owner: rotated, page: testPage, query });
   await testUI.close();
   assert.ok(
     !log.includes(password) &&

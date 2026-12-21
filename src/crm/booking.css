@@ -1,0 +1,104 @@
+.dispatch .booking,
+.dispatch .booking .job-search,
+.dispatch .booking .candidate,
+.dispatch .booking .options {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dispatch .booking form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dispatch .booking summary {
+  font-size: 15px;
+  font-weight: bold;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.dispatch .booking .candidate,
+.dispatch .booking .options,
+.dispatch .booking .amount,
+.dispatch .booking .price-tools aside {
+  background: #edf5ed;
+  color: #183d30;
+  padding: 12px;
+  border-radius: 10px;
+  height: auto;
+  position: static;
+  gap: 8px;
+}
+.dispatch .booking .candidate input[type="number"] {
+  max-width: 90px;
+}
+.dispatch .booking .crew input,
+.dispatch .booking .tick input {
+  width: 20px;
+  flex: none;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--leaf);
+}
+.dispatch .booking .end-time {
+  align-self: center;
+}
+.dispatch .booking .team-choice[open] {
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.dispatch .booking .crew {
+  min-height: 36px;
+  cursor: pointer;
+}
+.dispatch .booking button {
+  justify-content: center;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.dispatch .booking .plain {
+  background: #e2ede5;
+}
+.dispatch .booking .plain:hover {
+  color: white;
+  background: #183d30;
+}
+.dispatch .booking :is(.plain, a):focus-visible {
+  outline: 3px solid #155c49;
+  outline-offset: 2px;
+}
+.dispatch button.slot[data-selected="true"] {
+  outline: 3px solid #176448;
+  outline-offset: 2px;
+}
+.dispatch .booking .options strong {
+  color: #862d13;
+}
+.dispatch .booking legend {
+  font-weight: 700;
+}
+.dispatch .booking .price-tools .tick {
+  display: flex;
+  gap: 8px;
+}
+.dispatch .booking .buttons {
+  gap: 8px;
+}
+.dispatch .booking [aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.dispatch dialog:has(.booking) {
+  width: min(720px, 96vw);
+}
+@media (max-width: 520px) {
+  .dispatch .booking > .pair {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .dispatch .booking fieldset {
+    padding: 10px;
+  }
+  .dispatch .booking button {
+    padding-inline: 10px;
+  }
+}

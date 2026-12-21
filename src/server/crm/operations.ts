@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { check, Conflict, fields, id, mutate } from "./mutations.ts";
 import { read } from "./query.ts";
 import { present, writeSchedule } from "./schedule.ts";
-import { v2 } from "./operator.ts";
+import { v2, restrictedCRM } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
 import { heldServices } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
@@ -26,6 +26,8 @@ import {
   specs,
 } from "../../crm/operations.ts";
 import { today, instant, local, openStages, add } from "../../crm/time.ts";
+import { direct } from "./direct.ts";
+import { noteText } from "./note-text.ts";
 
 export const enabled = v2;
 const own = "OWNER";
@@ -387,32 +389,54 @@ async function detail(tx: Tx, actor: string, key: string) {
   };
 }
 export type Detail = Awaited<ReturnType<typeof detail>>;
-async function customers(tx: Tx, b: Data) {
+async function customers(tx: Tx, b: Data, focus?: string) {
   const contains = {
     contains: b.q?.replace(/[\\%_]/g, "\\$&"),
     mode: "insensitive" as const,
   };
   // A digit in an email or name must not match unrelated phone numbers.
   const digits = /^[+\d().\s-]+$/.test(b.q) ? b.q.replace(/\D/g, "") : "";
+  const parts = contains.contains?.split(/\s+/) || [];
   return tx.customer
     .findMany({
       where: {
         archivedAt: null,
-        OR: b.q
-          ? [
-              { firstName: contains },
-              { lastName: contains },
-              ...(digits ? [{ phone: { contains: digits } }] : []),
-              { email: contains },
-            ]
-          : [
-              ...(b.phone
-                ? [{ phone: "+1" + b.phone.replace(/\D/g, "").slice(-10) }]
-                : []),
-              ...(b.email
-                ? [{ email: { equals: b.email, mode: "insensitive" as const } }]
-                : []),
-            ],
+        id: focus,
+        OR: focus
+          ? undefined
+          : b.q
+            ? [
+                { firstName: contains },
+                { lastName: contains },
+                ...(parts.length > 1
+                  ? [
+                      {
+                        firstName: { ...contains, contains: parts[0] },
+                        lastName: {
+                          ...contains,
+                          contains: parts.slice(1).join(" "),
+                        },
+                      },
+                    ]
+                  : []),
+                ...(digits ? [{ phone: { contains: digits } }] : []),
+                { email: contains },
+              ]
+            : [
+                ...(b.phone
+                  ? [{ phone: "+1" + b.phone.replace(/\D/g, "").slice(-10) }]
+                  : []),
+                ...(b.email
+                  ? [
+                      {
+                        email: {
+                          equals: b.email,
+                          mode: "insensitive" as const,
+                        },
+                      },
+                    ]
+                  : []),
+              ],
       },
       take: 15,
       select: {
@@ -465,6 +489,57 @@ async function change(
   a: string,
   b: Data,
 ): Promise<Data> {
+  if (a === "direct") {
+    const { customerId, propertyId, price } = await direct(
+      tx,
+      actor,
+      b,
+      await offers(tx),
+    );
+    const result = await commitBooking(
+      tx,
+      actor,
+      b,
+      price,
+      customerId,
+      propertyId,
+    );
+    if (b.notes || b.preference) {
+      const { timeline } = await import("./timeline.ts");
+      const correlation = randomUUID();
+      if (b.notes)
+        await timeline(
+          tx,
+          actor,
+          own,
+          "add",
+          {
+            job: result.jobId,
+            body: b.notes,
+            category: "Job",
+            visibility: "Office Only",
+            requestKey: randomUUID(),
+          },
+          correlation,
+        );
+      if (b.preference)
+        await timeline(
+          tx,
+          actor,
+          own,
+          "add",
+          {
+            customer: customerId,
+            body: b.preference,
+            category: "Customer Preference",
+            visibility: "Office Only",
+            requestKey: randomUUID(),
+          },
+          correlation,
+        );
+    }
+    return { ...result, customerId, propertyId };
+  }
   const key = id(b.id);
   const note = (body: string, area: "jobs" | "leads" = "leads") =>
     mutate(tx, actor, own, area, "note", { id: key, body }, randomUUID());
@@ -1029,6 +1104,8 @@ async function change(
         !lost || (!b.time && !b.day),
         "Remove the callback before closing this lead.",
       );
+      if (b.note) noteText(b.note);
+      if (b.nextStep) noteText(b.nextStep);
       await tx.contactLog.create({
         data: {
           leadId: key,
@@ -1097,7 +1174,7 @@ async function change(
   fields(
     b,
     details +
-      " id version requestKey assigneeId codes day time duration before after team confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote " +
+      " id version requestKey assigneeId codes day time duration before after team outside confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote " +
       quoteFields,
   );
   check(
@@ -1241,6 +1318,25 @@ async function change(
     where: { id: key },
     select: { customerId: true, propertyId: true },
   });
+  return commitBooking(
+    tx,
+    actor,
+    b,
+    price,
+    linked.customerId!,
+    linked.propertyId!,
+    key,
+  );
+}
+async function commitBooking(
+  tx: Tx,
+  actor: string,
+  b: Data,
+  price: ReturnType<typeof preliminary>,
+  customerId: string,
+  propertyId: string,
+  leadId = "",
+) {
   const creationKey = randomUUID();
   const jobId = await mutate(
     tx,
@@ -1249,9 +1345,9 @@ async function change(
     "jobs",
     "create",
     {
-      customerId: linked.customerId!,
-      propertyId: linked.propertyId!,
-      leadId: key,
+      customerId,
+      propertyId,
+      leadId,
       codes: b.codes,
       requestKey: creationKey,
     },
@@ -1268,7 +1364,17 @@ async function change(
     data: {
       provisional: {
         ...price,
-        scope: selectData(b, specs + " kind odor checked"),
+        scope: {
+          ...selectData(b, specs + " kind odor checked"),
+          accessVersion: String(
+            (
+              await tx.property.findUniqueOrThrow({
+                where: { id: propertyId },
+                select: { addressVersion: true },
+              })
+            ).addressVersion,
+          ),
+        },
         approved: {
           actor,
           at: new Date().toISOString(),
@@ -1286,6 +1392,7 @@ async function change(
       "book",
       {
         ...selectData(b, "day time duration before after team"),
+        ...(b.outside ? { outside: b.outside } : {}),
         requestKey: randomUUID(),
         jobId,
         instructions: b.access || "",
@@ -1304,7 +1411,7 @@ async function change(
       );
     }
   }
-  return { id: key, jobId, visitId, day: b.day || "" };
+  return { id: leadId || jobId, jobId, visitId, day: b.day || "" };
 }
 export async function operations(
   tx: Tx,
@@ -1314,9 +1421,21 @@ export async function operations(
   b: Data,
 ) {
   if (!enabled() || role !== own) throw Error();
+  if ((a === "direct" || a === "clients") && restrictedCRM()) throw Error();
   if (a === "overview") return overview(tx, actor, b.id === "mine");
   if (a === "detail") return detail(tx, actor, id(b.id));
   if (a === "customers") return { matches: await customers(tx, b) };
+  if (a === "clients") {
+    fields(b, "q customerId");
+    check(!b.q || b.q.length <= 120);
+    return {
+      matches:
+        b.customerId || b.q
+          ? await customers(tx, b, b.customerId ? id(b.customerId) : undefined)
+          : [],
+      offers: await offers(tx),
+    };
+  }
   if (a === "job") return jobInfo(tx, id(b.id));
   const key = id(b.requestKey);
   const digest = createHash("sha256")

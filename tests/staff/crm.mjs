@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { AxeBuilder } from "@axe-core/playwright";
+import { customerTimeline } from "./timeline.mjs";
 
 export async function crmSuite({
   origin,
@@ -40,6 +41,8 @@ export async function crmSuite({
       'SELECT digest FROM "Lead"',
       'UPDATE "Lead" SET email=null',
       'UPDATE "Activity" SET success=true',
+      'UPDATE "TeamNoteRevision" SET body=null',
+      'DELETE FROM "TeamNote"',
       'DELETE FROM "JobLine"',
       'UPDATE "ServicePrice" SET cents=1',
       "CREATE TABLE bad(id int)",
@@ -245,6 +248,18 @@ export async function crmSuite({
   });
   await op("customers", "archive", { id: second.id });
   await op("properties", "create", { customerId: second.id, ...address }, 403);
+  await customerTimeline({
+    op,
+    send,
+    owner,
+    tech,
+    customer: customerId,
+    property: propertyId,
+    job: jobId,
+    lead: id,
+    archived: second.id,
+    query,
+  });
   await assert.rejects(
     query('UPDATE "JobLine" SET cents=1 WHERE "jobId"=$1', [jobId]),
     { code: "23514" },
@@ -390,6 +405,22 @@ export async function crmSuite({
     fullPage: true,
   });
   console.log("PASS CRM browser views and axe checks");
+  await open("customers/" + customerId);
+  await page.locator("#new-note").fill("Call before arrival.");
+  await page.locator('.cb-feed [name="pin"]').check();
+  await page.getByRole("button", { name: "Save note", exact: true }).click();
+  await page.locator(".cb-pins").getByText("Call before arrival.").waitFor();
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  );
+  await page.screenshot({ path: "test-results/crm-timeline-mobile.png" });
+  await open("customers");
+  await page.getByText("Important notes", { exact: false }).first().waitFor();
+  await page.screenshot({ path: "test-results/crm-customers-mobile.png" });
   const later = await op("customers", "create", {
     ...other,
     email: "ci-later@example.invalid",

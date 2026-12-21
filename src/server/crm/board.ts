@@ -66,7 +66,7 @@ export async function dispatchCounts(tx: Tx) {
     ],
   ] as [string, number][];
 }
-const work = {
+export const work = {
   provisional: true,
   id: true,
   reference: true,
@@ -123,7 +123,7 @@ type Work = {
     preferredEnd: number | null;
   } | null;
 };
-function workInfo(j: Work, field: boolean, owner = false, extra = 0) {
+export function workInfo(j: Work, field: boolean, owner = false, extra = 0) {
   const p = j.property,
     c = p.customer,
     l = j.lead;

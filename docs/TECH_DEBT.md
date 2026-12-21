@@ -1,5 +1,12 @@
 # Technical debt register
 
+## Local operations and finance
+
+- TD-047 P1 before issuance. Agree tax basis, business identity, credit/refund handling, numbering and retention. Do not enable commercial documents with the sample policy. The local direct invoice now checks agreement and performance for TD-045.
+- TD-048 P1 before hosted use. Rehearse scoped hosted roles, sandboxed PDF workers, memory pressure, recovery and existing payment reconciliation. Confirm independent audit and operational access before expanding grants.
+- TD-049 P2. Test touch targets, soft keyboard, print, device sharing, screen reader navigation and interrupted draft recovery with real operators. Confirm the one-minute goal on physical hardware. Retain the server draft and avoid sensitive local storage.
+- TD-050 P2. Review older comments with no captured role or site version. Show known historical facts only. Unversioned property notes need a new confirmed pin before operational reuse. Monitor timeline and item history costs on larger synthetic datasets.
+
 ## CRM 2.0 operations
 
 - Operations must preserve the live Web command prefix during any approved infrastructure reconciliation. Blind sync could silently revert the interface. The [rollback command](DISASTER_RECOVERY.md#crm-20-application-rollback) intentionally removes it.

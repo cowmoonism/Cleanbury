@@ -13,6 +13,7 @@ import { probeOperations } from "../../scripts/operations-load.mjs";
 import { mock, processOne } from "../../src/server/delivery.ts";
 import pg from "pg";
 export async function operationsSuite({
+  password,
   origin,
   page,
   owner,
@@ -117,7 +118,9 @@ export async function operationsSuite({
     .waitFor();
   const worker = new pg.Pool({
     connectionString:
-      "postgresql://cb_worker@127.0.0.1:55432/cleanbury_domain_test",
+      "postgresql://cb_worker@127.0.0.1:" +
+      (process.env.CB_TEST_PORT === "15432" ? "15432" : "55432") +
+      "/cleanbury_domain_test",
   });
   try {
     process.env.CRM_V2 = "enabled";
@@ -529,7 +532,11 @@ export async function operationsSuite({
   );
   const schedule = async (time) => {
     await goto("dispatch?filter=" + second);
-    await btn("Schedule").first().click();
+    await dialog.waitFor();
+    assert.equal(
+      await btn("Existing Job", dialog).getAttribute("aria-pressed"),
+      "true",
+    );
     await input("day", dialog).fill(day);
     await input("time", dialog).fill(time);
     await input("duration", dialog).fill("45");
@@ -545,7 +552,9 @@ export async function operationsSuite({
   };
   const newVisit = await schedule("15:30");
   await goto("dispatch?filter=" + second);
-  await btn("Schedule").first().click();
+  await btn("View Visit", dialog).waitFor();
+  await btn("Reschedule", dialog).waitFor();
+  await btn("Add Additional Visit", dialog).click();
   await input("day", dialog).fill(day);
   await input("time", dialog).fill("15:35");
   await input("duration", dialog).fill("45");
@@ -813,6 +822,9 @@ export async function operationsSuite({
     "PASS inquiry-only booking explains the restriction and keeps the service selection empty",
   );
   await checkLayout(page, layoutId);
+  await (
+    await import("./settlement.mjs")
+  ).settlement({ owner, origin, job: jobId, password, page });
   const samples = await probeOperations(owner, pid);
   assert.ok(samples.every((x) => x.errors === 0));
 }

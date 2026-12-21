@@ -1,0 +1,52 @@
+# Finance workflow for local acceptance
+
+Use an isolated development or test database, an invited Owner with MFA and synthetic examples throughout. The public website, hosted Owner desk and live financial processing remain outside this candidate. Do not enter real payment information, deliver a document externally or use production customer records.
+
+## Choose the right starting point
+
+- **Completed job.** Open the job and choose **Create invoice**. Review the customer, service address at closeout, agreed quantities, agreed prices, materials and completed additions. The server uses the latest approved job quote. An older job without an approved quote requires an estimate and explicit acceptance before conversion. A priced JobLine alone does not authorize billing. It checks the submitted service codes of completed visits. A proposed, withdrawn, declined or unperformed addition is excluded. A missing service, open job or unpriced line stops direct billing for reconciliation. This avoids guessing how to allocate a partially completed agreement. Resolve scope changes using the existing order approval process before completion.
+- **Customer.** Choose **New invoice** or **New estimate** from the profile. Select the appropriate property or enter a document-only service address and state. Blank billing address means the service address. A document-only address does not create a property.
+- **Standalone invoice or quick sale.** In Finances choose **New invoice** or **Quick sale**. Search by name, email or phone, or choose **New customer**. Enter a first name and a valid US phone or email. The CRM checks for duplicate contacts. Customer and draft commit together, with no placeholder job. Quick sale uses the same editor and issue controls. It does not assume cash was received.
+- **Existing estimate.** Submit, approve, optionally record external delivery evidence, then record customer acceptance. An accepted estimate converts once to a linked invoice draft. Legacy job estimates reserve their job services on acceptance. A direct job invoice is blocked if a prior invoice or accepted estimate exists. For modern jobs with agreed pricing, use the job invoice. Do not create a separate standalone bill for that work.
+- **Repeat sale.** Open an invoice and choose **Duplicate as new draft**. A new document gets a different number and has no job link, receipts, payments or accepted estimate. Choose **Edit items** and review current scope, pricing, taxes and eligibility before saving. The server requires that review before issue. Remove archived items and reselect current ones. A duplicate represents new work only.
+
+## Review the draft
+
+Search the active catalog by name, SKU, description or category. Recent and frequent suggestions come from up to 50 latest issued invoices. A selected item fills its name, description and available price. Enter an agreed amount for an individual quote. Add custom products or services, materials and approved charges with customer-facing descriptions. **Save to catalog** creates a separate internal item when the draft succeeds. Ordinary line edits affect the draft alone. Use quantity for repeated units of one service.
+
+The Fresh Home Bundle remains a single $279 package. Confirm one residential HVAC system up to 1,000 sq ft and a standard dryer vent. Do not combine it with separate duct or standard dryer cleaning. Confirm odor control after cleaning where applicable. Sanitizing and EnviroCON remain held. Use published service identities for published services. Text checks cannot resolve every misnamed custom item, so review scope before issue.
+
+- USD amounts use integer cents. Enter up to two decimal places. Public service quantities are whole units. Custom quantities allow up to three decimal places from 0.001 through 999. Multiply exactly and round half up to cents per line. Standalone documents permit up to 60 lines within the request limit. The subtotal and total each have a 999,999,999-cent ceiling.
+- Confirm one eligible 10% policy. A line discount applies to one eligible standard service. A document discount covers eligible standard starting prices. Packages, materials, individual prices and parts are excluded. A fixed equivalent must equal the approved rounded amount. Discretionary discounts require a separate business decision.
+- No production tax is configured. **Settings** lets the Owner append a synthetic CT, MA or RI rate in basis points. Select the current matching revision explicitly. Pending tax remains distinct from a configured zero rate. The sample rule applies to the discounted subtotal, rounded half up once, with cumulative proportional cent allocation across lines. Tax classification is recorded for review and does not infer exemptions. Historical rule IDs and rates stay on the document.
+- Terms and document notes appear to the customer. Keep internal observations, contact history and staff instructions in the CRM. Check the default sample terms, due date and amount. Choose **Save draft & preview**. A saved draft survives a new sign-in. Unsaved keystrokes remain in page memory. Do not refresh an unsaved form.
+
+Review **Customer view** or **Preview PDF**. For job invoices only billing details, terms, due date and customer-facing notes can be amended. Choose **Issue invoice** or **Issue invoice & record payment**. Confirm the action using the current staff password and the confirmation checkbox. The combined action issues and records the stated payment in one transaction. A payment validation failure rolls both steps back. Closing a visit, saving a draft and issuing alone do not record funds.
+
+## Record and reconcile synthetic payments
+
+1. Choose **Record payment** from Finances, open an outstanding invoice and choose **Record payment**. The suggested amount is the remaining balance. Enter less for a partial payment. For split tender, record each confirmed amount separately.
+2. Choose Cash, Check, Credit Card, Debit Card, ACH, Zelle or Other. These are sample labels. The transaction date must be between issue and today in America/New_York. Optionally enter a unique short non-bank reference starting with a letter. A blank reference generates an internal reference. Never enter payment credentials, card numbers, security codes or bank details.
+3. Review the amount, reason and method before confirming. The immutable payment receives its own receipt number, transaction amount and net paid-to-date. Reopening a receipt neither posts a payment nor allocates another number. The PDF shows the balance at that transaction and lists linked adjustments. A regenerated invoice shows the current balance.
+4. Use **Record refund** against one original transaction for a partial or full return. Use **Reverse payment** for the full remaining amount of an incorrect transaction. Both are record-keeping actions. Neither moves money. The original stays visible and a balance can reopen. At zero net payments, **Void invoice** preserves the document. **Create correction** makes a linked replacement with unchanged priced scope.
+5. If the response is lost, retry the same form without changing the intent. After a refresh or new login first look up the document and receipt in history. A new form has a new request key. For a version conflict reopen the document and reconcile its current state before submitting another action.
+
+## Read the overview
+
+Use Today, This week (Monday start), This month, Last month or inclusive From/Through dates in Eastern time. Invoice totals, average, partial count, outstanding and overdue use issued invoices within the issue-date range and their current balances. Paid invoices are never overdue. An unpaid balance becomes overdue after the due day. Gross receipts, refunds and reversals use their own transaction dates. The overview also shows up to 25 services by gross line amount, gross payments by method and approved charge lines. Amount, status, method and text filters refine the records separately. Search accepts customer names, property addresses, document numbers, references and job references. Customer and job links scope history.
+
+These are operational measures. They do not establish accounting income, historical balances at the selected cutoff or net profit. Agreed job values remain separate from billed totals and receipts.
+
+## Sample files and delivery
+
+Use the protected PDF control to preview, open for printing or download a sample. On supported devices **Share PDF** opens the native file picker. Cancel before sending. The fallback downloads a file. Downloaded copies leave CRM access control. Review and remove local samples under the applicable retention procedure.
+
+**Simulate email** writes a MOCK attempt against the exact document version or its receipt. **Repeat mock delivery** requires the observed prior attempt count. The journal records actor, time and outcome without an email destination. There is no email adapter, external queue consumer, SMS or automatic delivery. The mock tests recording and retry guards only. Browser sharing and print completion are outside the delivery journal.
+
+## Release decisions and limits
+
+B-04 remains open for jurisdiction, taxable basis, exemptions, rounding, numbering, final payment methods, correction and refund procedures, terms, payment instructions and retention. Confirm company legal details, B-06 permissions, device handling and PDF capacity before commercial use. Current numbers are random prefixed identifiers allocated at draft creation and unique in PostgreSQL. They do not implement a statutory gapless sequence. Historical PDFs are regenerated from data, with a current logo and a fallback company profile for legacy snapshots. This is not a signed archival store.
+
+Vouchers and Groupon remain disabled. A future design should record a voucher identifier, validation state and covered service amount independently from customer cash. Record a separate customer payment only for a confirmed top-up. Reconcile marketplace payout and commission to an imported settlement statement with unique transaction references and links to the voucher. Never post face value as cash, infer a fee or fabricate a payout. Obtain accounting approval for settlement, refunds and tax treatment before implementing that ledger.
+
+See [finance permissions](FINANCE_PERMISSIONS.md), [the original finance model](FINANCIAL_MODULE.md) and [commercial order history](CRM_COMMERCIAL.md).

@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { usd, type DocumentView } from "../../crm/finance.ts";
+import { company } from "../../crm/items.ts";
 import { local } from "../../crm/time.ts";
 
 const esc = (v: string) =>
@@ -12,31 +13,72 @@ const esc = (v: string) =>
     .replaceAll('"', "&quot;");
 let busy = false;
 export async function pdf(d: DocumentView, payment?: string) {
-  if (busy) throw Error();
+  if (busy)
+    return Response.json(
+      { error: "Another document is printing. Retry in a moment." },
+      {
+        status: 429,
+        headers: { "Retry-After": "3", "Cache-Control": "private, no-store" },
+      },
+    );
   busy = true;
   try {
     const logo = (await readFile("assets/cleanbury.webp")).toString("base64");
     const s = d.snapshot,
       r = d.payments.find((p) => p.id === payment);
     const number = r?.number ?? d.number;
+    const business = s.company ?? company;
+    const paid = r
+      ? (r.totalPaid ??
+        d.payments
+          .slice(0, d.payments.indexOf(r) + 1)
+          .reduce(
+            (balance, p) =>
+              balance + (p.kind === "PAYMENT" ? p.amount : -p.amount),
+            0,
+          ))
+      : d.paid;
+    const outstanding = !r && d.state === "VOID" ? 0 : d.total - paid;
+    const label = r
+      ? outstanding
+        ? "Partially paid"
+        : "Paid"
+      : d.state === "DRAFT"
+        ? "DRAFT"
+        : d.state === "ISSUED"
+          ? [
+              d.status === "OVERDUE" ? "Overdue" : "Issued",
+              d.paid !== d.total && d.payments.some((p) => p.kind === "REFUND")
+                ? d.paid
+                  ? "Partially refunded"
+                  : "Refunded"
+                : d.paid === d.total
+                  ? "Paid"
+                  : d.paid
+                    ? "Partially paid"
+                    : "Unpaid",
+            ].join(" · ")
+          : d.status;
+    if (!/^[a-z0-9-]+$/i.test(number)) throw Error();
     const estimate = d.kind === "ESTIMATE";
     const title = r ? "Payment receipt" : estimate ? "Estimate" : "Invoice";
     const rows = s.lines
       .map(
         (l) =>
-          `<tr><td><strong>${esc(l.name)}</strong><div>${esc(l.description)}</div></td><td>${l.qty}</td><td>${usd(l.unit)}</td><td>${usd(l.amount)}</td></tr>`,
+          `<tr><td><strong>${esc(l.name)}</strong><div>${esc(l.description)}</div></td><td>${esc(String(l.qty))}</td><td>${usd(l.unit)}</td><td>${usd(l.amount)}</td></tr>`,
       )
       .join("");
     const pair = (a: string, b: string) =>
       `<div class="pair"><span>${a}</span><b>${b}</b></div>`;
     const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title} · ${number}</title>
- <style>@page{size:Letter}*{box-sizing:border-box}body{font:10pt/1.45 Arial,sans-serif;color:#223b34;margin:0;overflow-wrap:anywhere}header,section,.pair{display:flex;justify-content:space-between;gap:18px}header{align-items:center;border-bottom:3px solid #86c653;padding-bottom:16px}img{width:160px;display:block;margin-bottom:9px}h1{font-size:25pt;line-height:1;margin:0 0 8px;color:#004929;letter-spacing:-1px}h2,small{display:block;font-size:8pt;text-transform:uppercase;letter-spacing:1px;color:#27634c;margin:0 0 5px}section{margin:20px 0}section>div{width:50%}aside{text-align:right}address{font:9pt/1.45 Arial}table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:right}th,td{padding:10px;vertical-align:top;border-bottom:1px solid #dce7de}th{background:#004929;color:white}td:first-child,th:first-child{text-align:left;width:52%}td:nth-child(2),th:nth-child(2){width:9%}tr,article,section,header{break-inside:avoid}td div,.copy{white-space:pre-line;font-size:9pt;color:#425c54}.pair{padding:4px 10px}.pair:last-child{background:#e2f4e9;color:#004929;font-size:12pt;padding:10px}article{margin:16px 0 22px auto;width:48%}h2{break-after:avoid;margin-top:12px}footer{border-top:1px solid #bfd4c6;margin-top:20px;padding-top:10px;color:#456658;font-size:8pt}</style>
- <header><div><img alt="Cleanbury" src="data:image/webp;base64,${logo}"><b>Cleanbury Professional Cleaning Services</b><address>2389 Main St, Suite 100, Glastonbury, CT 06033<br>860-854-3909 · CleanburyCleaning@gmail.com<br>cleanburycleaning.com</address></div>
- <aside><small>Sample · Internal use only</small><h1>${title}</h1><b>${number}</b><br>${r ? "Invoice " + d.number + "<br>Paid on " + r.day : (d.issued ? "Issued " + d.issued : "Created " + local(new Date(d.created)).slice(0, 10)) + "<br>" + (estimate ? "Valid through " : "Due ") + d.due + "<br>" + d.status + " · v" + d.version}</aside></header>
- <section><div><small>Bill to</small><b>${esc(s.name)}</b><br>${esc(s.billing)}<br>${esc(s.contact)}</div><div><small>Service location · ${esc(s.job)}</small>${esc(s.address)}<br>${d.source ? "Source " + d.source.number : ""}</div></section>
- ${r ? `<section><div><small>Payment method</small>${esc(r.method)} · ${esc(r.reference)}</div><div><small>Amount received</small><b>${usd(r.amount)} USD</b></div></section>` : ""}
+ <style>@page{size:Letter}*{box-sizing:border-box}body{font:10pt/1.45 Arial,sans-serif;color:#223b34;margin:0;overflow-wrap:anywhere}header,section,.pair{display:flex;justify-content:space-between;gap:18px}header{align-items:center;border-bottom:3px solid #86c653;padding-bottom:16px}img{width:160px;display:block;margin-bottom:9px}h1{font-size:25pt;line-height:1;margin:0 0 8px;color:#004929;letter-spacing:-1px}h2,small{display:block;font-size:8pt;text-transform:uppercase;letter-spacing:1px;color:#27634c;margin:0 0 5px}section{margin:20px 0}section>div{width:50%}aside{text-align:right}address{font:9pt/1.45 Arial}table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:right}th,td{padding:10px;vertical-align:top;border-bottom:1px solid #dce7de}th{background:#004929;color:white}td:first-child,th:first-child{text-align:left;width:52%}td:nth-child(2),th:nth-child(2){width:9%}tr,article,section,header{break-inside:avoid}td div,.copy{white-space:pre-line;font-size:9pt;color:#425c54}.pair{padding:4px 10px}.pair:last-child{background:#e2f4e9;color:#004929;font-size:12pt;padding:10px}article{margin:16px 0 22px auto;width:48%}h2{break-after:avoid;margin-top:12px}thead{display:table-header-group}.status{display:inline-block;border:1px solid #226145;padding:4px 9px;border-radius:6px;margin:6px 0;font-weight:700;text-transform:uppercase}aside{min-width:32%}td:not(:first-child){font-variant-numeric:tabular-nums}footer{border-top:1px solid #bfd4c6;margin-top:20px;padding-top:10px;color:#456658;font-size:8pt}</style>
+ <header><div><img alt="Cleanbury" src="data:image/webp;base64,${logo}"><b>${esc(business.name)}</b><address>${esc(business.address)}<br>${esc(business.phone)} · ${esc(business.email)}<br>${esc(business.website)}</address></div>
+ <aside><small>SAMPLE · No payment requested</small><h1>${title}</h1><b>${number}</b><br>${r ? "Invoice " + d.number + "<br>Paid on " + r.day : (d.issued ? "Issued " + d.issued : "Created " + local(new Date(d.created)).slice(0, 10)) + "<br>" + (estimate ? "Valid through " : "Due ") + d.due}<br><span class="status">${esc(label)}</span></aside></header>
+ <section><div><small>Bill to</small><b>${esc(s.name)}</b><br>${esc(s.billing)}<br>${esc(s.contact)}</div><div><small>Service location${s.job ? " · " + esc(s.job) : ""}</small>${esc(s.address)}<br>${d.source ? "Source " + d.source.number : ""}</div></section>
+ ${r ? `<section><div><small>Payment method</small>${esc(r.method)}</div><div><small>Amount received</small><b>${usd(r.amount)} USD</b></div></section>` : ""}
  <table><thead><tr><th>Service</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table>
- <article>${pair("Subtotal", usd(s.subtotal))}${pair("Discount", "−" + usd(s.discount))}${pair("Fees", usd(s.fees))}${pair(s.bps === null ? "Tax · policy pending" : "Tax · test only", usd(s.tax))}${pair("Total USD", usd(s.total))}${estimate ? "" : pair("Net payments", usd(d.paid)) + pair("Current balance", usd(d.state === "VOID" ? 0 : d.total - d.paid))}</article>
+ <article>${pair("Subtotal", usd(s.subtotal))}${pair("Discount", (s.discount ? "−" : "") + usd(s.discount))}${pair("Fees", usd(s.fees))}${pair("Tax", s.bps === null ? "Not configured" : usd(s.tax) + " (test)")}${pair("Total USD", usd(s.total))}${estimate ? "" : pair(r ? "Paid through this receipt" : "Net payments", usd(paid)) + pair(r ? "Balance at payment" : "Balance due", usd(outstanding))}</article>
+ ${r ? "<p>" + esc(business.thanks) + "</p>" : "<p>" + esc(business.instructions) + "</p>"}
  ${s.feeNote ? "<h2>Additional fees</h2>" + esc(s.feeNote) : ""}<h2>${estimate ? "Service" : "Payment"} terms</h2><div class="copy">${esc(s.terms)}</div>
  ${s.notes ? '<h2>Notes</h2><div class="copy">' + esc(s.notes) + "</div>" : ""}
  ${
@@ -45,13 +87,19 @@ export async function pdf(d: DocumentView, payment?: string) {
          .filter((a) => a.original === r.id)
          .map(
            (a) =>
-             "<p>" + a.kind + " · " + a.day + " · " + usd(a.amount) + "</p>",
+             "<p>" +
+             esc(a.kind) +
+             " · " +
+             a.day +
+             " · " +
+             usd(a.amount) +
+             "</p>",
          )
          .join("")
      : ""
  }
  </html>`;
-    const browser = await chromium.launch({ timeout: 12000 });
+    const browser = await chromium.launch({ timeout: 18000 });
     try {
       const page = await browser.newPage({
         javaScriptEnabled: false,

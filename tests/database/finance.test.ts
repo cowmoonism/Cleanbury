@@ -9,6 +9,7 @@ import {
   uniqueServices,
 } from "../../src/server/crm/money.ts";
 import { status, usd, methods, type Scope } from "../../src/crm/finance.ts";
+import { lineAmount, totalLines } from "../../src/crm/finance-lines.ts";
 const scope: Scope = {
   codes: ["sample", "fresh-home"],
   reference: "fixture",
@@ -74,6 +75,74 @@ test("Due date is inclusive and fully paid beats overdue", () => {
   assert.equal(status(d, d.due), "PARTIALLY PAID");
   assert.equal(status(d, "2026-11-02"), "OVERDUE");
   assert.equal(status({ ...d, paid: 4 }, "2026-11-02"), "PAID");
+});
+test("Fractional quantities use exact positive decimal input, half up once and bounded totals", () => {
+  assert.equal(lineAmount("1.005", 100), 101);
+  assert.equal(lineAmount("0.125", 12), 2);
+  assert.equal(lineAmount("999", 100), 99900);
+  for (const n of [
+    "-1",
+    "1.0001",
+    "0",
+    "999.001",
+    "0.000",
+    "1e3",
+    "2.",
+    "00.1",
+  ])
+    assert.throws(() => lineAmount(n, 100));
+  assert.throws(() => lineAmount("999", 999999999));
+  assert.throws(() => lineAmount("0.001", 1));
+  assert.throws(() => lineAmount("1", 1.5));
+});
+test("Allocate discount to eligible services and synthetic tax after discount, with exact cent reconciliation", () => {
+  const service = {
+    code: "test",
+    name: "Synthetic service",
+    qty: 1,
+    unit: 105,
+    cents: 105,
+    amount: 105,
+    kind: "STARTING",
+    type: "Service",
+    effectiveFrom: "",
+    description: "",
+    recommendation: "",
+  };
+  const material = { ...service, code: "parts", type: "Material" };
+  const lines = [service, { ...service, code: "second" }, material];
+  const result = totalLines(lines, "Senior", 21, 5000);
+  assert.deepEqual(
+    [result.subtotal, result.discount, result.tax, result.total],
+    [315, 21, 147, 441],
+  );
+  assert.deepEqual(
+    result.lines.map((l) => l.lineDiscount),
+    [11, 10, 0],
+  );
+  assert.equal(
+    result.lines.reduce((sum, l) => sum + l.lineTax, 0),
+    147,
+  );
+  assert.equal(totalLines([service], "", 0, null).bps, null);
+  assert.equal(totalLines([service], "", 0, 0).bps, 0);
+  assert.equal(
+    totalLines([{ ...service, linePolicy: "Senior" }, material], "", 0, null)
+      .discount,
+    11,
+  );
+  assert.throws(() => totalLines(lines, "Senior", 22, null));
+  assert.throws(() => totalLines(lines, "Senior", 316, null));
+  assert.throws(() =>
+    totalLines([{ ...service, linePolicy: "Senior" }], "Military", 0, null),
+  );
+  assert.throws(() => totalLines([material], "Senior", 0, null));
+  assert.throws(() =>
+    totalLines([{ ...service, amount: 999999999 }], "", 0, 1),
+  );
+  assert.throws(() =>
+    totalLines([{ ...service, code: "fresh-home" }], "Veteran", 0, null),
+  );
 });
 test("Quarantine denies stale, missing, infected, unknown, malformed and oversized inputs", async () => {
   const v = "ClamAV 1.4.7/12345/Sun Dec 13 06:26:32 2026";
