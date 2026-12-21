@@ -360,6 +360,50 @@ try {
   await stop();
   env.CRM_V2 = "enabled";
   await start();
+  const emptyCalendar = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    assert.equal(
+      (
+        await query(
+          "SELECT 1 FROM \"Job\" WHERE stage IN ('OPEN','IN_PROGRESS')",
+        )
+      ).rowCount,
+      0,
+    );
+    const first = await emptyCalendar.newPage();
+    await first.goto(origin + "/admin/crm/dispatch");
+    await first
+      .getByRole("button", { name: "Schedule visit", exact: true })
+      .first()
+      .click();
+    const dialog = first.getByRole("dialog");
+    const fresh = dialog.getByRole("button", {
+      name: "New Booking",
+      exact: true,
+    });
+    await fresh.waitFor();
+    assert.equal(await fresh.getAttribute("aria-pressed"), "true");
+    await dialog
+      .getByRole("button", { name: "Existing Job", exact: true })
+      .click();
+    await dialog
+      .getByText(/No open jobs available. Create a new booking/)
+      .waitFor();
+    if (process.env.CRM2_SHOTS)
+      await first.screenshot({ path: "test-results/empty-calendar.png" });
+    await dialog
+      .getByRole("button", { name: "+ Create New Booking", exact: true })
+      .click();
+    assert.equal(await fresh.getAttribute("aria-pressed"), "true");
+    console.log(
+      "PASS Owner starts in New Booking and returns from a genuinely empty Existing Job list",
+    );
+  } finally {
+    await emptyCalendar.close();
+  }
   for (const c of [guest, tech])
     for (const action of [
       "overview",
