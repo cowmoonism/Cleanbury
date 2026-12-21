@@ -80,7 +80,7 @@ export async function directBooking({ origin, owner, page, query }) {
   const count = async () =>
     (
       await query(
-        `SELECT (SELECT count(*) FROM "Customer") customers,(SELECT count(*) FROM "Property") properties,(SELECT count(*) FROM "Lead") leads,(SELECT count(*) FROM "Job") jobs,(SELECT count(*) FROM "Visit") visits,(SELECT count(*) FROM "CrmIntent") receipts,(SELECT count(*) FROM "TeamNote") notes`,
+        `SELECT (SELECT count(*) FROM "Customer") customers,(SELECT count(*) FROM "Property") properties,(SELECT count(*) FROM "Lead") leads,(SELECT count(*) FROM "Job") jobs,(SELECT count(*) FROM "Visit") visits,(SELECT count(*) FROM "CrmIntent") receipts,(SELECT count(*) FROM "BookingReceipt") bookings,(SELECT count(*) FROM "TeamNote") notes`,
       )
     ).rows[0];
   const start = await count();
@@ -240,7 +240,7 @@ export async function directBooking({ origin, owner, page, query }) {
   const initialSite = await next();
   const firstSlot = {
     ...timing,
-    time: "16:00",
+    time: "11:00",
     jobId: secondary.jobId,
     requestKey: randomUUID(),
   };
@@ -271,8 +271,15 @@ export async function directBooking({ origin, owner, page, query }) {
   assert.equal(await pins(), false);
   assert.equal((await next()).instructions, "");
   assert.notEqual((await next()).expected, initialSite.expected);
+  const afterPin = await count();
   await calendar("book", { ...firstSlot, expected: initialSite.expected }, 409);
-  assert.deepEqual(await count(), firstCounts);
+  assert.deepEqual(await count(), afterPin);
+  const reviewed = { ...firstSlot, expected: (await next()).expected };
+  const scheduled = await calendar("book", reviewed);
+  assert.deepEqual(await calendar("book", reviewed), scheduled);
+  const afterRetry = await count();
+  assert.equal(+afterRetry.visits, +afterPin.visits + 1);
+  assert.equal(+afterRetry.bookings, +afterPin.bookings + 1);
   console.log(
     "PASS first visit rejects omitted and stale job review without a visit or receipt",
   );
