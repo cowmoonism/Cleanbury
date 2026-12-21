@@ -198,6 +198,10 @@ export async function financeSuite({
       return (await results.find((r) => r.ok()).json()).id;
     }
     const inv = await race(accepted, "convert", { due, terms });
+    assert.equal(
+      (await op(manager, "list", { tab: "Estimates", job })).jobAction.invoice,
+      undefined,
+    );
     await op(manager, "pdf", { id: inv }, 403);
     await op(books, "amend", { ...base(), id: inv, version: "1", due, terms });
     await race(await read(inv), "issue");
@@ -240,6 +244,8 @@ export async function financeSuite({
     const paid = await read(inv);
     assert.equal(paid.status, "PAID");
     assert.equal(paid.payments.length, 2);
+    assert.ok(paid.payments.every((p) => p.actor.endsWith(" · Accountant")));
+    assert.ok(paid.entries.every((e) => !e.actor.match(/^[a-f\d-]{36}$/i)));
     mkdirSync("test-results", { recursive: true });
     for (const [name, data] of Object.entries({
       estimate: doc,
@@ -356,6 +362,23 @@ export async function financeSuite({
     }
     await shot("/admin/finance?tab=Invoices", "a.record", "dashboard");
     await shot("/admin/finance?item=" + inv, ".paper > .sum", "invoice");
+    const secondReceipt = page.locator(
+      '[id="' + paid.payments[1].number + '"]',
+    );
+    await secondReceipt.getByRole("button", { name: "View receipt" }).click();
+    const customerReceipt = page.getByRole("dialog", {
+      name: "Customer receipt",
+    });
+    const receiptText = await customerReceipt.innerText();
+    assert.ok(receiptText.includes(paid.payments[1].number));
+    assert.match(receiptText, /\$148\.00/);
+    assert.match(receiptText, /Balance at receipt \$0\.00/);
+    assert.match(receiptText, /Current balance \$50\.00/);
+    assert.doesNotMatch(
+      receiptText,
+      /Recorded by|Accountant|TEST-TWO|AUTO-|Owner|Internal note/,
+    );
+    await customerReceipt.getByRole("button", { name: "Close" }).click();
     await shot(
       "/admin/finance?job=" + job,
       "fieldset,button:has-text('Add service')",
@@ -383,6 +406,77 @@ export async function financeSuite({
       due,
     });
     assert.equal((await read(corrected.id)).source.id, dueDoc.id);
+    const previous = await read(inv);
+    assert.equal(previous.paid, 14800);
+    await move(owner, previous, "refund", {
+      amount: "148.00",
+      day: todayET,
+      original: paid.payments[1].id,
+    });
+    const zero = await read(inv);
+    assert.equal(zero.paid, 0);
+    assert.equal(zero.payments.length, 5);
+    const entry = {
+      day: todayET,
+      amount: "10",
+      method: "Credit Card",
+      requestKey: randomUUID(),
+    };
+    await move(books, zero, "pay", { ...entry, note: "CVV test" }, 400);
+    await move(books, zero, "pay", { ...entry, method: "Unsupported" }, 400);
+    await move(books, zero, "pay", entry);
+    // Retry after the original response went unread. A new amount is a different intent.
+    await move(books, zero, "pay", entry);
+    await move(books, zero, "pay", { ...entry, amount: "11" }, 403);
+    for (const [method, amount] of [
+      ["Debit Card", "20"],
+      ["ACH", "30"],
+      ["Other", "138"],
+    ]) {
+      await move(books, await read(inv), "pay", {
+        day: todayET,
+        method,
+        amount,
+      });
+    }
+    const repaid = await read(inv);
+    assert.equal(repaid.status, "PAID");
+    assert.equal(repaid.paid, 19800);
+    assert.equal(repaid.payments.length, 9);
+    assert.deepEqual(repaid.payments.slice(0, 2), paid.payments);
+    assert.deepEqual(
+      repaid.payments.slice(-4).map((p) => p.totalPaid),
+      [1000, 3000, 6000, 19800],
+    );
+    const ledger = await op(books, "list", {
+      tab: "Payments",
+      q: repaid.number,
+      job,
+    });
+    assert.equal(ledger.rows.length, 9);
+    assert.ok(
+      ledger.rows.every(
+        (r) => r.parent === repaid.number && r.actor.includes(" · "),
+      ),
+    );
+    assert.equal(
+      ledger.rows.find((r) => r.number === paid.payments[0].number).balance,
+      14800,
+    );
+    assert.equal(
+      ledger.rows.find((r) => r.number === paid.payments[1].number).balance,
+      0,
+    );
+    const metrics = ledger.metrics;
+    assert.equal(
+      BigInt(metrics["Net payments"]),
+      BigInt(metrics.Received) -
+        BigInt(metrics.Refunds) -
+        BigInt(metrics.Reversals),
+    );
+    console.log(
+      "PASS external card labels, ACH, Other, full refund, repayment, changed retry, receipt balances and staff attribution",
+    );
 
     const customer = accepted.customerId;
     const controls = await op(owner, "options", { mode: "compose", customer });
@@ -515,14 +609,34 @@ export async function financeSuite({
       q: partialInvoice.number,
     });
     assert.equal(receipts.rows.length, 1);
+    assert.equal(receipts.rows[0].balance, 7523);
+    assert.equal(receipts.rows[0].parent, partialInvoice.number);
+    assert.match(receipts.rows[0].actor, / · Owner$/);
     const mock = {
+      recipientReviewed: "yes",
+      recipient:
+        partialInvoice.snapshot.contact
+          .split(" · ")
+          .find((v) => v.includes("@")) || "",
       ...base(),
       id: partialInvoice.id,
       version: String(partialInvoice.version),
       payment: partialInvoice.payments[0].id,
     };
+    await op(owner, "mock", { ...mock, recipientReviewed: "" }, 400);
+    await op(
+      owner,
+      "mock",
+      { ...mock, recipient: "wrong@example.invalid" },
+      400,
+    );
     await op(owner, "mock", mock);
     await op(owner, "mock", mock);
+    await op(tech, "processMock", { requestKey: mock.requestKey }, 403);
+    const drain = () =>
+      op(owner, "processMock", { requestKey: mock.requestKey });
+    assert.equal((await drain()).state, "SIMULATED");
+    assert.equal((await drain()).state, "SIMULATED");
     await op(owner, "mock", { ...mock, ...base() }, 400);
     await op(owner, "resend", { ...mock, ...base(), previous: "1" });
     assert.equal((await read(standaloneId.id)).deliveries.length, 2);

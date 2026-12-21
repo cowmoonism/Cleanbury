@@ -8,6 +8,12 @@ export const methods = [
   "Other",
 ];
 export const discounts = ["New customer", "Senior", "Military", "Veteran"];
+export function contactLabel(contact: string) {
+  return contact.replace(
+    /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}@example\.invalid\b/gi,
+    "Test email",
+  );
+}
 export const critical = [
   "approve",
   "sent",
@@ -26,6 +32,13 @@ export const critical = [
 ];
 export function access(role: string) {
   return ["OWNER", "ACCOUNTANT", "MANAGER"].includes(role);
+}
+export function pdfFilename(number: string) {
+  const label = number
+    .replace(/^INV-/, "Invoice-")
+    .replace(/^RCT-/, "Receipt-")
+    .replace(/^EST-/, "Estimate-");
+  return "Cleanbury-" + label + ".pdf";
 }
 export function usd(value: number | string | bigint): string {
   const n = BigInt(value);
@@ -67,6 +80,7 @@ export type Line = Offer & {
   linePolicy?: string;
 };
 export type Snapshot = {
+  serviceDate?: string;
   reviewRequired?: boolean;
   company?: {
     name: string;
@@ -130,6 +144,8 @@ export type DocumentView = {
   ownerOnly: boolean;
   propertyId: string | null;
   deliveries: {
+    requestKey: string;
+    attempts: { attempt: number; state: string; at: string }[];
     document: string;
     attempt: number;
     version: number;
@@ -159,6 +175,12 @@ export type DocumentView = {
   }[];
 };
 export type Row = {
+  parent: string;
+  due: string;
+  issued: string | null;
+  paid: number;
+  actor: string | null;
+  receipt: string | null;
   id: string;
   number: string;
   name: string;
@@ -172,7 +194,7 @@ export type Row = {
   address: string;
 };
 export type Report = {
-  jobAction?: { estimate: boolean; accepted?: string };
+  jobAction?: { estimate: boolean; accepted?: string; invoice?: string };
   rows: Row[];
   metrics: Record<string, string>;
   today: string;

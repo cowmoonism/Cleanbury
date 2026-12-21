@@ -35,6 +35,7 @@ export function newLine(type = "Service", item?: InvoiceItem): InputLine {
   };
 }
 export type Options = {
+  recentCustomerIds?: string[];
   customers: {
     id: string;
     name: string;
@@ -46,6 +47,7 @@ export type Options = {
   frequent: string[];
   rules: { id: string; region: string; bps: number }[];
   job?: {
+    serviceDate?: string;
     name: string;
     address: string;
     region: string;

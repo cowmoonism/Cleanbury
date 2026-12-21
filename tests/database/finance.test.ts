@@ -10,6 +10,51 @@ import {
 } from "../../src/server/crm/money.ts";
 import { status, usd, methods, type Scope } from "../../src/crm/finance.ts";
 import { lineAmount, totalLines } from "../../src/crm/finance-lines.ts";
+import {
+  sampleNumber,
+  reviewedRecipient,
+  mockProvider,
+  disabledTransport,
+} from "../../src/server/crm/document-delivery.ts";
+import { financeEnabled } from "../../src/server/release.ts";
+import { pdfFilename } from "../../src/crm/finance.ts";
+test("Eastern series changes at local midnight, filenames contain only the public number", () => {
+  const end = new Date("2027-01-01T04:59:59Z"),
+    start = new Date("2027-01-01T05:00:00Z");
+  assert.equal(sampleNumber("EST", 10000, end), "EST-2026-10000");
+  assert.equal(
+    pdfFilename(sampleNumber("INV", 1, start)),
+    "Cleanbury-Invoice-2027-0001.pdf",
+  );
+  assert.equal(
+    pdfFilename("RCT-ABCDEF123456"),
+    "Cleanbury-Receipt-ABCDEF123456.pdf",
+  );
+  assert.throws(() => sampleNumber("RCT", 0, start));
+  assert.throws(() => sampleNumber("BAD", 1, start));
+});
+test("only explicit local tests may enable finance, delivery never connects", async () => {
+  const e = { APP_ENV: "test", CRM_RELEASE_PROFILE: "finance-test" };
+  assert.ok(financeEnabled(e));
+  for (const env of [
+    { ...e, APP_ENV: "production" },
+    { ...e, APP_ENV: "staging" },
+    { ...e, TEST_OWNER_SCOPE: "yes" },
+    { ...e, CRM_RELEASE_PROFILE: "finance" },
+    { APP_ENV: "test" },
+  ])
+    assert.equal(financeEnabled(env), false);
+  assert.equal(reviewedRecipient("555-0100"), "");
+  const message = {
+    intent: "test",
+    document: "test",
+    version: 1,
+    recipient: reviewedRecipient("555-0100 · sample@example.invalid"),
+  };
+  assert.equal(message.recipient, "sample@example.invalid");
+  assert.equal(await mockProvider(true).submit(message), "RETRY");
+  await assert.rejects(disabledTransport.submit(message), /disabled/);
+});
 const scope: Scope = {
   codes: ["sample", "fresh-home"],
   reference: "fixture",

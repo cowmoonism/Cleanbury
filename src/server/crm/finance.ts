@@ -14,15 +14,15 @@ import {
 import { today } from "../../crm/time.ts";
 import { check, fields, id } from "./mutations.ts";
 import { calculate, cents, day, safe, uniqueServices } from "./money.ts";
-import { list } from "./finance-list.ts";
+import { list, staffLabels } from "./finance-list.ts";
 import { Conflict } from "./schedule.ts";
 import { compose, composeFields, composeOptions } from "./finance-compose.ts";
 import { company } from "../../crm/items.ts";
 import { checkItemText } from "./items.ts";
-import { heldServices, local } from "../launch.ts";
+import { financeEnabled } from "../release.ts";
+import { allocate, reviewedRecipient, runMock } from "./document-delivery.ts";
+import { heldServices } from "../launch.ts";
 
-const number = (prefix: string) =>
-  prefix + "-" + randomBytes(6).toString("hex").toUpperCase();
 function allow(ok: unknown): asserts ok {
   if (!ok) throw Error();
 }
@@ -174,7 +174,12 @@ export async function finance(
   action: string,
   b: Data,
 ) {
-  allow(local(process.env) && access(role));
+  allow(financeEnabled() && access(role));
+  if (action === "processMock") {
+    allow(role === "OWNER");
+    fields(b, "requestKey");
+    return runMock(tx, actor, id(b.requestKey));
+  }
   const manager = role === "MANAGER",
     books = role === "ACCOUNTANT",
     owner = role === "OWNER",
@@ -227,6 +232,11 @@ export async function finance(
                 document: true,
                 version: true,
                 attempt: true,
+                requestKey: true,
+                attempts: {
+                  select: { attempt: true, state: true, at: true },
+                  orderBy: { attempt: "desc" },
+                },
                 actor: true,
                 at: true,
               },
@@ -235,7 +245,15 @@ export async function finance(
           : [],
       status: status(doc, now),
     } as unknown as DocumentView;
-    if (action === "detail") return view;
+    if (action === "detail") {
+      const history = [...view.entries, ...view.payments, ...view.deliveries];
+      const label = await staffLabels(
+        tx,
+        history.map((row) => row.actor),
+      );
+      for (const row of history) row.actor = label(row.actor);
+      return view;
+    }
     if (b.payment)
       allow(
         doc.payments.some(
@@ -268,7 +286,7 @@ export async function finance(
   )
     allow(owner);
   if (action === "mock" || action === "resend") {
-    fields(b, common + " payment previous");
+    fields(b, common + " payment previous recipient recipientReviewed");
     const prior = await tx.financeDelivery.findUnique({
       where: { requestKey: key },
     });
@@ -286,6 +304,13 @@ export async function finance(
         ),
       "Refresh or approve this document before testing delivery.",
     );
+    const recipient = reviewedRecipient(
+      (d.snapshot as { contact: string }).contact,
+    );
+    check(
+      recipient && b.recipientReviewed === "yes" && b.recipient === recipient,
+      "Review the email from this document before continuing.",
+    );
     const document = b.payment
       ? (
           await tx.paymentEntry.findFirstOrThrow({
@@ -301,12 +326,22 @@ export async function finance(
         : count > 0 && String(count) === b.previous,
       "Already simulated. Refresh to request another test.",
     );
+    const last = await tx.financeDelivery.findFirst({
+      where,
+      orderBy: { attempt: "desc" },
+      include: { attempts: { orderBy: { attempt: "desc" }, take: 1 } },
+    });
+    check(
+      !["QUEUED", "RETRY"].includes(last?.attempts[0]?.state ?? ""),
+      "Resolve the pending simulation before repeating it.",
+    );
     await tx.financeDelivery.create({
       data: {
         ...where,
         actor,
         reason,
         attempt: count + 1,
+        attempts: { create: { attempt: 0, state: "QUEUED" } },
         requestKey: key,
         digest: hash,
       },
@@ -373,7 +408,7 @@ export async function finance(
       await tx.financeDoc.create({
         data: {
           ...data,
-          number: number(data.kind === "ESTIMATE" ? "EST" : "INV"),
+          number: await allocate(tx, data.kind === "ESTIMATE" ? "EST" : "INV"),
           state: "DRAFT",
           ownerOnly: true,
         },
@@ -389,7 +424,7 @@ export async function finance(
       await tx.financeDoc.create({
         data: {
           ...data,
-          number: number("EST"),
+          number: await allocate(tx, "EST"),
           kind: "ESTIMATE",
           state: "DRAFT",
           jobId: b.job,
@@ -437,6 +472,7 @@ export async function finance(
         recommendation: "",
       })),
     };
+    delete snapshot.serviceDate;
     return journal(
       await tx.financeDoc.create({
         data: {
@@ -447,7 +483,7 @@ export async function finance(
           state: "DRAFT",
           total: d.total,
           due: now,
-          number: number("INV"),
+          number: await allocate(tx, "INV"),
           ownerOnly: true,
         },
       }),
@@ -486,7 +522,7 @@ export async function finance(
       data: {
         kind: "INVOICE",
         state: "DRAFT",
-        number: number("INV"),
+        number: await allocate(tx, "INV"),
         jobId: d.jobId,
         customerId: d.customerId,
         propertyId: d.propertyId,
@@ -651,7 +687,7 @@ export async function finance(
   );
   await tx.paymentEntry.create({
     data: {
-      number: number(original ? "ADJ" : "RCT"),
+      number: await allocate(tx, original ? "ADJ" : "RCT"),
       actor,
       docId: d.id,
       kind: original

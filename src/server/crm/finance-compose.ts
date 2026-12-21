@@ -5,7 +5,7 @@ import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import type { Line, Snapshot } from "../../crm/finance.ts";
 import type { Quote } from "../../crm/operations.ts";
-import { today } from "../../crm/time.ts";
+import { today, local } from "../../crm/time.ts";
 import {
   lineAmount,
   totalLines,
@@ -77,7 +77,8 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
       action: "submit",
       OR: j.visits.map((v) => ({ visitId: v.id, version: v.version - 1 })),
     },
-    select: { payload: true },
+    select: { payload: true, at: true },
+    orderBy: { at: "desc" },
   });
   const done = new Set(
     reports.flatMap(
@@ -179,6 +180,8 @@ async function completedJob(tx: Tx, key: string, items: InvoiceItem[]) {
     propertyId: j.propertyId,
     contact: contact(j.property.customer),
     job: {
+      // The reviewer may approve a report days after the field visit.
+      ...(reports[0] ? { serviceDate: local(reports[0].at).slice(0, 10) } : {}),
       reference: j.reference,
       revision: j.revision,
       name: fullName(j.property.customer),
@@ -206,6 +209,41 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
       recent: [],
     };
   const q = safe(b.q, 90);
+  const docs = await tx.financeDoc.findMany({
+    where: { kind: "INVOICE", state: "ISSUED" },
+    select: { snapshot: true, customerId: true },
+    orderBy: [{ created: "desc" }, { id: "desc" }],
+    take: 50,
+  });
+  const ids =
+    !q && !b.customer
+      ? [...new Set(docs.map((d) => d.customerId))].slice(0, 4)
+      : [];
+  const projection = {
+    id: true,
+    firstName: true,
+    lastName: true,
+    phone: true,
+    email: true,
+    properties: {
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        street: true,
+        unit: true,
+        city: true,
+        state: true,
+        zip: true,
+      },
+    },
+  } as const;
+  const recent = ids.length
+    ? await tx.customer.findMany({
+        where: { id: { in: ids }, archivedAt: null },
+        select: projection,
+      })
+    : [];
+  recent.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   const matches = await tx.customer.findMany({
     where: {
       archivedAt: null,
@@ -219,30 +257,13 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
                 })),
               })),
             }
-          : {}),
+          : { id: { notIn: ids } }),
     },
-    select: {
-      id: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-      email: true,
-      properties: {
-        where: { archivedAt: null },
-        select: {
-          id: true,
-          street: true,
-          unit: true,
-          city: true,
-          state: true,
-          zip: true,
-        },
-      },
-    },
+    select: projection,
     orderBy: { updatedAt: "desc" },
-    take: 20,
+    take: 20 - recent.length,
   });
-  const customers = matches.map((c) => ({
+  const customers = [...recent, ...matches].map((c) => ({
     id: c.id,
     name: fullName(c),
     contact: contact(c),
@@ -252,12 +273,6 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
       region: p.state,
     })),
   }));
-  const docs = await tx.financeDoc.findMany({
-    where: { kind: "INVOICE", state: "ISSUED" },
-    select: { snapshot: true },
-    orderBy: { created: "desc" },
-    take: 50,
-  });
   const counts = new Map<string, number>();
   for (const d of docs)
     for (const l of (d.snapshot as unknown as Snapshot).lines) {
@@ -268,6 +283,7 @@ export async function composeOptions(tx: Tx, b: Data): Promise<Options> {
   return {
     items,
     customers,
+    recentCustomerIds: recent.map((c) => c.id),
     rules: taxes,
     recent: [...counts.keys()].slice(0, 6),
     frequent: [...counts.keys()]
@@ -406,6 +422,7 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
     phoneEmail: string,
     site: string,
     reference = "",
+    serviceDate: string | undefined,
     revision = 0;
   let lines: Line[],
     policy = "",
@@ -422,6 +439,7 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
       name,
       region,
       reference,
+      serviceDate,
       address: site,
       revision,
       lines,
@@ -508,6 +526,7 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
     billing: safe(b.billing, 400) || site,
     region,
     job: reference,
+    ...(serviceDate ? { serviceDate } : {}),
     revision,
     rule: b.rule || "",
     terms: visible(b.terms, 1800),

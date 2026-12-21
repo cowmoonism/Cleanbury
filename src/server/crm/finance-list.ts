@@ -3,6 +3,23 @@ import type { Data } from "../../crm/shared.ts";
 import type { Row } from "../../crm/finance.ts";
 import { check, fields, id } from "./mutations.ts";
 import { day, cents } from "./money.ts";
+// Resolve current directory labels only after applying document permissions.
+// Journal rows keep the original actor ID, even after a name or role changes.
+export async function staffLabels(tx: Tx, actors: string[]) {
+  const staff = await tx.user.findMany({
+    where: { id: { in: [...new Set(actors)] } },
+    select: { id: true, name: true, role: true },
+  });
+  const labels = new Map(
+    staff
+      .filter((u) => u.name.trim() && u.name !== u.id)
+      .map((u) => [
+        u.id,
+        u.name.trim() + " · " + u.role[0] + u.role.slice(1).toLowerCase(),
+      ]),
+  );
+  return (id: string) => labels.get(id) || "Staff member unavailable";
+}
 export async function list(tx: Tx, role: string, b: Data, today: string) {
   fields(
     b,
@@ -50,6 +67,7 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
  coalesce(sum(total-paid),0)::text AS "Outstanding",coalesce(sum(total-paid) FILTER(WHERE due<${today}),0)::text AS "Overdue",
  (SELECT coalesce(sum(amount),0)::text FROM ledger WHERE kind='PAYMENT') AS "Received",
  (SELECT coalesce(sum(amount),0)::text FROM ledger WHERE kind='REFUND') AS "Refunds",
+ (SELECT coalesce(sum(CASE WHEN kind='PAYMENT' THEN amount ELSE -amount END),0)::text FROM ledger) AS "Net payments",
  (SELECT coalesce(sum(amount),0)::text FROM ledger WHERE kind='REVERSAL') AS "Reversals" FROM invoices`;
     if (owner && tab === "Overview") {
       const [data] = await tx.$queryRaw<
@@ -92,10 +110,12 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
  coalesce(p.kind,CASE WHEN d.state='ISSUED' THEN CASE WHEN d.paid=d.total THEN 'PAID' WHEN d.due<${today} THEN 'OVERDUE' WHEN d.paid>0 THEN 'PARTIALLY PAID' ELSE 'ISSUED' END
  WHEN d.kind='ESTIMATE' AND d.state IN ('DRAFT','PENDING','APPROVED','SENT') AND d.due<${today} THEN 'EXPIRED' ELSE d.state END) AS status,
  coalesce(p.day,d.issued,to_char(d.created AT TIME ZONE 'America/New_York','YYYY-MM-DD')) AS day,
- coalesce(p.amount,d.total) AS amount,CASE WHEN d.state='ISSUED' AND p.id IS NULL THEN d.total-d.paid END AS balance,coalesce(p.at,d.created) AS ts,
+ coalesce(p.amount,d.total) AS amount,CASE WHEN p.id IS NOT NULL THEN d.total-p."totalPaid" WHEN d.state='ISSUED' THEN d.total-d.paid END AS balance,coalesce(p.at,d.created) AS ts,
+ d.due,d.issued,d.paid,p.actor,original.number AS receipt,
  d.number AS parent,p.reference AS ref
  FROM "FinanceDoc" d
  LEFT JOIN "PaymentEntry" p ON ${payments} AND p."docId"=d.id
+ LEFT JOIN "PaymentEntry" original ON original.id=p.original AND original."docId"=d.id
  WHERE d.kind=${tab === "Estimates" ? "ESTIMATE" : "INVOICE"} AND (NOT ${payments} OR p.id IS NOT NULL)
  AND (${owner} OR NOT d."ownerOnly") AND (NOT ${tab === "Receipts"} OR p.kind='PAYMENT')
  AND (${method}='' OR p.method=${method} OR (NOT ${payments} AND EXISTS(SELECT FROM "PaymentEntry" m WHERE m."docId"=d.id AND m.method=${method})))
@@ -103,10 +123,17 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
  AND (NOT ${tab === "Receivables"} OR (d.state='ISSUED' AND d.paid<d.total))
  AND (${property}::uuid IS NULL OR d."propertyId"=${property}::uuid)
  AND (${job}::uuid IS NULL OR d."jobId"=${job}::uuid) AND (${customer}::uuid IS NULL OR d."customerId"=${customer}::uuid))
- SELECT id,number,name,job,status,day,amount,balance,address,method,"paymentState" FROM records WHERE day BETWEEN ${start} AND ${end} AND (${filter}='' OR status=${filter} OR "paymentState"=${filter})
+ SELECT id,number,name,job,status,day,amount,balance,address,method,"paymentState",parent,due,issued,paid,actor,receipt FROM records WHERE day BETWEEN ${start} AND ${end} AND (${filter}='' OR status=${filter} OR "paymentState"=${filter})
  AND amount BETWEEN ${min} AND ${max}
  AND strpos(lower(concat_ws(' ',number,parent,ref,name,job,address)),lower(${q}::text))>0
  ORDER BY CASE WHEN ${sort}='Amount' THEN amount END DESC,CASE WHEN ${sort}='Oldest' THEN ts END ASC,ts DESC,number LIMIT 11 OFFSET ${(Number(page) - 1) * 10}`;
+  if (payments && rows.length) {
+    const label = await staffLabels(
+      tx,
+      rows.flatMap((r) => (r.actor ? [r.actor] : [])),
+    );
+    for (const r of rows) if (r.actor) r.actor = label(r.actor);
+  }
   const context =
     job && !books
       ? await tx.job.findUnique({
@@ -125,7 +152,8 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
                 ...(owner ? {} : { ownerOnly: false }),
                 OR: [{ kind: "INVOICE" }, { state: "ACCEPTED" }],
               },
-              select: { id: true, state: true },
+              select: { id: true, kind: true, state: true },
+              orderBy: { created: "desc" },
             },
           },
         })
@@ -140,6 +168,13 @@ export async function list(tx: Tx, role: string, b: Data, today: string) {
             !context.property.customer.archivedAt &&
             !context.finance.length,
           accepted: context.finance.find((f) => f.state === "ACCEPTED")?.id,
+          invoice: owner
+            ? (
+                context.finance.find(
+                  (f) => f.kind === "INVOICE" && f.state !== "VOID",
+                ) ?? context.finance.find((f) => f.kind === "INVOICE")
+              )?.id
+            : undefined,
         }
       : undefined,
     rows: rows.slice(0, 10),

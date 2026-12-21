@@ -2,7 +2,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { today } from "./time.ts";
 import { money } from "./operations.ts";
-import { discounts, usd, type DocumentView, type Line } from "./finance.ts";
+import {
+  contactLabel,
+  discounts,
+  usd,
+  type DocumentView,
+  type Line,
+  type Report,
+} from "./finance.ts";
+import { useUnsaved } from "./unsaved.ts";
 import {
   dollars,
   lineAmount,
@@ -20,6 +28,7 @@ type Props = {
   mode: string;
   doc?: DocumentView;
   options: (b: Data) => Promise<Options>;
+  lookup: (b: Data) => Promise<Report>;
   save: (b: Data) => Promise<{ id: string }>;
   close: () => void;
 };
@@ -71,6 +80,7 @@ export function Composer({
   doc,
   mode,
   options,
+  lookup,
   save,
   close,
 }: Props) {
@@ -78,6 +88,17 @@ export function Composer({
     [error, warn] = useState("");
   const [requestKey] = useState(() => crypto.randomUUID());
   const [busy, wait] = useState(false);
+  const [dirty, mark] = useState(false);
+  const [editedAddress, flagAddress] = useState(false);
+  const [existing, showInvoice] = useState("");
+  const [matches, showMatches] = useState<Options["customers"]>();
+  const [finding, looking] = useState(false);
+  const saved = useUnsaved(dirty);
+  function back() {
+    if (dirty && !confirm("Discard these unsaved changes?")) return;
+    saved();
+    close();
+  }
   const s = doc?.snapshot,
     kind = doc?.kind ?? (mode === "estimate" ? "ESTIMATE" : "INVOICE");
   const [person, select] = useState(doc?.customerId || customer);
@@ -95,7 +116,7 @@ export function Composer({
     !s?.reviewRequired && s?.fixed ? dollars(s.fixed) : "",
   );
   const [tax, setTax] = useState(s?.rule || "");
-  const [rows, set] = useState<InputLine[]>(
+  const [rows, updateRows] = useState<InputLine[]>(
     () =>
       s?.lines
         .map((l) => ({
@@ -123,6 +144,10 @@ export function Composer({
             : [],
         ) ?? [],
   );
+  function set(next: InputLine[]) {
+    mark(true);
+    updateRows(next);
+  }
   useEffect(() => {
     let live = true;
     options({ mode: "compose", job, customer: doc?.customerId || customer })
@@ -134,22 +159,39 @@ export function Composer({
         }
       })
       .catch((e) => {
-        if (live) warn(e.message);
+        if (live) {
+          warn(e.message);
+          if (job)
+            void lookup({ job, tab: "Invoices" })
+              .then((r) => {
+                if (live) showInvoice(r.jobAction?.invoice || "");
+              })
+              .catch(() => {});
+        }
       });
     return () => {
       live = false;
     };
-  }, [job, customer, doc, options]);
+  }, [job, customer, doc, options, lookup]);
   if (!o)
     return error ? (
       <div className="paper">
         <p role="alert">{error}</p>
+        {existing && (
+          <a className="button" href={"/admin/finance?item=" + existing}>
+            Open existing invoice
+          </a>
+        )}
         <button onClick={close}>Back</button>
       </div>
     ) : (
       <p role="status">Preparing document…</p>
     );
-  const selected = o.customers.find((c) => c.id === person);
+  const customers = [...(matches ?? o.customers)];
+  const current = o.customers.find((c) => c.id === person);
+  if (current && !customers.some((c) => c.id === current.id))
+    customers.push(current);
+  const selected = customers.find((c) => c.id === person);
   const site = selected?.properties.find((p) => p.id === property);
   const state = o.job?.region || site?.region || region;
   const rule = o.rules.find((r) => r.region === state);
@@ -173,23 +215,45 @@ export function Composer({
       o.items.find((i) => i.id === l.item)?.serviceCode || "",
     ),
   );
+  function selectCustomer(id: string) {
+    if (person === id || !o) return;
+    if (
+      editedAddress &&
+      !confirm("Change customer and discard the contact and address fields?")
+    )
+      return;
+    const choice = customers.find((c) => c.id === id);
+    if (choice && !o.customers.some((c) => c.id === id))
+      load({ ...o, customers: [...o.customers, choice] });
+    select(id);
+    setTax("");
+    place(choice?.properties.length === 1 ? choice.properties[0].id : "");
+    locate("");
+    flagAddress(false);
+    mark(true);
+    showMatches(undefined);
+    search("");
+  }
   async function find() {
-    wait(true);
+    if (finding || busy) return;
+    if (!q.trim()) {
+      showMatches(undefined);
+      return;
+    }
+    looking(true);
     warn("");
     try {
-      load(await options({ mode: "compose", q }));
-      select("");
-      place("");
-      setTax("");
+      const data = await options({ mode: "compose", q });
+      showMatches(data.customers);
     } catch (e) {
       warn((e as Error).message);
     } finally {
-      wait(false);
+      looking(false);
     }
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || !o) return;
+    if (busy || finding || !o) return;
     const data = Object.fromEntries(new FormData(e.currentTarget)) as Data;
     wait(true);
     warn("");
@@ -216,15 +280,29 @@ export function Composer({
             }),
         rule: tax === rule?.id ? tax : "",
       });
+      saved();
       location.replace("/admin/finance?item=" + result.id);
     } catch (e) {
       warn((e as Error).message);
       wait(false);
+      if (job)
+        void lookup({ job, tab: "Invoices" })
+          .then((r) => showInvoice(r.jobAction?.invoice || ""))
+          .catch(() => {});
     }
   }
   return (
-    <form className="composer" onSubmit={submit}>
-      <div className="split">
+    <form
+      className="composer"
+      onSubmit={submit}
+      onChange={(e) => {
+        if (e.target instanceof HTMLInputElement && e.target.type === "search")
+          return;
+        mark(true);
+        if ((e.target as Element).closest(".contact-fields")) flagAddress(true);
+      }}
+    >
+      <div className="split" inert={busy}>
         <div>
           <section className="paper">
             <h2>{o.job ? "Completed job" : "Customer"}</h2>
@@ -234,157 +312,199 @@ export function Composer({
                   {o.job.name} · {o.job.reference}
                 </strong>
                 <p>{o.job.address}</p>
+                {o.job.serviceDate && <p>Service date · {o.job.serviceDate}</p>}
               </>
             ) : (
               <>
                 {!doc && (
-                  <div className="tools">
-                    <label>
-                      Find a customer
-                      <input
-                        type="search"
-                        value={q}
-                        placeholder="Name, phone or email"
-                        onChange={(e) => search(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            void find();
-                          }
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="quiet"
-                      onClick={find}
-                      disabled={busy}
-                    >
-                      Search
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        select("new");
-                        place("");
-                        setTax("");
-                      }}
-                    >
-                      + New customer
-                    </button>
-                  </div>
+                  <>
+                    <div className="tools">
+                      <label>
+                        Find a customer
+                        <input
+                          type="search"
+                          value={q}
+                          placeholder="Name, phone or email"
+                          disabled={finding || busy}
+                          onChange={(e) => {
+                            search(e.target.value);
+                            showMatches(undefined);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void find();
+                            }
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="quiet"
+                        onClick={find}
+                        disabled={busy || finding}
+                      >
+                        {finding ? "Searching…" : "Search"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={finding || busy}
+                        onClick={() => selectCustomer("new")}
+                      >
+                        + New customer
+                      </button>
+                    </div>
+                    {matches && (
+                      <p role="status">
+                        {matches.length
+                          ? (matches.length === 20
+                              ? "First 20 matches"
+                              : matches.length === 1
+                                ? "1 match"
+                                : matches.length + " matches") +
+                            " · Select a customer"
+                          : "No matches. Check the spelling or create a new customer."}
+                      </p>
+                    )}
+                    {!matches &&
+                      !person &&
+                      !q &&
+                      !!o.recentCustomerIds?.length && (
+                        <small>Recent customers</small>
+                      )}
+                    {(matches || (!person && !q)) && (
+                      <div className="tools">
+                        {(
+                          matches ??
+                          o.customers.filter((c) =>
+                            o.recentCustomerIds?.includes(c.id),
+                          )
+                        )
+                          .slice(0, 3)
+                          .map((c) => (
+                            <button
+                              className="quiet"
+                              disabled={busy || finding}
+                              type="button"
+                              key={c.id}
+                              onClick={() => selectCustomer(c.id)}
+                            >
+                              {c.name}
+                              <small>{contactLabel(c.contact)}</small>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </>
                 )}
                 <label>
                   Customer
                   <select
                     required
-                    disabled={!!doc}
+                    disabled={!!doc || busy || finding}
                     value={person}
-                    onChange={(e) => {
-                      select(e.target.value);
-                      setTax("");
-                      const p = o.customers.find(
-                        (c) => c.id === e.target.value,
-                      )?.properties;
-                      place(p?.length === 1 ? p[0].id : "");
-                    }}
+                    onChange={(e) => selectCustomer(e.target.value)}
                   >
                     <option value="">Choose a customer</option>
-                    {o.customers.map((c) => (
+                    {customers.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} · {c.contact}
+                        {c.name} · {contactLabel(c.contact)}
                       </option>
                     ))}
                     <option value="new">New customer</option>
                   </select>
                 </label>
-                {person === "new" && (
-                  <>
-                    <p>Enter a first name and a US phone or email.</p>
-                    <div className="grid">
-                      <label>
-                        First name
-                        <input name="firstName" required maxLength={80} />
-                      </label>
-                      <label>
-                        Last name
-                        <input name="lastName" maxLength={80} />
-                      </label>
-                      <label>
-                        Phone
-                        <input type="tel" name="phone" />
-                      </label>
-                      <label>
-                        Email
-                        <input type="email" name="email" />
-                      </label>
-                    </div>
-                  </>
-                )}
-                {!!selected?.properties.length && (
-                  <label>
-                    Property
-                    <select
-                      disabled={!!doc}
-                      value={property}
-                      onChange={(e) => {
-                        place(e.target.value);
-                        setTax("");
-                      }}
-                    >
-                      <option value="">
-                        Use another address for this document
-                      </option>
-                      {selected.properties.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.address}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {!site && (
-                  <div className="grid">
+                <div className="contact-fields" key={person}>
+                  {person === "new" && (
+                    <>
+                      <p>Enter a first name and a US phone or email.</p>
+                      <div className="grid">
+                        <label>
+                          First name
+                          <input name="firstName" required maxLength={80} />
+                        </label>
+                        <label>
+                          Last name
+                          <input name="lastName" maxLength={80} />
+                        </label>
+                        <label>
+                          Phone
+                          <input type="tel" name="phone" />
+                        </label>
+                        <label>
+                          Email
+                          <input type="email" name="email" />
+                        </label>
+                      </div>
+                    </>
+                  )}
+                  {!!selected?.properties.length && (
                     <label>
-                      Service address
-                      <input
-                        name="address"
-                        defaultValue={s?.address}
-                        maxLength={400}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Service state
+                      Property
                       <select
-                        value={region}
-                        required
+                        disabled={!!doc}
+                        value={property}
                         onChange={(e) => {
-                          locate(e.target.value);
+                          place(e.target.value);
                           setTax("");
                         }}
                       >
-                        <option value="">Choose state</option>
-                        {regions.map((r) => (
-                          <option key={r}>{r}</option>
+                        <option value="">
+                          Use another address for this document
+                        </option>
+                        {selected.properties.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.address}
+                          </option>
                         ))}
                       </select>
                     </label>
-                  </div>
-                )}
+                  )}
+                  {!!person && !site && (
+                    <div className="grid">
+                      <label>
+                        Service address
+                        <input
+                          name="address"
+                          defaultValue={s?.address}
+                          maxLength={400}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Service state
+                        <select
+                          value={region}
+                          required
+                          onChange={(e) => {
+                            locate(e.target.value);
+                            setTax("");
+                          }}
+                        >
+                          <option value="">Choose state</option>
+                          {regions.map((r) => (
+                            <option key={r}>{r}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                </div>
               </>
             )}
-            <label>
-              Billing address
-              <input
-                name="billing"
-                defaultValue={s?.billing}
-                maxLength={400}
-                placeholder={
-                  o.job?.address || site?.address || "Same as service address"
-                }
-              />
-            </label>
+            {(person || o.job) && (
+              <label className="contact-fields" key={person}>
+                Billing address
+                <input
+                  name="billing"
+                  defaultValue={s?.billing}
+                  maxLength={400}
+                  placeholder={
+                    o.job?.address || site?.address || "Same as service address"
+                  }
+                />
+              </label>
+            )}
           </section>
           <section className="paper">
             <h2>Items</h2>
@@ -392,7 +512,8 @@ export function Composer({
               <>
                 <p>
                   Agreed work is locked to the job. Review completed services,
-                  materials and additions.
+                  materials and additions. If anything is missing, stop and
+                  reconcile the customer agreement before billing.
                 </p>
                 {o.job.lines.map((l) => (
                   <div key={l.code} className="entry">
@@ -454,6 +575,24 @@ export function Composer({
                     ))}
                   </select>
                 </label>
+                {term.trim() && (
+                  <div className="tools" aria-live="polite">
+                    {available.slice(0, 3).map((item) => (
+                      <button
+                        type="button"
+                        className="quiet"
+                        key={item.id}
+                        onClick={() => {
+                          set([...rows, newLine(item.type, item)]);
+                          filter("");
+                        }}
+                      >
+                        + {item.name} ·{" "}
+                        {item.cents ? usd(item.cents) : "Individual quote"}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {[
                   { title: "Recent", ids: o.recent },
                   { title: "Frequent", ids: o.frequent },
@@ -562,7 +701,7 @@ export function Composer({
                           }
                         />
                       </label>
-                      <div className="grid">
+                      <div className="grid quantity-price">
                         <label>
                           Quantity {item?.unit && "(" + item.unit + ")"}
                           <input
@@ -583,6 +722,8 @@ export function Composer({
                             onChange={(e) => update({ price: e.target.value })}
                           />
                         </label>
+                      </div>
+                      <div className="grid">
                         <label>
                           Tax classification
                           <input
@@ -777,16 +918,39 @@ export function Composer({
         </aside>
       </div>
       <div className="sticky-total">
-        {error && <p role="alert">{error} Review your entries and retry.</p>}
+        {error && (
+          <p role="alert">
+            {error}{" "}
+            <a
+              href={
+                existing
+                  ? "/admin/finance?item=" + existing
+                  : "/admin/finance?tab=" +
+                    (kind === "INVOICE" ? "Invoices" : "Estimates")
+              }
+              target="_blank"
+              rel="noopener"
+            >
+              {existing
+                ? "Open existing invoice"
+                : "Check history in a new tab"}
+            </a>
+          </p>
+        )}
         <div className="bar">
           <strong aria-live="polite">
             Total {summary ? usd(summary.total) : "—"}
           </strong>
           <div className="tools">
-            <button disabled={busy}>
+            <button disabled={busy || finding || !!existing}>
               {busy ? "Saving…" : "Save draft & preview"}
             </button>
-            <button type="button" className="quiet" onClick={close}>
+            <button
+              type="button"
+              disabled={busy}
+              className="quiet"
+              onClick={back}
+            >
               Back
             </button>
           </div>

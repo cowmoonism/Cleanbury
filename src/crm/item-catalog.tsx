@@ -8,6 +8,16 @@ import {
 } from "./items.ts";
 import { usd } from "./finance.ts";
 import { local } from "./time.ts";
+import { useUnsaved } from "./unsaved.ts";
+const pricingLabel = (kind: string) =>
+  ({
+    FIXED: "Fixed price",
+    STARTING: "Starting price",
+    PLUS_PARTS: "Base price plus parts",
+    QUOTE: "Individual quote",
+    CONDITION_QUOTE: "Quote after inspection",
+    PARTS_LABOR: "Parts and labor",
+  })[kind] || "Review pricing";
 type Catalog = { base: InvoiceItem[]; records: InvoiceItem[] };
 async function send(action: string, body: Record<string, string> = {}) {
   const response = await fetch("/api/crm", {
@@ -15,7 +25,11 @@ async function send(action: string, body: Record<string, string> = {}) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...body, area: "items", action }),
   });
-  const result = await response.json();
+  const result = await response.json().catch(() => null);
+  if (!result || response.status >= 500)
+    throw Error(
+      "Unable to confirm the result. Review the catalog before trying again.",
+    );
   if (!response.ok)
     throw Error(result.error || "Review your access and try again.");
   return result;
@@ -30,11 +44,18 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
     [history, changes] = useState<ItemChange[]>([]),
     [q, search] = useState(""),
     [category, filter] = useState(""),
+    [type, setType] = useState(""),
+    [dirty, mark] = useState(false),
     [archived, toggle] = useState(false),
     [msg, note] = useState(""),
     [busy, lock] = useState(false),
     [kind, pricing] = useState("FIXED");
   const key = useRef("");
+  const formStart = useRef<HTMLHeadingElement>(null);
+  const saved = useUnsaved(dirty);
+  useEffect(() => {
+    if (item || history.length || msg) formStart.current?.focus();
+  }, [item, history, msg]);
   useEffect(() => {
     if (create) start({});
     send("list")
@@ -42,8 +63,19 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
       .catch((e) => note(e.message));
   }, [create]);
   const all = [...catalog.base, ...catalog.records];
+  const matching = all.filter(
+    (r) =>
+      r.archived === archived &&
+      (!type || r.type === type) &&
+      (!category || r.category === category) &&
+      [r.name, r.sku, r.type, r.description]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  );
   const categories = [...new Set(all.map((r) => r.category))].sort();
   function start(r: Partial<InvoiceItem>) {
+    mark(false);
     choose(r);
     pricing(r.kind || "FIXED");
     key.current = crypto.randomUUID();
@@ -61,14 +93,16 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
         return;
       }
       set(await send("list"));
+      saved();
+      mark(false);
       choose(null);
       changes([]);
       note("Internal catalog updated. Existing documents are unchanged.");
     } catch (e) {
       note(
-        e instanceof Error
+        e instanceof Error && !(e instanceof TypeError)
           ? e.message
-          : "Connection interrupted. Retry this action.",
+          : "Connection interrupted. Check the catalog before trying again.",
       );
     } finally {
       lock(false);
@@ -89,7 +123,9 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
   return (
     <section aria-label="Item catalog">
       <div className="bar">
-        <h2>Item catalog</h2>
+        <h2 tabIndex={-1} ref={formStart} style={{ scrollMarginTop: 80 }}>
+          Item catalog
+        </h2>
         {!item && <button onClick={() => start({})}>+ New catalog item</button>}
       </div>
       <p>
@@ -98,7 +134,7 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
       </p>
       {msg && <p role="status">{msg}</p>}
       {item ? (
-        <form onSubmit={save}>
+        <form onSubmit={save} onChange={() => mark(true)} inert={busy}>
           <h3>{item.id ? "Edit internal item" : "New internal item"}</h3>
           <div className="grid">
             <label>
@@ -142,7 +178,7 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
               >
                 {itemKinds.map((t) => (
                   <option key={t} value={t}>
-                    {t.replaceAll("_", " ")}
+                    {pricingLabel(t)}
                   </option>
                 ))}
               </select>
@@ -202,8 +238,20 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
             />
           </label>
           <div className="tools">
-            <button disabled={busy}>Save internal item</button>
-            <button type="button" disabled={busy} onClick={() => choose(null)}>
+            <button disabled={busy}>
+              {busy ? "Saving…" : "Save internal item"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (!dirty || confirm("Discard unsaved catalog changes?")) {
+                  saved();
+                  mark(false);
+                  choose(null);
+                }
+              }}
+            >
               Cancel
             </button>
           </div>
@@ -225,6 +273,15 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
                 <option value="">All categories</option>
                 {categories.map((c) => (
                   <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Item type
+              <select value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="">All types</option>
+                {itemTypes.map((t) => (
+                  <option key={t}>{t}</option>
                 ))}
               </select>
             </label>
@@ -253,7 +310,7 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
                   </strong>
                   <small>
                     {local(new Date(r.at))} ET · {r.actor} · {r.category} ·{" "}
-                    {r.type} · {r.kind} · {r.sku} · {r.tax}{" "}
+                    {r.type} · {pricingLabel(r.kind)} · {r.sku} · {r.tax}{" "}
                     {r.cost !== null && " · Cost " + usd(r.cost)}
                   </small>
                   {r.description}
@@ -261,89 +318,82 @@ export function ItemCatalog({ create = false }: { create?: boolean }) {
               ))}
             </article>
           )}
-          {all
-            .filter(
-              (r) =>
-                r.archived === archived &&
-                (!category || r.category === category) &&
-                [r.name, r.sku, r.type, r.description]
-                  .join(" ")
-                  .toLowerCase()
-                  .includes(q.trim().toLowerCase()),
-            )
-            .map((r) => {
-              const internal = r.id !== r.serviceCode;
-              return (
-                <article
-                  key={r.id}
-                  style={{
-                    borderBottom: "1px solid #cadbd1",
-                    paddingBlock: 16,
-                  }}
-                >
-                  <small>
-                    {r.category} /{" "}
-                    {internal
-                      ? r.type + " · Internal · v" + r.version
-                      : "Published service"}{" "}
-                    {r.sku}
-                  </small>
-                  <div className="bar">
-                    <strong>{r.name}</strong>
-                    <b>{show(r)}</b>
-                  </div>
-                  <p>{r.description}</p>
-                  <div className="tools">
-                    {internal && (
-                      <>
-                        {!archived && (
-                          <button onClick={() => start(r)}>Edit</button>
-                        )}
-                        <button
-                          disabled={busy}
-                          onClick={() => void run("history", { id: r.id })}
-                        >
-                          History
-                        </button>
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                (archived ? "Restore " : "Archive ") +
-                                  r.name +
-                                  "? Existing documents will not change.",
-                              )
-                            )
-                              void run(archived ? "restore" : "archive", {
-                                id: r.id,
-                                version: String(r.version),
-                                requestKey: crypto.randomUUID(),
-                              });
-                          }}
-                        >
-                          {archived ? "Restore" : "Archive"}
-                        </button>
-                      </>
-                    )}
-                    {r.serviceCode !== "fresh-home" && (
+          {!matching.length && all.length > 0 && (
+            <p>No matching items. Change the filters or search again.</p>
+          )}
+          {matching.map((r) => {
+            const internal = r.id !== r.serviceCode;
+            return (
+              <article
+                key={r.id}
+                style={{
+                  borderBottom: "1px solid #cadbd1",
+                  paddingBlock: 16,
+                }}
+              >
+                <small>
+                  {r.category} /{" "}
+                  {internal
+                    ? r.type + " · Internal · v" + r.version
+                    : "Published service"}{" "}
+                  {r.sku}
+                </small>
+                <div className="bar">
+                  <strong>{r.name}</strong>
+                  <b>{show(r)}</b>
+                </div>
+                <p>{r.description}</p>
+                <div className="tools">
+                  {internal && (
+                    <>
+                      {!archived && (
+                        <button onClick={() => start(r)}>Edit</button>
+                      )}
                       <button
-                        onClick={() =>
-                          start({
-                            ...r,
-                            id: "",
-                            sku: "",
-                            name: r.name + " copy",
-                          })
-                        }
+                        disabled={busy}
+                        onClick={() => void run("history", { id: r.id })}
                       >
-                        {internal ? "Duplicate" : "Copy to internal catalog"}
+                        History
                       </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              (archived ? "Restore " : "Archive ") +
+                                r.name +
+                                "? Existing documents will not change.",
+                            )
+                          )
+                            void run(archived ? "restore" : "archive", {
+                              id: r.id,
+                              version: String(r.version),
+                              requestKey: crypto.randomUUID(),
+                            });
+                        }}
+                      >
+                        {archived ? "Restore" : "Archive"}
+                      </button>
+                    </>
+                  )}
+                  {r.serviceCode !== "fresh-home" && (
+                    <button
+                      onClick={() =>
+                        start({
+                          ...r,
+                          id: "",
+                          sku: "",
+                          name: r.name + " copy",
+                        })
+                      }
+                    >
+                      {internal ? "Duplicate" : "Copy to internal catalog"}
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </>
       )}
     </section>
