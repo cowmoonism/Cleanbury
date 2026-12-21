@@ -1,5 +1,7 @@
 "use client";
 import { Pins } from "./timeline.tsx";
+import { useFinance } from "./release.tsx";
+import { caption } from "./field.ts";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
 import { LeadAvailability } from "./lead-availability.tsx";
 import { useState, useEffect, useRef, type ReactNode } from "react";
@@ -90,9 +92,11 @@ export function Shell({
   children: ReactNode;
 }) {
   const [more, show] = useState(false);
+  const finance = useFinance();
   function nav(n: number) {
     const [key, title, d] = links[n],
       href = key.startsWith("/") ? key : root + key;
+    if (!finance && key === "/admin/finance") return null;
     if (
       restricted &&
       [
@@ -398,6 +402,7 @@ export function Home({
     date = eastern.slice(0, 10),
     [selected, pick] = useState(0);
   const visits = (o?.visits || []).filter((v) => !day || v.own);
+  const finance = useFinance();
   const ordered = [...visits].sort(
     (a, b) =>
       visitRank(a.stage) - visitRank(b.stage) || a.startsAt - b.startsAt,
@@ -433,7 +438,7 @@ export function Home({
   const slots = (list: typeof visits) =>
     list.map((v) => ({
       title: v.title,
-      text: v.start + " ET · " + v.text + " · " + v.stage,
+      text: v.start + " ET · " + v.text + " · " + caption(v.stage),
       href: dispatch(v),
     }));
   const queues: [string, ReturnType<typeof slots>][] = o
@@ -460,7 +465,10 @@ export function Home({
         [
           "Delivery issues",
           o.alerts.map((e) => ({
-            title: e.type,
+            title:
+              e.type === "lead.created"
+                ? "New lead notification"
+                : "Follow-up notification",
             text:
               e.type === "lead.created"
                 ? "Delivery failed"
@@ -573,7 +581,7 @@ export function Home({
                   </div>
                   <Reach phone={v.phone} address={v.address} />
                   {!restricted && <Pins visit={v.id} />}
-                  {!restricted && v.stage === "COMPLETED" && (
+                  {!restricted && finance && v.stage === "COMPLETED" && (
                     <a className="primary" href={root + "jobs/" + v.job}>
                       Review job & billing
                     </a>
@@ -622,6 +630,7 @@ export function Home({
 }
 
 function Scope({ j }: { j: JobInfo }) {
+  const finance = useFinance();
   const q = j.provisional;
   return (
     <>
@@ -660,8 +669,8 @@ function Scope({ j }: { j: JobInfo }) {
                 .filter((a) => a.decision === "Approved" && !a.withdrawal)
                 .reduce((s, a) => s + a.cents, 0),
           )}{" "}
-          including approved additions · Agreed price only · See invoice for
-          payment status
+          including approved additions · Agreed price only
+          {finance && " · See invoice for payment status"}
         </p>
       )}
       <h3>Completed services</h3>
@@ -679,7 +688,7 @@ function Scope({ j }: { j: JobInfo }) {
       </p>
       {j.visits.map((v) => (
         <a key={v.id} className="item" href={dispatch(v)}>
-          {v.start} ET · {v.stage}
+          {v.start} ET · {caption(v.stage)}
         </a>
       ))}
     </>
@@ -822,7 +831,13 @@ function ReplaceScope({
     </details>
   );
 }
-export function Closeout({ id }: { id: string }) {
+export function Closeout({
+  id,
+  restricted = false,
+}: {
+  id: string;
+  restricted?: boolean;
+}) {
   const {
     value: j,
     message,
@@ -830,6 +845,10 @@ export function Closeout({ id }: { id: string }) {
     busy,
     dirty,
   } = useRecord<JobInfo>("job", id);
+  useEffect(() => {
+    if (j && window.location.hash === "#closeout")
+      document.getElementById("closeout")?.scrollIntoView({ block: "center" });
+  }, [j]);
   if (!j) return message;
   const open = ["IN_PROGRESS", "OPEN"].includes(j.stage),
     live = j.visits.find((v) => v.stage === "IN_PROGRESS");
@@ -864,7 +883,12 @@ export function Closeout({ id }: { id: string }) {
     >
       <h2>Job progress</h2>
       <Scope j={j} />
-      {j.provisional && <History q={j.provisional} />}
+      {j.provisional && <History q={j.provisional} authors={j.authors} />}
+      {!restricted && j.stage === "COMPLETED" && (
+        <a className="primary" href={root + "dispatch?repeat=" + id}>
+          Book Again
+        </a>
+      )}
       {j.provisional &&
         ["OPEN", "IN_PROGRESS"].includes(j.stage) &&
         !j.visits.some((v) => ["SUBMITTED", "COMPLETED"].includes(v.stage)) && (
@@ -891,7 +915,10 @@ export function Closeout({ id }: { id: string }) {
           ) : x.performedVisit ? (
             <p>
               Performed ·{" "}
-              {j.visits.find((v) => v.id === x.performedVisit)?.stage}
+              {caption(
+                j.visits.find((v) => v.id === x.performedVisit)?.stage ||
+                  "Visit unavailable",
+              )}
             </p>
           ) : (
             open &&
@@ -987,7 +1014,7 @@ export function Closeout({ id }: { id: string }) {
             <button disabled={busy}>Propose work</button>
           </form>
           <hr />
-          <h3>Job closeout</h3>
+          <h3 id="closeout">Job closeout</h3>
           {openVisit ? (
             <p>
               {openVisit.stage === "SUBMITTED"
@@ -1014,7 +1041,7 @@ export function Closeout({ id }: { id: string }) {
                 if (
                   confirm(
                     "Change this job to " +
-                      status +
+                      caption(status) +
                       "? No payment will be recorded.",
                   )
                 )
@@ -1303,7 +1330,7 @@ function Editor({
       ...resetRates(k, v, old, d.catalog),
       review: "",
       ...(["day", "time", "duration", "before", "after", "team"].includes(k)
-        ? { outside: "" }
+        ? { outside: "", outsideReason: "" }
         : {}),
       ...("street unit city state zip".split(" ").includes(k)
         ? {
@@ -1598,8 +1625,9 @@ function Editor({
                           ...b,
                           ...selectData(
                             p as Data,
-                            "street unit city state zip sizeSqFt hvac dryer chimney access",
+                            "street unit city state zip sizeSqFt hvac dryer chimney",
                           ),
+                          access: "",
                           propertyId: p.id,
                           siteVersion: p.version,
                           confirmed: "",
@@ -1663,7 +1691,14 @@ function Editor({
             "Other",
           ])}
           {input("sizeSqFt", "Area (sq ft)", "number")}
-          {input("hvac", "HVAC systems", "number")}
+          {b.propertyId && b.hvac && !/^[1-9]\d?$/.test(b.hvac) ? (
+            <p>
+              HVAC count unknown · {b.hvac}. Review the property before applying
+              standard HVAC pricing.
+            </p>
+          ) : (
+            input("hvac", "HVAC systems", "number")
+          )}
           {select("dryer", "Dryer vent", ["Standard", "Nonstandard"])}
         </div>
         <details open={codes.includes("chimney") || codes.includes("camera")}>
@@ -1873,9 +1908,7 @@ export function Lead({
       <a href={root + "leads" + (book ? "/" + id : "")}>
         ← {book ? "Lead" : "Leads"}
       </a>
-      <div className="eyebrow">
-        {d.view.title} · {f.status}
-      </div>
+      <div className="eyebrow">Lead · {caption(f.status)}</div>
       <h1>{book ? "Book job" : d.view.subtitle}</h1>
       {!restricted && book && <Pins lead={id} />}
       {book && active ? (
@@ -1961,7 +1994,9 @@ export function Lead({
                 {d.view.facts?.map(([k, v]) => (
                   <div className="item" key={k}>
                     <b>{k}</b>
-                    {v || "Not provided"}
+                    {v && k === "Notification"
+                      ? caption(v)
+                      : v || "Not provided"}
                   </div>
                 ))}
               </section>
@@ -1973,7 +2008,7 @@ export function Lead({
                 <h2>Activity</h2>
                 {d.view.history?.map((h, i) => (
                   <div className="item" key={i}>
-                    {h.action} · {h.actor}
+                    {caption(h.action)} · {h.actor}
                     <small>{h.time} UTC</small>
                     {h.note}
                   </div>

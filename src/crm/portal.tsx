@@ -247,6 +247,7 @@ export function Portal({
 }) {
   const tech = role === "TECHNICIAN";
   const initial = tech ? "home" : "queue";
+  const [compose, addNote] = useState(0);
   const [mode, view] = useState(initial),
     [day, date] = useState(today),
     [board, show] = useState<Board>(),
@@ -291,8 +292,12 @@ export function Portal({
       gate.current = false;
     }
   };
-  const leave = () => !dirty || confirm("Discard unsaved changes?");
+  const noteDirty = () =>
+    !!document.querySelector('.field .cb-notes[data-dirty="true"]');
+  const leave = () =>
+    (!dirty && !noteDirty()) || confirm("Discard unsaved changes?");
   const clear = () => {
+    addNote(0);
     mark(false);
     note("");
     setReport(undefined);
@@ -365,7 +370,12 @@ export function Portal({
     };
     run(async () => {
       await request(action, data, file);
-      await load(v.id, tab);
+      await load(
+        v.id,
+        action === "transition" && extra.status === "IN_PROGRESS"
+          ? "Checklist"
+          : tab,
+      );
       say(
         (
           {
@@ -390,7 +400,12 @@ export function Portal({
     list(mode, n < 0 ? add(start, -1) : end);
   };
   const card = (v: Stop) => (
-    <button className="stop" key={v.id} onClick={() => detail(v)}>
+    <button
+      className="stop"
+      data-visit={v.id}
+      key={v.id}
+      onClick={() => detail(v)}
+    >
       <span className="row">
         <strong>
           {visitDate(v.start)} – {clock(v.end)}
@@ -399,9 +414,7 @@ export function Portal({
       </span>
       <b>{summary(v)}</b>
       {v.address && <span>{v.address}</span>}
-      <small>
-        {v.number} · {v.crew.join(", ") || "Unassigned"}
-      </small>
+      <small>{v.crew.join(", ") || "Unassigned"}</small>
     </button>
   );
   const visits = board?.visits || [];
@@ -636,10 +649,9 @@ export function Portal({
             </button>
             <h1>{tech ? "Job details" : "Manager review"}</h1>
             <div className="feature">
-              <small>
-                {v.number} · {caption(v.stage)}
-              </small>
-              <h2>{summary(v)}</h2>
+              <small>{caption(v.stage)}</small>
+              <h2>{v.customer || summary(v)}</h2>
+              {v.customer && <strong>{summary(v)}</strong>}
               <p>
                 {visitDate(v.start)} – {clock(v.end)} ET
               </p>
@@ -652,14 +664,24 @@ export function Portal({
                     <button
                       disabled={dirty}
                       key={s}
-                      onClick={() => change("transition", { status: s })}
+                      onClick={() => {
+                        if (
+                          s === "IN_PROGRESS" &&
+                          noteDirty() &&
+                          !confirm(
+                            "Discard unsaved note and open the checklist?",
+                          )
+                        )
+                          return;
+                        change("transition", { status: s });
+                      }}
                     >
                       {s === "IN_PROGRESS"
                         ? v.stage === "PAUSED"
                           ? "Resume work"
                           : "Start work"
                         : s === "EN_ROUTE"
-                          ? "En route"
+                          ? "On my way"
                           : s === "PAUSED"
                             ? "Pause work"
                             : caption(s)}
@@ -673,7 +695,14 @@ export function Portal({
                   className={tab === t ? "" : "soft"}
                   aria-pressed={tab === t}
                   onClick={() => {
+                    if (
+                      tab !== t &&
+                      noteDirty() &&
+                      !confirm("Discard unsaved note?")
+                    )
+                      return;
                     say("");
+                    addNote(0);
                     choose(t);
                   }}
                 >
@@ -685,13 +714,17 @@ export function Portal({
               <>
                 {v.customer && (
                   <article>
-                    <h2>{v.customer}</h2>
                     <p>{v.phone || v.email}</p>
                     <div className="row">
                       {v.phone ? (
-                        <a className="button" href={"tel:" + v.phone}>
-                          Call customer
-                        </a>
+                        <>
+                          <a className="button" href={"tel:" + v.phone}>
+                            Call
+                          </a>
+                          <a className="button" href={"sms:" + v.phone}>
+                            Text
+                          </a>
+                        </>
                       ) : (
                         v.email && (
                           <a className="button" href={"mailto:" + v.email}>
@@ -716,19 +749,24 @@ export function Portal({
                             e.preventDefault();
                         }}
                       >
-                        Directions ↗
+                        Navigate ↗
                       </a>
+                      <button
+                        type="button"
+                        className="soft"
+                        onClick={() => addNote((n) => n + 1)}
+                      >
+                        Add Note
+                      </button>
                     </div>
                   </article>
                 )}
                 <article>
-                  <h2>Dispatch instructions</h2>
-                  {(!tech || !!v.customer) && <Pins visit={v.id} notes />}
-                  <p>{v.instructions || "No instructions."}</p>
-                  <b>Assigned services</b>
-                  {v.services.map((s) => (
-                    <div key={s}>{s}</div>
-                  ))}
+                  <h2>Instructions &amp; notes</h2>
+                  {v.instructions && <p>{v.instructions}</p>}
+                  {(!tech || !!v.customer) && (
+                    <Pins visit={v.id} notes compose={compose} />
+                  )}
                 </article>
                 <article>
                   <h2>Visit history</h2>

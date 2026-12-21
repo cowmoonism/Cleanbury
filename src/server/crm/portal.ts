@@ -346,7 +346,9 @@ export async function portal(
         version: e.version,
         time: local(e.at),
         stage: e.stage,
-        actor: people.find((p) => p.id === e.actor)?.name || "Dispatch",
+        actor:
+          people.find((p) => p.id === e.actor)?.name ||
+          "Staff member unavailable",
         action: e.action,
         reason:
           canRead && ["changes", "reject", "approve"].includes(e.action)

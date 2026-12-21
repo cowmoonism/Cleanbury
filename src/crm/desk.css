@@ -401,6 +401,10 @@
     box-shadow: 0 -3px 14px #123b3012;
     border-top: 1px solid var(--edge);
   }
+  #crm2 .bottom {
+    grid-template-columns: 1fr 1fr minmax(64px, 1.2fr) 1fr 1fr;
+    column-gap: 2px;
+  }
   #crm2 .bottom :is(a, button) {
     display: flex;
     flex-direction: column;

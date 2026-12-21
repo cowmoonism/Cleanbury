@@ -40,6 +40,22 @@ export async function settlement({ owner, origin, job, password, page }) {
   assert.deepEqual(first, second);
   await fin("compose", { ...draft, requestKey: randomUUID() }, 400);
   const d = await fin("detail", first);
+  assert.match(d.snapshot.serviceDate, /^\d{4}-\d\d-\d\d$/);
+  assert.equal(
+    (await fin("list", { tab: "Invoices", job })).jobAction.invoice,
+    d.id,
+  );
+  await fin(
+    "editLines",
+    {
+      ...first,
+      reason,
+      version: String(d.version),
+      requestKey: randomUUID(),
+      lines: "[]",
+    },
+    403,
+  );
   assert.equal(d.total, 31400);
   assert.equal(d.paid, 0);
   assert.equal(
@@ -62,6 +78,12 @@ export async function settlement({ owner, origin, job, password, page }) {
   const paid = await fin("detail", first);
   assert.equal(paid.payments.length, 1);
   assert.equal(paid.paid, 31400);
+  assert.match(paid.payments[0].actor, / · Owner$/);
+  assert.ok(
+    (await fin("options", { mode: "compose" })).recentCustomerIds.includes(
+      d.customerId,
+    ),
+  );
   const receipt = { ...first, payment: paid.payments[0].id };
   for (let i = 0; i < 2; i++)
     assert.equal(
@@ -127,6 +149,8 @@ export async function settlement({ owner, origin, job, password, page }) {
     version: "1",
     requestKey: randomUUID(),
     price: "5.00",
+    description: "Updated clamp description",
+    category: "Vent hardware",
   };
   await item("save", edit);
   await item("save", { ...edit, requestKey: randomUUID() }, 409);
@@ -142,7 +166,60 @@ export async function settlement({ owner, origin, job, password, page }) {
     version: "3",
     requestKey: randomUUID(),
   });
-  assert.equal((await item("history", { id: created.id })).history.length, 4);
+  const changes = (await item("history", { id: created.id })).history;
+  assert.equal(changes.length, 4);
+  assert.equal(changes[0].category, "Vent hardware");
+  assert.equal(changes[0].description, edit.description);
+  assert.equal(changes[3].description, form.description);
+  const product = await item("save", {
+    ...form,
+    type: "Product",
+    name: "Sample connector",
+    sku: "QA-PRODUCT",
+    requestKey: randomUUID(),
+  });
+  const copy = await item("save", {
+    ...form,
+    type: "Product",
+    name: "Sample connector copy",
+    sku: "QA-COPY",
+    requestKey: randomUUID(),
+  });
+  assert.notEqual(product.id, copy.id);
+  const custom = {
+    type: "Material",
+    name: "Custom test washer",
+    qty: "2",
+    price: "3.25",
+    description: "Sample washer for invoice",
+  };
+  const oneOff = {
+    ...sale,
+    requestKey: randomUUID(),
+    lines: JSON.stringify([custom]),
+  };
+  const standalone = await fin("compose", oneOff);
+  assert.equal((await fin("detail", standalone)).total, 650);
+  assert.ok(
+    !(await item("list", {})).records.some((i) => i.name === custom.name),
+  );
+  const remember = {
+    ...oneOff,
+    requestKey: randomUUID(),
+    lines: JSON.stringify([{ ...custom, save: "yes" }]),
+  };
+  const savedCustom = await fin("compose", remember);
+  assert.deepEqual(await fin("compose", remember), savedCustom);
+  assert.equal(
+    (await item("list", {})).records.filter(
+      (i) => i.name === custom.name && i.cents === 325,
+    ).length,
+    1,
+  );
+  assert.equal(
+    (await fin("detail", saved)).snapshot.lines[0].description,
+    form.description,
+  );
   assert.deepEqual((await item("list", {})).base, catalog.base);
   console.log(
     "PASS item replay, stale revision, archive, restore, immutable pricing and unchanged service catalog",

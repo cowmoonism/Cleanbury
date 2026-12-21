@@ -47,7 +47,7 @@
   overflow-y: auto;
 }
 .dispatch .booking .crew {
-  min-height: 36px;
+  min-height: 44px;
   cursor: pointer;
 }
 .dispatch .booking button {
@@ -72,6 +72,10 @@
 }
 .dispatch .booking .options strong {
   color: #862d13;
+}
+.dispatch .booking .amount span {
+  display: block;
+  margin-top: 4px;
 }
 .dispatch .booking legend {
   font-weight: 700;

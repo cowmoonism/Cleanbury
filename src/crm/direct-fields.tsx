@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, type Dispatch, type SetStateAction } from "react";
-import type { Matches } from "../server/crm/operations.ts";
+import type { Matches, RepeatScope } from "../server/crm/operations.ts";
 import { api } from "./order-api.ts";
 import { type Data, priceText } from "./shared.ts";
 import {
@@ -22,6 +22,7 @@ const location = "street unit city state zip " + specs;
 function address(site?: Person["properties"][number]) {
   return {
     ...selectData((site || {}) as Data, location),
+    access: "",
     propertyId: site?.id || "",
     siteVersion: site?.version || "",
     confirmed: "",
@@ -29,11 +30,19 @@ function address(site?: Person["properties"][number]) {
     review: "",
     custom: "",
     rates: "",
+    policy: "",
+    odor: "",
+    approvalMethod: "",
+    overrides: "",
+    explanation: "",
+    materials: "",
+    materialNote: "",
   };
 }
 function contact(c?: Person, site = "") {
   return {
     customerId: c?.id || "",
+    addSite: "",
     customerVersion: c?.updatedAt || "",
     firstName: c?.firstName || "",
     lastName: c?.lastName || "",
@@ -53,11 +62,17 @@ export function DirectFields({
   set,
   customer,
   property,
+  repeat,
+  onRepeat,
+  previous,
 }: {
   b: Data;
   set: Dispatch<SetStateAction<Data>>;
   customer: string;
   property: string;
+  repeat: string;
+  onRepeat: (previous: RepeatScope) => void;
+  previous?: RepeatScope;
 }) {
   const [q, query] = useState(""),
     [person, choose] = useState<Person>(),
@@ -65,25 +80,45 @@ export function DirectFields({
     [offers, catalog] = useState<Offer[]>([]),
     [error, fail] = useState("");
   const [initial] = useState(b.customerId ?? customer);
+  const [source] = useState(b.customerId === undefined ? repeat : "");
+  const [loading, pending] = useState(true);
   useEffect(() => {
     let live = true;
-    void api<{ matches: Matches; offers: Offer[] }>("clients", {
-      customerId: initial,
-    })
+    void api<{ matches: Matches; offers: Offer[]; repeat?: RepeatScope }>(
+      "clients",
+      {
+        customerId: source ? "" : initial,
+        repeat: source,
+      },
+    )
       .then((r) => {
         if (!live) return;
         catalog(r.offers);
         const c = r.matches[0];
-        if (initial && !c) {
+        if ((initial || source) && !c) {
           fail("Customer is unavailable. Review the profile before booking.");
           return;
         }
         if (c) {
+          const site = r.repeat?.propertyId || property;
           choose(c);
+          if (r.repeat) onRepeat(r.repeat);
           set((old) =>
-            old.customerId ? old : { ...old, ...contact(c, property) },
+            old.customerId
+              ? old
+              : {
+                  ...old,
+                  ...contact(c, site),
+                  ...(r.repeat
+                    ? {
+                        codes: r.repeat.codes,
+                        quantities: r.repeat.quantities,
+                        kind: r.repeat.kind,
+                      }
+                    : {}),
+                },
           );
-          if (property && !c.properties.some((p) => p.id === property))
+          if (site && !c.properties.some((p) => p.id === site))
             fail(
               "Property unavailable. Check the selected customer and service address.",
             );
@@ -91,11 +126,14 @@ export function DirectFields({
       })
       .catch((e) => {
         if (live) fail(e.message);
+      })
+      .finally(() => {
+        if (live) pending(false);
       });
     return () => {
       live = false;
     };
-  }, [initial, property, set]);
+  }, [initial, property, set, source, onRepeat]);
   useEffect(() => {
     if (!q.trim()) return;
     let live = true;
@@ -139,6 +177,21 @@ export function DirectFields({
     }));
   }
   function select(c?: Person) {
+    if (
+      (b.access ||
+        b.notes ||
+        b.preference ||
+        b.custom ||
+        b.rates ||
+        b.materials ||
+        b.explanation ||
+        (!person &&
+          (b.firstName || b.lastName || b.phone || b.email || b.street))) &&
+      !confirm(
+        "Changing the customer clears the address, contact details, individual pricing and notes from this booking. Continue?",
+      )
+    )
+      return;
     query("");
     list([]);
     fail("");
@@ -210,6 +263,14 @@ export function DirectFields({
   const quantities = parseRates(b.quantities);
   const has = (text: string) =>
     codes.some((c) => c.includes(text) || c === "fresh-home");
+  if (loading)
+    return <p role="status">Checking customer and current prices…</p>;
+  if (!offers.length)
+    return (
+      <p role="alert">
+        {error || "No active services. Close this form and try again."}
+      </p>
+    );
   return (
     <>
       {error && <p role="alert">{error}</p>}
@@ -279,15 +340,42 @@ export function DirectFields({
             Property
             <select
               name="propertyId"
-              value={b.propertyId || ""}
+              required
+              value={
+                b.propertyId ||
+                (person.properties.length > 1 && b.addSite !== "yes"
+                  ? ""
+                  : "new")
+              }
               onChange={(e) => {
                 const site = person.properties.find(
                   (p) => p.id === e.target.value,
                 );
-                set((old) => ({ ...old, ...address(site) }));
+                if (
+                  (b.access ||
+                    b.custom ||
+                    b.rates ||
+                    b.materials ||
+                    b.explanation ||
+                    (!b.propertyId && b.street)) &&
+                  !confirm(
+                    "Changing the address clears this booking’s access instructions and individual pricing. Continue?",
+                  )
+                )
+                  return;
+                set((old) => ({
+                  ...old,
+                  ...address(site),
+                  addSite: site ? "" : "yes",
+                }));
               }}
             >
-              <option value="">+ Add new property</option>
+              {person.properties.length > 1 && (
+                <option disabled value="">
+                  Choose a service address
+                </option>
+              )}
+              <option value="new">+ Add new property</option>
               {person.properties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
@@ -296,21 +384,29 @@ export function DirectFields({
             </select>
           </label>
         )}
-        {!b.propertyId && (
-          <>
-            <div className="pair">
-              {input("street", "Street", "text", true, 160)}
-              {input("unit", "Unit", "text", false, 50)}
-            </div>
-            <div className="pair">
-              {input("city", "City", "text", true, 80)}
-              <div className="pair">
-                {options("state", "State", ["CT", "MA", "RI"], true)}
-                {input("zip", "ZIP", "text", true, 10)}
-              </div>
-            </div>
-          </>
+        {b.propertyId && (
+          <strong className="selected-address">
+            {[b.street, b.unit, b.city, b.state, b.zip]
+              .filter(Boolean)
+              .join(", ")}
+          </strong>
         )}
+        {!b.propertyId &&
+          (b.addSite === "yes" || (person?.properties.length || 0) <= 1) && (
+            <>
+              <div className="pair">
+                {input("street", "Street", "text", true, 160)}
+                {input("unit", "Unit", "text", false, 50)}
+              </div>
+              <div className="pair">
+                {input("city", "City", "text", true, 80)}
+                <div className="pair">
+                  {options("state", "State", ["CT", "MA", "RI"], true)}
+                  {input("zip", "ZIP", "text", true, 10)}
+                </div>
+              </div>
+            </>
+          )}
         {warning &&
           (warning.startsWith("Verify") ? (
             tick("checked", warning)
@@ -398,9 +494,15 @@ export function DirectFields({
         )}
         {b.propertyId ? (
           <span>
+            {b.hvac && !/^[1-9]\d?$/.test(b.hvac) && (
+              <strong>
+                HVAC count unknown. Review the property before applying standard
+                HVAC pricing.{" "}
+              </strong>
+            )}
             {[
               b.sizeSqFt && b.sizeSqFt + " sq ft",
-              b.hvac && b.hvac + " HVAC",
+              b.hvac && (/^[1-9]\d?$/.test(b.hvac) ? b.hvac + " HVAC" : b.hvac),
               b.dryer && b.dryer + " dryer vent",
               b.chimney,
             ]
@@ -438,6 +540,17 @@ export function DirectFields({
               options("policy", "Eligible discount · 10%", discounts)}
             <strong className="amount" role="status">
               {price.error || "Agreed total · " + dollars(price.total)}
+              {!price.error &&
+                previous?.previousTotal !== undefined &&
+                previous.customerId === b.customerId &&
+                previous.propertyId === b.propertyId && (
+                  <span>
+                    {" "}
+                    · Change from prior scope{" "}
+                    {price.total >= previous.previousTotal ? "+" : "−"}
+                    {dollars(Math.abs(price.total - previous.previousTotal))}
+                  </span>
+                )}
             </strong>
             <ApprovalMethod change={change} value={b.approvalMethod} />
           </>

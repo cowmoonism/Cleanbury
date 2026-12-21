@@ -1,5 +1,13 @@
 "use client";
-import { useState, useRef, useEffect, type FormEvent } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  type FormEvent,
+} from "react";
+import type { RepeatScope } from "../server/crm/operations.ts";
+import { caption } from "./field.ts";
 import type { Board } from "../server/crm/board.ts";
 import type { JobResults, Openings } from "../server/crm/availability.ts";
 import { api } from "./order-api.ts";
@@ -15,6 +23,7 @@ type Job = JobResults["jobs"][number];
 type Select = (job?: Job) => void;
 export type Result = {
   jobId: string;
+  customerId: string;
   visitId: string;
   day: string;
   message: string;
@@ -117,11 +126,9 @@ function Jobs({
       ) : (
         data.jobs.map((job) => (
           <div className="candidate" key={job.jobId}>
-            <strong>
-              {job.customer} · {job.ref}
-            </strong>
+            <strong>{job.customer}</strong>
             <span>
-              {job.service} · {job.status.replaceAll("_", " ")}
+              {job.service} · {caption(job.status)}
             </span>
             <span>
               {job.address}{" "}
@@ -130,7 +137,7 @@ function Jobs({
             {job.visits.map((v) => (
               <div key={v.id} className="buttons">
                 <span>
-                  {v.start} – {v.end} ET · {v.stage}
+                  {v.start} – {v.end} ET · {caption(v.stage)}
                 </span>
                 <button
                   type="button"
@@ -194,6 +201,7 @@ export function Booking({
   jobId = "",
   customer = "",
   property = "",
+  repeat = "",
   tech = "",
   busy,
   lock,
@@ -208,6 +216,7 @@ export function Booking({
   jobId?: string;
   customer?: string;
   property?: string;
+  repeat?: string;
   tech?: string;
   busy: boolean;
   lock: (busy: boolean) => void;
@@ -219,6 +228,7 @@ export function Booking({
   const [job, choose] = useState<Job>(),
     [focus, setFocus] = useState(jobId);
   const [draft, update] = useState<Data>({ kind: "Residential" });
+  const [previous, setPrevious] = useState<RepeatScope>();
   const enabled = board.team.filter((t) => t.enabled);
   const assigned = enabled.find((t) => t.id === (tech || board.ownerProfile));
   const [when, setWhen] = useState<Data>(() => ({
@@ -234,14 +244,21 @@ export function Booking({
           .join(",")
       : assigned?.id || "",
     outside: "",
+    outsideReason: "",
     notes: visit?.notes || "",
     instructions: visit?.instructions || "",
   }));
+  const onRepeat = useCallback((scope: RepeatScope) => {
+    setPrevious(scope);
+    if (scope.duration)
+      setWhen((old) => ({ ...old, duration: old.duration || scope.duration }));
+  }, []);
   const [openings, show] = useState<Openings>(),
     [warning, warn] = useState(""),
     [error, fail] = useState(""),
     [revision, recheck] = useState(0);
   const [auto, suggest] = useState(!visit);
+  const [suggestedDay, explainDay] = useState("");
   const intent = useRef("");
   const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -258,6 +275,7 @@ export function Booking({
     if (
       !ready ||
       !team ||
+      !duration ||
       !validDay(day) ||
       day < today() ||
       before === "" ||
@@ -272,7 +290,7 @@ export function Booking({
           {
             day,
             time,
-            duration: duration || "1",
+            duration,
             before,
             after,
             team,
@@ -286,9 +304,29 @@ export function Booking({
             show(r);
             warn("");
             const first = r.suggestions[0];
-            if (auto && first && first.day === day && first.time !== time) {
+            if (auto && first && (first.day !== day || first.time !== time)) {
+              if (first.day !== day)
+                explainDay(
+                  "No opening on " +
+                    day +
+                    ". Showing the next available date. Confirm the new time with the customer.",
+                );
               update((old) => ({ ...old, review: "" }));
-              setWhen((old) => ({ ...old, time: first.time, outside: "" }));
+              setWhen((old) => ({
+                ...old,
+                day: first.day,
+                time: first.time,
+                outside: "",
+                outsideReason: "",
+              }));
+            } else if (auto && !first && time) {
+              update((old) => ({ ...old, review: "" }));
+              setWhen((old) => ({
+                ...old,
+                time: "",
+                outside: "",
+                outsideReason: "",
+              }));
             }
           })
           .catch((e) => {
@@ -324,34 +362,59 @@ export function Booking({
       "team",
     ].includes(k);
     if (schedule) {
+      explainDay("");
       show(undefined);
       warn("");
       update((old) => ({ ...old, review: "" }));
     }
-    if (k === "day" || k === "time") suggest(k === "day");
+    if (k === "day" || k === "time" || k === "outside") suggest(false);
     setWhen((old) => ({
       ...old,
-      ...(schedule ? { outside: "" } : {}),
+      ...(schedule || k === "outside"
+        ? { outside: "", outsideReason: "" }
+        : {}),
+      ...(k === "day" && !visit ? { time: "" } : {}),
       [k]: value,
     }));
   }
   function switchMode(fresh: boolean) {
     if (fresh === isNew) return;
+    if (
+      !isNew &&
+      job &&
+      (when.notes || when.instructions !== job.instructions) &&
+      !confirm("Discard unsaved visit instructions and internal notes?")
+    )
+      return;
     setNew(fresh);
     choose(undefined);
     setFocus("");
-    setWhen((old) => ({ ...old, notes: "", instructions: "", outside: "" }));
+    setWhen((old) => ({
+      ...old,
+      notes: "",
+      instructions: "",
+      outside: "",
+      outsideReason: "",
+    }));
     update((old) => ({ ...old, review: "" }));
     fail("");
     show(undefined);
     warn("");
   }
   function pick(j?: Job) {
+    if (
+      !j &&
+      job &&
+      (when.notes || when.instructions !== job.instructions) &&
+      !confirm("Discard unsaved visit instructions and internal notes?")
+    )
+      return;
     setWhen((old) => ({
       ...old,
       notes: "",
       instructions: j?.instructions || "",
       outside: "",
+      outsideReason: "",
     }));
     choose(j);
     setFocus("");
@@ -362,6 +425,7 @@ export function Booking({
   const canOverride =
     modern &&
     own &&
+    !!time &&
     openings?.outside &&
     !openings.blocked &&
     !openings.overlap;
@@ -395,19 +459,23 @@ export function Booking({
     const requestKey = (intent.current ||= crypto.randomUUID());
     const timing = selectData(
       when,
-      "day time duration before after team outside",
+      "day time duration before after team outside outsideReason",
     );
     try {
-      let id = "",
+      let customerId = visit?.customerId || job?.customerId || "",
+        id = "",
         key = current;
       if (isNew) {
+        const payload = { ...draft };
+        delete payload.addSite;
         const created = await api<Result>("direct", {
-          ...draft,
+          ...payload,
           ...(skip ? {} : timing),
           requestKey,
         });
         id = created.visitId;
         key = created.jobId;
+        customerId = created.customerId;
       } else {
         const payload = visit
           ? { ...when, id: visit.id, version: String(visit.version) }
@@ -427,6 +495,7 @@ export function Booking({
         ).id;
       }
       done({
+        customerId,
         jobId: key,
         visitId: id,
         day: skip ? "" : day,
@@ -498,14 +567,12 @@ export function Booking({
         >
           {visit && (
             <strong>
-              {visit.ref} · {visit.service} · {visit.city}
+              {visit.customer} · {visit.service} · {visit.city}
             </strong>
           )}
           {selected && (
             <div className="candidate">
-              <strong>
-                {selected.customer} · {selected.ref}
-              </strong>
+              <strong>{selected.customer}</strong>
               <span>
                 {selected.service} · {selected.address}
               </span>
@@ -532,12 +599,40 @@ export function Booking({
             </div>
           )}
           {isNew && (
-            <DirectFields
-              b={draft}
-              set={update}
-              customer={customer}
-              property={property}
-            />
+            <>
+              {previous &&
+                previous.customerId === draft.customerId &&
+                previous.propertyId === draft.propertyId && (
+                  <aside className="candidate">
+                    <strong>Book Again · New job</strong>
+                    <span>
+                      Review the address, equipment and scope. Confirm a new
+                      price and access instructions.
+                    </span>
+                    {previous.omitted > 0 && (
+                      <span>
+                        Some prior services were unavailable or lacked a
+                        completion record. Review the selection.
+                      </span>
+                    )}
+                    {previous.previousTotal !== undefined && (
+                      <span>
+                        Previous agreed scope ·{" "}
+                        {dollars(previous.previousTotal)} before additions
+                      </span>
+                    )}
+                  </aside>
+                )}
+              <DirectFields
+                b={draft}
+                set={update}
+                customer={customer}
+                property={property}
+                repeat={repeat}
+                onRepeat={onRepeat}
+                previous={previous}
+              />
+            </>
           )}
           <fieldset>
             <legend>Visit · Eastern time</legend>
@@ -623,7 +718,7 @@ export function Booking({
                 />
               </label>
               <strong className="end-time">
-                Ends {duration && end < 1440 ? clock(end) + " ET" : "—"}
+                Ends {time && duration && end < 1440 ? clock(end) + " ET" : "—"}
               </strong>
             </div>
             <details open={!!(+before || +after)}>
@@ -650,7 +745,11 @@ export function Booking({
                 back-to-back visits.
               </small>
             </details>
+            {suggestedDay && <p role="status">{suggestedDay}</p>}
             {warning && <p role="status">{warning}</p>}
+            {team && !duration && (
+              <p>Enter a duration for the next available openings.</p>
+            )}
             {team && openings && (
               <div className="options" aria-live="polite">
                 {openings.off ? (
@@ -671,18 +770,34 @@ export function Booking({
                   <strong>Another visit or buffer overlaps this time.</strong>
                 )}
                 {canOverride && (
-                  <label className="crew">
-                    <input
-                      type="checkbox"
-                      name="outside"
-                      checked={when.outside === "yes"}
-                      onChange={(e) =>
-                        change("outside", e.target.checked ? "yes" : "")
-                      }
-                    />
-                    I confirm this one visit outside my own working hours. My
-                    regular shift stays unchanged.
-                  </label>
+                  <>
+                    <label className="crew">
+                      <input
+                        type="checkbox"
+                        name="outside"
+                        checked={when.outside === "yes"}
+                        onChange={(e) =>
+                          change("outside", e.target.checked ? "yes" : "")
+                        }
+                      />
+                      I confirm this one visit outside my own working hours. My
+                      regular shift stays unchanged.
+                    </label>
+                    {when.outside === "yes" && (
+                      <label>
+                        Reason for working outside your shift
+                        <input
+                          name="outsideReason"
+                          required
+                          maxLength={240}
+                          value={when.outsideReason}
+                          onChange={(e) =>
+                            change("outsideReason", e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                  </>
                 )}
                 {!duration ? (
                   <span>Enter the duration to check the full visit.</span>
@@ -775,11 +890,13 @@ export function Booking({
             </p>
           )}
           <button disabled={busy}>
-            {visit
-              ? "Confirm changes"
-              : isNew
-                ? "Create & Schedule Job"
-                : "Save visit"}
+            {busy
+              ? "Saving…"
+              : visit
+                ? "Confirm changes"
+                : isNew
+                  ? "Create & Schedule Job"
+                  : "Save visit"}
           </button>
           {isNew && (
             <button

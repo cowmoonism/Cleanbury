@@ -21,6 +21,7 @@ import {
   restrictedWork,
   money,
   type Quote,
+  type Offer,
   type QuoteChange,
   selectData,
   specs,
@@ -94,7 +95,6 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
         where: { status: "NEW" },
         select: {
           id: true,
-          reference: true,
           firstName: true,
           lastName: true,
           work: { select: { working: true } },
@@ -129,7 +129,8 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
         },
         select: {
           id: true,
-          reference: true,
+          items: { select: { name: true, serviceCode: true } },
+          provisional: true,
           property: { select: { customer: { select: people } } },
           visits: {
             where: { stage: "COMPLETED" },
@@ -198,7 +199,7 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
     fresh: fresh.map((l) => ({
       id: l.id,
       title: name((l.work?.working as typeof l) || l),
-      text: l.requested.name + " · " + l.reference,
+      text: l.requested.name,
     })),
     calls: calls.map((c) => {
       const l = byLead.get(c.leadId)!;
@@ -214,7 +215,9 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
     jobs: unscheduled.map((j) => ({
       id: j.id,
       title: name(j.property.customer),
-      text: j.reference,
+      text: agreedItems(j)
+        .map((item) => item.name)
+        .join(", "),
       done: !!j.visits.length,
     })),
     alerts,
@@ -315,6 +318,22 @@ async function jobInfo(tx: Tx, key: string) {
     (e) => (e.payload as { report: { services: string[] } }).report.services,
   );
   const items = agreedItems(j);
+  const provisional = j.provisional as
+    (Quote & { history?: QuoteChange[] }) | null;
+  const actorIds = [
+    ...new Set(
+      [
+        provisional?.approved?.actor,
+        ...(provisional?.history || []).map((h) => h.actor),
+      ].filter((a): a is string => !!a),
+    ),
+  ];
+  const staff = actorIds.length
+    ? await tx.user.findMany({
+        where: { id: { in: actorIds } },
+        select: { id: true, name: true, role: true },
+      })
+    : [];
   const completed = items
     .filter((i) => done.includes(i.serviceCode))
     .map((i) => i.name);
@@ -332,7 +351,13 @@ async function jobInfo(tx: Tx, key: string) {
     completed,
     ...j,
     items,
-    provisional: j.provisional as (Quote & { history?: QuoteChange[] }) | null,
+    provisional,
+    authors: Object.fromEntries(
+      staff.map((p) => [
+        p.id,
+        p.name + " · " + p.role.toLowerCase().replaceAll("_", " "),
+      ]),
+    ),
     visits: j.visits.map((v) => ({ ...v, start: local(v.start) })),
     additions,
   };
@@ -475,6 +500,84 @@ async function customers(tx: Tx, b: Data, focus?: string) {
 }
 export type Matches = Awaited<ReturnType<typeof customers>>;
 
+// Resolve only the reusable scope. Price, consent and site confirmation are
+// checked by the normal direct booking transaction, independent of this read.
+async function repeatScope(tx: Tx, key: string, catalog: Offer[]) {
+  const source = await tx.job.findFirst({
+    where: {
+      id: key,
+      property: { archivedAt: null, customer: { archivedAt: null } },
+    },
+    select: {
+      customerId: true,
+      propertyId: true,
+      stage: true,
+      provisional: true,
+      items: { select: { serviceCode: true, name: true } },
+      visits: {
+        where: { stage: "COMPLETED" },
+        select: { id: true, version: true, start: true, end: true },
+      },
+    },
+  });
+  check(
+    source,
+    "This job or address is unavailable. Review the customer before booking.",
+  );
+  const quote = source.provisional as Quote | null;
+  const reports = source.visits.length
+    ? await tx.fieldEntry.findMany({
+        where: {
+          action: "submit",
+          OR: source.visits.map((v) => ({
+            visitId: v.id,
+            version: v.version - 1,
+          })),
+        },
+        select: { payload: true },
+      })
+    : [];
+  const performed = new Set(
+    reports.flatMap(
+      (row) =>
+        (row.payload as { report: { services: string[] } }).report.services,
+    ),
+  );
+  const services = agreedItems(source);
+  const reusable = services.filter(
+    (item) =>
+      (source.stage !== "COMPLETED" || performed.has(item.serviceCode)) &&
+      catalog.some((offer) => offer.code === item.serviceCode) &&
+      !["sanitize", "other"].includes(item.serviceCode),
+  );
+  const prior =
+    source.visits.length === 1 &&
+    reusable.length === services.length &&
+    reusable.every((item) => performed.has(item.serviceCode))
+      ? source.visits[0]
+      : null;
+  return {
+    customerId: source.customerId,
+    propertyId: source.propertyId,
+    previousTotal: quote?.total,
+    kind: quote?.scope?.kind || "",
+    codes: reusable.map((i) => i.serviceCode).join(","),
+    quantities: JSON.stringify(
+      Object.fromEntries(
+        reusable.map((i) => [
+          i.serviceCode,
+          String(
+            quote?.lines?.find((l) => l.code === i.serviceCode)?.quantity || 1,
+          ),
+        ]),
+      ),
+    ),
+    omitted: services.length - reusable.length,
+    duration: prior ? String((+prior.end - +prior.start) / 60000) : "",
+  };
+}
+export type RepeatScope = Awaited<ReturnType<typeof repeatScope>>;
+
 function due(b: Data) {
   const d = instant(b.day, b.time);
   check(
@@ -594,8 +697,10 @@ async function change(
     };
     check(
       (!b.sizeSqFt || /^[1-9]\d{0,7}$/.test(b.sizeSqFt)) &&
-        (!b.hvac || /^[1-9]\d?$/.test(b.hvac)) &&
-        [b.dryer, b.chimney].every((x) => !x || x.length <= 100),
+        (!b.hvac ||
+          /^[1-9]\d?$/.test(b.hvac) ||
+          b.hvac === before.scope.hvac) &&
+        [b.dryer, b.chimney].every((x) => !x || x.length <= 300),
       "Verify the property details.",
     );
     const price = preliminary(j.choices, { ...b, ...scope });
@@ -1174,7 +1279,7 @@ async function change(
   fields(
     b,
     details +
-      " id version requestKey assigneeId codes day time duration before after team outside confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote " +
+      " id version requestKey assigneeId codes day time duration before after team outside outsideReason confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote " +
       quoteFields,
   );
   check(
@@ -1182,11 +1287,16 @@ async function change(
     "Enter a positive square footage.",
   );
   check(
-    !b.hvac || /^[1-9]\d?$/.test(b.hvac),
+    !b.hvac ||
+      /^[1-9]\d?$/.test(b.hvac) ||
+      (a === "book" && b.propertyId && b.hvac.length <= 300),
     "Enter the number of HVAC systems.",
   );
   check(
-    [b.chimney, b.kind, b.dryer].every((x) => !x || x.length <= 100) &&
+    (!b.kind || b.kind.length <= 100) &&
+      [b.chimney, b.dryer].every(
+        (x) => !x || x.length <= (a === "book" && b.propertyId ? 300 : 100),
+      ) &&
       (!b.access || b.access.length <= 500),
   );
   const base = selectData(b, personKeys);
@@ -1392,7 +1502,9 @@ async function commitBooking(
       "book",
       {
         ...selectData(b, "day time duration before after team"),
-        ...(b.outside ? { outside: b.outside } : {}),
+        ...(b.outside
+          ? { outside: b.outside, outsideReason: b.outsideReason }
+          : {}),
         requestKey: randomUUID(),
         jobId,
         instructions: b.access || "",
@@ -1426,14 +1538,26 @@ export async function operations(
   if (a === "detail") return detail(tx, actor, id(b.id));
   if (a === "customers") return { matches: await customers(tx, b) };
   if (a === "clients") {
-    fields(b, "q customerId");
+    fields(b, "q customerId repeat");
     check(!b.q || b.q.length <= 120);
+    check(!b.repeat || (!b.customerId && !b.q));
+    const catalog = await offers(tx);
+    const repeat = b.repeat
+      ? await repeatScope(tx, id(b.repeat), catalog)
+      : undefined;
+    const customerId = repeat?.customerId || b.customerId;
     return {
       matches:
-        b.customerId || b.q
-          ? await customers(tx, b, b.customerId ? id(b.customerId) : undefined)
+        customerId || b.q
+          ? (
+              await customers(tx, b, customerId ? id(customerId) : undefined)
+            ).map((c) => ({
+              ...c,
+              properties: c.properties.map((p) => ({ ...p, access: "" })),
+            }))
           : [],
-      offers: await offers(tx),
+      offers: catalog,
+      repeat,
     };
   }
   if (a === "job") return jobInfo(tx, id(b.id));

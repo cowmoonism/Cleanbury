@@ -178,7 +178,7 @@ export async function operationsSuite({
     .waitFor();
   await originalSubmission
     .locator(".item")
-    .filter({ hasText: "DELIVERED" })
+    .filter({ hasText: "Delivered" })
     .waitFor();
   await contact();
   await page.getByRole("link", { name: "Book job" }).click();
@@ -281,7 +281,20 @@ export async function operationsSuite({
     if (label === "Cancel visit")
       await input("reason", dialog).fill("Customer requested a new slot");
     await btn("Confirm status", dialog).click();
-    await dialog.waitFor({ state: "hidden" });
+    if (label === "Cancel visit") await dialog.waitFor({ state: "hidden" });
+    else {
+      await dialog.getByText("Visit updated.", { exact: true }).waitFor();
+      await dialog
+        .locator(
+          ".state." +
+            {
+              "On my way": "EN_ROUTE",
+              Arrived: "ARRIVED",
+              "Start work": "IN_PROGRESS",
+            }[label],
+        )
+        .waitFor();
+    }
   };
   const current = async () =>
     (await one('SELECT stage FROM "Visit" WHERE id=$1', visitId)).stage;
@@ -295,9 +308,10 @@ export async function operationsSuite({
     await dialog.waitFor();
   };
   await visit();
+  await status("On my way");
   await status("Arrived");
-  await visit();
-  await status("Start Visit");
+  await status("Start work");
+  assert.equal(await btn("+ Add Service / Edit Pricing", dialog).count(), 1);
   assert.equal(await current(), "IN_PROGRESS");
   await goto("jobs/" + jobId);
   await input("body", page.locator(".actions")).fill("Extra cleaning pass");
@@ -345,7 +359,7 @@ export async function operationsSuite({
     400,
   );
   await btn("Record performed work").click();
-  await page.getByText(/Performed · IN_PROGRESS/).waitFor();
+  await page.getByText(/Performed · In progress/).waitFor();
 
   await query(
     `UPDATE "Visit" SET start=start-interval '1 day',"end"="end"-interval '1 day' WHERE id=$1`,
@@ -364,7 +378,7 @@ export async function operationsSuite({
   await snap("checklist-390");
   await dialogReview(page);
   await btn("Complete Field Work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
+  await btn("Approve My Work", dialog).waitFor();
   assert.equal(await current(), "SUBMITTED");
   const submission = await api("field", "detail", { id: visitId });
   assert.equal(submission.ownSubmission, true);
@@ -395,20 +409,18 @@ export async function operationsSuite({
   await dialog.getByText("Correct my report before approval").click();
   await input("reason", dialog).fill("Add missing details");
   await btn("Return to field work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
+  await btn("Complete Field Work", dialog).waitFor();
   assert.equal(await current(), "IN_PROGRESS");
-  await btn("Reopen visit").click();
   assert.equal(
     await input("notes", dialog).inputValue(),
     "Synthetic work complete",
   );
   await input("notes", dialog).fill("Synthetic work complete with corrections");
   await btn("Complete Field Work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
-  await btn("Reopen visit").click();
+  await btn("Approve My Work", dialog).waitFor();
   await dialog.getByRole("checkbox").check();
   await btn("Approve My Work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
+  await dialog.getByRole("link", { name: "Review & close job" }).waitFor();
   assert.equal(await current(), "COMPLETED");
   const revised = await api("field", "detail", { id: visitId });
   assert.deepEqual(revised.templates, submission.templates);
@@ -427,7 +439,7 @@ export async function operationsSuite({
   console.log(
     "PASS manager path routes own report to explicit correction, history and separate approval",
   );
-  await goto("jobs/" + jobId);
+  await dialog.getByRole("link", { name: "Review & close job" }).click();
   await closeJob("Complete job");
   assert.equal(
     (await api("dispatch", "read", { id: visitId })).visits[0].amount,
@@ -435,6 +447,19 @@ export async function operationsSuite({
   );
   const info = await op("job", { id: jobId });
   assert.equal(info.stage, "COMPLETED");
+  await page.getByRole("link", { name: "Book Again", exact: true }).click();
+  await dialog.getByText("Book Again · New job").waitFor();
+  assert.equal(await input("duration", dialog).inputValue(), "90");
+  assert.equal(await input("review", dialog).isChecked(), false);
+  assert.equal(await input("confirmed", dialog).isChecked(), false);
+  assert.equal(await input("approvalMethod", dialog).inputValue(), "");
+  assert.equal(await input("access", dialog).inputValue(), "");
+  assert.equal(await input("notes", dialog).inputValue(), "");
+  await dialog.getByText(/Fresh Home Bundle · \$279/).waitFor();
+  await btn("Close", dialog).click();
+  console.log(
+    "PASS completed job repeat uses approved service and duration without reusing approval, notes or additions",
+  );
   const finalLead = await op("detail", { id });
   assert.equal(finalLead.view.fields.status, "CONVERTED");
   assert.equal(finalLead.job.id, jobId);

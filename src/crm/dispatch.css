@@ -155,6 +155,25 @@
 }
 .dispatch dialog {
   overflow-wrap: anywhere;
+  scroll-padding: 12px;
+}
+.dispatch dialog :is(.buttons, .actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+.dispatch dialog :is(.buttons, .actions) a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px;
+  min-height: 44px;
+}
+.dispatch dialog form fieldset {
+  min-width: 0;
+}
+.dispatch dialog #edit-title {
+  outline-offset: 4px;
 }
 .dispatch dialog .period {
   margin-top: 0;

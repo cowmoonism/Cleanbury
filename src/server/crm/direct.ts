@@ -22,7 +22,7 @@ export async function direct(tx: Tx, actor: string, b: Data, offers: Offer[]) {
     details +
       " " +
       quoteFields +
-      " requestKey codes day time duration before after team outside confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote notes preference",
+      " requestKey codes day time duration before after team outside outsideReason confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote notes preference",
   );
   check(
     !b.propertyId || b.customerId,
@@ -40,11 +40,15 @@ export async function direct(tx: Tx, actor: string, b: Data, offers: Offer[]) {
   );
   check(
     (!b.sizeSqFt || /^[1-9]\d{0,7}$/.test(b.sizeSqFt)) &&
-      (!b.hvac || /^[1-9]\d?$/.test(b.hvac)),
+      (!b.hvac ||
+        /^[1-9]\d?$/.test(b.hvac) ||
+        (b.propertyId && b.hvac.length <= 300)),
     "Check the square footage and HVAC count.",
   );
   check(
-    [b.dryer, b.chimney].every((x) => !x || x.length <= 100) &&
+    [b.dryer, b.chimney].every(
+      (x) => !x || x.length <= (b.propertyId ? 300 : 100),
+    ) &&
       (!b.access || b.access.length <= 500),
   );
   check(

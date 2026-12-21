@@ -82,16 +82,32 @@ export function LeadAvailability({
                   </p>
                 )}
                 {own && (
-                  <label className="tick">
-                    <input
-                      type="checkbox"
-                      checked={b.outside === "yes"}
-                      onChange={(e) =>
-                        change("outside", e.target.checked ? "yes" : "")
-                      }
-                    />
-                    I confirm one visit outside my own working hours.
-                  </label>
+                  <>
+                    <label className="tick">
+                      <input
+                        type="checkbox"
+                        checked={b.outside === "yes"}
+                        onChange={(e) =>
+                          change("outside", e.target.checked ? "yes" : "")
+                        }
+                      />
+                      I confirm one visit outside my own working hours.
+                    </label>
+                    {b.outside === "yes" && (
+                      <label>
+                        Reason for working outside your shift
+                        <input
+                          name="outsideReason"
+                          required
+                          maxLength={240}
+                          value={b.outsideReason || ""}
+                          onChange={(e) =>
+                            change("outsideReason", e.target.value)
+                          }
+                        />
+                      </label>
+                    )}
+                  </>
                 )}
               </>
             )}

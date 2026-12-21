@@ -254,7 +254,13 @@ function Difference({ q, p, extra }: { q: Calc; p: Calc; extra: number }) {
     </div>
   );
 }
-export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
+export function History({
+  q,
+  authors,
+}: {
+  q: NonNullable<JobInfo["provisional"]>;
+  authors: JobInfo["authors"];
+}) {
   return (
     <details className="price-tools">
       <summary>Agreed scope &amp; change history</summary>
@@ -267,7 +273,8 @@ export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
       )}
       {q.approved && (
         <p>
-          {q.approved.method} · {q.approved.at} · {q.approved.actor}
+          {q.approved.method} · {q.approved.at} ·{" "}
+          {authors[q.approved.actor] || "Staff member unavailable"}
         </p>
       )}
       {q.history?.map((h, i) => (
@@ -284,7 +291,8 @@ export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
           </p>
           <Difference q={h.before} p={h.proposed} extra={h.extras} />
           <p>
-            {h.reason} · {h.proposed.explanation} · {h.method} · {h.actor}
+            {h.reason} · {h.proposed.explanation} · {h.method} ·{" "}
+            {authors[h.actor] || "Staff member unavailable"}
           </p>
         </details>
       ))}
@@ -617,12 +625,24 @@ export function OrderChanges({
   const [current, set] = useState<JobInfo>(),
     [saved, confirmSave] = useState(false),
     [error, fail] = useState("");
+  const dirty = useRef(false);
   return (
-    <div className="price-tools">
+    <div
+      className="price-tools"
+      data-editing={!!current?.provisional}
+      onChange={() => {
+        dirty.current = true;
+      }}
+    >
       <button
         type="button"
         onClick={async () => {
           if (current) {
+            if (
+              dirty.current &&
+              !confirm("Discard this unsaved change to the job?")
+            )
+              return;
             set(undefined);
             return;
           }
@@ -630,6 +650,7 @@ export function OrderChanges({
           try {
             fail("");
             confirmSave(false);
+            dirty.current = false;
             set(job ?? (await api<JobInfo>("job", { id: jobId })));
           } catch (e) {
             fail((e as Error).message);

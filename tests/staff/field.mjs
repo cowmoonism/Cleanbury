@@ -313,11 +313,7 @@ export async function fieldSuite({
   await resubmit();
   const managerPage = await pageFor(manager);
   await managerPage.goto(origin + "/admin/field");
-  await managerPage
-    .locator(".stop")
-    .filter({ hasText: base.number })
-    .first()
-    .click();
+  await managerPage.locator('.stop[data-visit="' + id + '"]').click();
   await managerPage.getByText("Review decision").waitFor();
   await shot(managerPage, "review");
   await btn(managerPage, "Approve");

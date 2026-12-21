@@ -106,7 +106,12 @@ export async function directBooking({ origin, owner, page, query }) {
   await crm("direct", { ...request, time: "16:00" }, 409);
   await crm(
     "direct",
-    { ...request, requestKey: randomUUID(), outside: "yes" },
+    {
+      ...request,
+      requestKey: randomUUID(),
+      outside: "yes",
+      outsideReason: "Synthetic exception",
+    },
     409,
   );
   assert.deepEqual(await count(), saved);
@@ -138,7 +143,9 @@ export async function directBooking({ origin, owner, page, query }) {
     jobId: created.jobId,
     requestKey: randomUUID(),
     outside: "yes",
+    outsideReason: "Synthetic owner requested an early appointment",
   };
+  await calendar("book", { ...extra, outsideReason: "" }, 400);
   await calendar("book", extra, 409);
   const other = crew.find((t) => t.enabled && t.id !== team);
   if (other)
@@ -156,6 +163,16 @@ export async function directBooking({ origin, owner, page, query }) {
     "book",
     {
       ...extra,
+      expected: job.expected,
+      additional: "yes",
+      outsideReason: "Changed after submission",
+    },
+    409,
+  );
+  await calendar(
+    "book",
+    {
+      ...extra,
       requestKey: randomUUID(),
       expected: job.expected,
       additional: "yes",
@@ -165,8 +182,10 @@ export async function directBooking({ origin, owner, page, query }) {
   );
   const updated = await calendar("read", { id: addition.id });
   assert.ok(
-    updated.events.some((e) =>
-      e.body?.includes("Owner confirmed an exception"),
+    updated.events.some(
+      (e) =>
+        e.body?.includes("Owner confirmed an exception") &&
+        e.body.includes(extra.outsideReason),
     ),
   );
   await calendar("move", {
@@ -193,12 +212,29 @@ export async function directBooking({ origin, owner, page, query }) {
   const secondary = await crm("direct", {
     ...repeat,
     street: "25 Example Lane",
+    hvac: "1",
     access: "Use the side gate.",
     requestKey: randomUUID(),
   });
   assert.equal(secondary.visitId, "");
   assert.notEqual(secondary.propertyId, created.propertyId);
   assert.equal(secondary.customerId, existing.id);
+  const prior = await crm("clients", { repeat: secondary.jobId });
+  assert.equal(prior.repeat.customerId, existing.id);
+  assert.equal(prior.repeat.propertyId, secondary.propertyId);
+  assert.equal(prior.repeat.previousTotal, price.total);
+  assert.equal(JSON.parse(prior.repeat.quantities)["duct-repair"], "2");
+  assert.equal(prior.repeat.duration, "");
+  assert.doesNotMatch(
+    JSON.stringify(prior),
+    /Use the side gate|Two repairs at an agreed|Phone"|approvalMethod|paymentId|receiptId|invoiceId/,
+  );
+  await crm(
+    "clients",
+    { repeat: secondary.jobId, customerId: existing.id },
+    400,
+  );
+  await crm("clients", { repeat: randomUUID() }, 400);
   const next = async () =>
     (await calendar("jobLookup", { jobId: secondary.jobId })).jobs[0];
   assert.equal((await next()).instructions, "Use the side gate.");
@@ -219,8 +255,8 @@ export async function directBooking({ origin, owner, page, query }) {
   assert.equal(await pins(), true);
   // Simulate the version change independently of the address editor.
   await query(
-    'UPDATE "Property" SET street=$2,"addressVersion"="addressVersion"+1,"confirmedVersion"=NULL,"confirmedAt"=NULL,"confirmedBy"=NULL,access=NULL WHERE id=$1',
-    [secondary.propertyId, "27 Example Lane"],
+    'UPDATE "Property" SET street=$2,hvac=$3,"addressVersion"="addressVersion"+1,"confirmedVersion"=NULL,"confirmedAt"=NULL,"confirmedBy"=NULL,access=NULL WHERE id=$1',
+    [secondary.propertyId, "27 Example Lane", "Single standard HVAC"],
   );
   assert.equal(await pins(), false);
   assert.equal((await next()).instructions, "");
@@ -303,6 +339,62 @@ export async function directBooking({ origin, owner, page, query }) {
     .waitFor();
   await page.locator('.slot[data-selected="true"]').first().waitFor();
   await shot("done");
+  await page.getByRole("button", { name: "View Calendar" }).click();
+  assert.ok(await page.locator('.slot[data-selected="true"]:focus').count());
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Open Customer", exact: true })
+      .getAttribute("href"),
+    "/admin/crm/customers/" + existing.id,
+  );
+  await page.goto(origin + "/admin/crm/dispatch?repeat=" + secondary.jobId);
+  await page.getByText("Book Again · New job").waitFor();
+  assert.equal(
+    await page.locator(".selected-address").innerText(),
+    "27 Example Lane, Glastonbury, CT, 06033",
+  );
+  await page.getByText(/HVAC count unknown/).waitFor();
+  assert.equal(await field("propertyId").inputValue(), secondary.propertyId);
+  assert.equal(await field("access").inputValue(), "");
+  assert.equal(await field("confirmed").isChecked(), false);
+  assert.equal(await field("custom").inputValue(), "");
+  assert.equal(
+    await page.getByLabel(/Quantity · Air Duct Repair/).inputValue(),
+    "2",
+  );
+  await field("custom").fill("210");
+  await field("explanation").fill("Two repairs with current approval");
+  await page.getByText(/Change from prior scope \+\$20/).waitFor();
+  await field("confirmed").check();
+  await field("approvalMethod").selectOption("Phone");
+  await field("review").check();
+  const repeatCounts = await count();
+  const requestAgain = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/crm") &&
+      r.request().postDataJSON()?.action === "direct",
+  );
+  await btn("Save Job Without Scheduling").click();
+  const newJob = await (await requestAgain).json();
+  await page.getByText("Job saved without scheduling.").waitFor();
+  assert.notEqual(newJob.jobId, secondary.jobId);
+  assert.equal(newJob.customerId, existing.id);
+  assert.equal(newJob.propertyId, secondary.propertyId);
+  const afterRepeat = await count();
+  assert.equal(Number(afterRepeat.jobs), Number(repeatCounts.jobs) + 1);
+  for (const key of ["customers", "properties", "visits", "leads", "notes"])
+    assert.equal(afterRepeat[key], repeatCounts[key]);
+  assert.equal(
+    (await crm("job", { id: secondary.jobId })).provisional.total,
+    price.total,
+  );
+  assert.equal(
+    (await crm("job", { id: newJob.jobId })).provisional.total,
+    price.total + 2000,
+  );
+  console.log(
+    "PASS Book Again creates an independent job and preserves the previous price and customer",
+  );
   console.log(
     "PASS customer profile to calendar, mobile conflict recovery, confirmation and selected visit",
   );

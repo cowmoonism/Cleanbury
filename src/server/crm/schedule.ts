@@ -436,7 +436,7 @@ export async function writeSchedule(
   const transition = action === "transition";
   check(create || action === "move" || transition);
   const visitFields =
-    "day time duration before after notes instructions team outside";
+    "day time duration before after notes instructions team outside outsideReason";
   fields(
     b,
     create
@@ -477,6 +477,7 @@ export async function writeSchedule(
         v2() &&
         !restrictedCRM(),
     );
+  const outsideReason = b.outsideReason?.trim() || "";
   const booking = create
     ? {
         actor,
@@ -491,6 +492,7 @@ export async function writeSchedule(
               ...(b.outside || b.expected || b.additional
                 ? [b.outside || "", b.expected || "", b.additional || ""]
                 : []),
+              ...(outsideReason ? [outsideReason] : []),
             ]),
           )
           .digest("hex"),
@@ -508,6 +510,11 @@ export async function writeSchedule(
       return receipt.visitId;
     }
   }
+  check(
+    b.outside ? outsideReason && outsideReason.length <= 240 : !outsideReason,
+    "Give a reason for working outside your shift.",
+  );
+  if (outsideReason) noteText(outsideReason);
   const job = await tx.job.findFirstOrThrow({
     where: { id: jobId },
     select: {
@@ -702,7 +709,7 @@ export async function writeSchedule(
       data: added.map((technicianId) => ({ technicianId, visitId: visit.id })),
     });
   await record(tx, visit, actor, action, {
-    ...(b.outside ? { outsideConfirmed: true } : {}),
+    ...(b.outside ? { outsideConfirmed: true, outsideReason } : {}),
     assigned: added.length > 0,
     moved: !!old && changed,
     removed,
@@ -728,7 +735,10 @@ export async function writeSchedule(
       describe(visit),
       reason,
       ...(b.outside
-        ? ["Owner confirmed an exception to personal working hours."]
+        ? [
+            "Owner confirmed an exception to personal working hours.",
+            outsideReason,
+          ]
         : []),
     ].join(" "),
   );
