@@ -166,6 +166,7 @@ export type DocumentView = {
   source: { id: string; number: string } | null;
   derived: { id: string; number: string } | null;
   entries: {
+    transaction?: Pick<Payment, "number" | "amount" | "method" | "kind">;
     actor: string;
     operation: string;
     reason: string;
@@ -174,6 +175,41 @@ export type DocumentView = {
     snapshot: { snapshot: Snapshot; state: string; paid: number; due: string };
   }[];
 };
+// Payment timestamps come from the application and event timestamps from
+// PostgreSQL. Match the two ordered ledgers only when the whole chain reconciles.
+export function transactionHistory({
+  payments,
+  entries,
+}: Pick<DocumentView, "payments" | "entries">) {
+  const kinds: Record<string, string> = {
+    pay: "PAYMENT",
+    refund: "REFUND",
+    reverse: "REVERSAL",
+  };
+  const matches = new Map<number, Payment>();
+  let index = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i],
+      previous = entries[i + 1];
+    const delta = e.snapshot.paid - (previous?.snapshot.paid ?? 0);
+    const kind = kinds[e.operation];
+    if (e.version !== entries.length - i || (!kind && delta !== 0)) return;
+    if (!kind) continue;
+    const p = payments[index];
+    if (
+      !p ||
+      p.actor !== e.actor ||
+      p.kind !== kind ||
+      p.amount !== (kind === "PAYMENT" ? delta : -delta) ||
+      p.totalPaid !== e.snapshot.paid ||
+      (index > 0 && !(new Date(p.at) > new Date(payments[index - 1].at)))
+    )
+      return;
+    matches.set(e.version, p);
+    index++;
+  }
+  return index === payments.length ? matches : undefined;
+}
 export type Row = {
   parent: string;
   due: string;

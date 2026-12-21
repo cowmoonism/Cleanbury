@@ -244,6 +244,7 @@ export async function financeSuite({
     const paid = await read(inv);
     assert.equal(paid.status, "PAID");
     assert.equal(paid.payments.length, 2);
+    assert.equal(paid.entries[0].transaction.number, paid.payments[1].number);
     assert.ok(paid.payments.every((p) => p.actor.endsWith(" · Accountant")));
     assert.ok(paid.entries.every((e) => !e.actor.match(/^[a-f\d-]{36}$/i)));
     mkdirSync("test-results", { recursive: true });

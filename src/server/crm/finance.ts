@@ -6,6 +6,7 @@ import type { Data } from "../../crm/shared.ts";
 import {
   access,
   methods,
+  transactionHistory,
   status,
   type Snapshot,
   type Scope,
@@ -212,7 +213,7 @@ export async function finance(
             snapshot: true,
           },
         },
-        payments: { orderBy: { at: "asc" } },
+        payments: { orderBy: [{ at: "asc" }, { number: "asc" }] },
       },
     });
     allow(owner || !doc.ownerOnly);
@@ -246,6 +247,17 @@ export async function finance(
       status: status(doc, now),
     } as unknown as DocumentView;
     if (action === "detail") {
+      const transactions = transactionHistory(view);
+      for (const entry of view.entries) {
+        const p = transactions?.get(entry.version);
+        if (p)
+          entry.transaction = {
+            number: p.number,
+            method: p.method,
+            amount: p.amount,
+            kind: p.kind,
+          };
+      }
       const history = [...view.entries, ...view.payments, ...view.deliveries];
       const label = await staffLabels(
         tx,

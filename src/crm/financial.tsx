@@ -1147,7 +1147,7 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
               <p>
                 {s.name}
                 <br />
-                Invoice {d.number} · {title(d.status)} today
+                Invoice {d.number} · Current status · {title(d.status)}
               </p>
               <p>
                 {receipt.day} · {receipt.method}
@@ -1306,11 +1306,6 @@ function Document({
   const paymentStatus =
     d.paid === d.total ? "Paid" : d.paid ? "Partially paid" : "Unpaid";
   const latest = d.payments.at(-1);
-  // The ledger row and event share a database transaction timestamp. Avoid
-  // attaching a receipt when historical data does not identify a unique entry.
-  const byTime = new Map<string, Payment[]>();
-  for (const p of d.payments)
-    byTime.set(p.at, [...(byTime.get(p.at) ?? []), p]);
   return (
     <>
       <div className="bar">
@@ -1622,26 +1617,8 @@ function Document({
             </>
           )}
           <h2>History</h2>
-          {d.entries.map((e, i) => {
-            const kind = (
-              {
-                pay: "PAYMENT",
-                refund: "REFUND",
-                reverse: "REVERSAL",
-              } as Record<string, string>
-            )[e.operation];
-            const delta =
-              e.snapshot.paid - (d.entries[i + 1]?.snapshot.paid ?? 0);
-            const matches = byTime
-              .get(e.at)
-              ?.filter(
-                (p) =>
-                  p.kind === kind &&
-                  p.actor === e.actor &&
-                  (p.totalPaid == null || p.totalPaid === e.snapshot.paid) &&
-                  p.amount === (kind === "PAYMENT" ? delta : -delta),
-              );
-            const p = matches?.length === 1 ? matches[0] : undefined;
+          {d.entries.map((e) => {
+            const p = e.transaction;
             return (
               <details className="entry" key={e.version}>
                 <summary>

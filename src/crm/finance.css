@@ -183,10 +183,11 @@
   max-width: 100%;
   min-width: 0;
 }
-.fin .composer .tools button small {
-  text-align: left;
-}
+#crm2 .fin .composer .tools button:has(small),
 .fin .composer .tools button:has(small) {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
   text-align: left;
 }
 .fin .composer .tools button:has(small) small {
