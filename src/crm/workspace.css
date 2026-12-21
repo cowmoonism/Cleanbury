@@ -486,3 +486,44 @@
     width: 100%;
   }
 }
+@media (max-width: 960px) {
+  :is(.crm, #crm2) .scroll[aria-label="Records"] :is(table, tbody, tr) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] tr {
+    padding: 12px 0;
+    border-bottom: 1px solid #aac4b7;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td {
+    display: grid;
+    grid-template-columns: minmax(70px, 34%) minmax(0, 1fr);
+    gap: 6px;
+    padding: 6px 8px;
+    white-space: normal;
+    width: auto;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td:before {
+    content: attr(data-label);
+    color: #476057;
+    font-size: 13px;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td .state {
+    white-space: normal;
+  }
+}

@@ -642,7 +642,13 @@ export async function operationsSuite({
   );
 
   await goto("leads/" + another);
+  const returned = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.action === "return",
+  );
   await btn("Return to qualification").click();
+  assert.equal((await returned).status(), 200);
   await page.waitForURL(
     (url) =>
       url.pathname.includes("/leads/") && !url.pathname.endsWith(another),
@@ -710,6 +716,22 @@ export async function operationsSuite({
     const b = addReminder({ lead: revisionLead }, "10:0" + i);
     const { id } = await op("remind", b);
     assert.equal((await op("remind", b)).id, id);
+    if (i === 0) {
+      const scope = { lead: revisionLead };
+      const before = await op("reminders", scope);
+      await op(
+        "remind",
+        {
+          id,
+          mode: "Reassign",
+          version: "1",
+          assignee: before.staff.find((s) => s.self).id,
+          requestKey: randomUUID(),
+        },
+        400,
+      );
+      assert.deepEqual(await op("reminders", scope), before);
+    }
     promises.push({
       id,
       version: 1,

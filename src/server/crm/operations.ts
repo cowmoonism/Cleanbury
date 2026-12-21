@@ -907,7 +907,7 @@ async function change(
     );
     const reason = "Service scope changed. See the replacement job.";
     const schedule = (action: string, data: Data) =>
-      writeSchedule(tx, actor, own, action, data, randomUUID());
+      writeSchedule(tx, actor, own, action, data, randomUUID(), true);
     for (const v of slots)
       await schedule("transition", {
         id: v.id,
@@ -1546,6 +1546,7 @@ async function commitBooking(
         instructions: b.access || "",
       },
       randomUUID(),
+      true,
     );
     if (b.team) {
       const v = await tx.visit.findUniqueOrThrow({ where: { id: visitId } });

@@ -275,6 +275,10 @@ export async function remind(tx: Tx, actor: string, role: string, b: Data) {
   });
   if (!active.includes(current.state) || String(current.version) !== b.version)
     throw new Conflict(stale);
+  check(
+    b.mode !== "Reassign" || b.assignee !== current.assignee,
+    "Choose a different employee to reassign this reminder.",
+  );
   if (current.customerId && !["Complete", "Cancel"].includes(b.mode)) {
     const c = await tx.customer.findUniqueOrThrow({
       where: { id: current.customerId },

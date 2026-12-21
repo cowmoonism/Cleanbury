@@ -238,6 +238,15 @@ export async function directBooking({ origin, owner, page, query }) {
   const next = async () =>
     (await calendar("jobLookup", { jobId: secondary.jobId })).jobs[0];
   const initialSite = await next();
+  const firstSlot = {
+    ...timing,
+    time: "16:00",
+    jobId: secondary.jobId,
+    requestKey: randomUUID(),
+  };
+  const firstCounts = await count();
+  await calendar("book", firstSlot, 409);
+  assert.deepEqual(await count(), firstCounts);
   assert.equal(initialSite.instructions, "Use the side gate.");
   assert.match((await next()).service, /× 2/);
   const scoped = { property: secondary.propertyId };
@@ -262,6 +271,11 @@ export async function directBooking({ origin, owner, page, query }) {
   assert.equal(await pins(), false);
   assert.equal((await next()).instructions, "");
   assert.notEqual((await next()).expected, initialSite.expected);
+  await calendar("book", { ...firstSlot, expected: initialSite.expected }, 409);
+  assert.deepEqual(await count(), firstCounts);
+  console.log(
+    "PASS first visit rejects omitted and stale job review without a visit or receipt",
+  );
   assert.ok(
     (await send("timeline", "read", scoped)).rows.some(
       (n) =>

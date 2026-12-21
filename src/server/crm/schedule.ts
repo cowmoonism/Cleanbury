@@ -198,6 +198,7 @@ export async function writeSchedule(
   action: string,
   b: Data,
   correlationId: string,
+  newJobInTransaction = false,
 ) {
   // All writers hold the same transaction lock as staff revocation and job changes.
   const field = role === "TECHNICIAN";
@@ -674,7 +675,9 @@ export async function writeSchedule(
       select: { id: true, version: true },
     });
     requireFree(
-      (!existing.length && !b.expected) ||
+      (!existing.length &&
+        !b.expected &&
+        (newJobInTransaction || !v2() || !expandedDesk())) ||
         (b.expected === visitStamp(existing, job) &&
           (!existing.length || b.additional === "yes")),
       "Visit, address or scope changed. Review the current schedule and explicitly choose Add Additional Visit if needed.",

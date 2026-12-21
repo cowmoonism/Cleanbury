@@ -127,7 +127,10 @@ function Panel({ target }: { target: Target }) {
   useEffect(() => {
     if (compact) return;
     let live = true;
-    const refresh = () => reload((v) => v + 1);
+    const refresh = () => {
+      set(undefined);
+      reload((v) => v + 1);
+    };
     window.addEventListener(changed, refresh);
     api<ReminderList>("reminders", JSON.parse(query))
       .then((data) => {
@@ -174,7 +177,14 @@ function Panel({ target }: { target: Target }) {
     found([]);
     show(
       r
-        ? { mode, id: r.id, version: String(r.version) }
+        ? {
+            mode,
+            id: r.id,
+            version: String(r.version),
+            ...(mode === "Reschedule"
+              ? { day: r.due.slice(0, 10), time: r.due.slice(11, 16) }
+              : {}),
+          }
         : { mode, ...target, reason: reasons[0] },
     );
   }
@@ -372,6 +382,9 @@ function Panel({ target }: { target: Target }) {
           </button>
         </p>
       )}
+      {!compact && !edit && !list && !error && (
+        <small role="status">Checking reminders…</small>
+      )}
       {list && !list.rows.length && !edit && (
         <small>No {bucket.toLowerCase() || "open"} reminders.</small>
       )}
@@ -387,7 +400,8 @@ function Panel({ target }: { target: Target }) {
         return (
           <article key={r.id}>
             <strong className={open && r.late ? "caution" : ""}>
-              {open && r.late ? "Overdue" : r.state} · {r.due} ET
+              {open && r.late ? "Overdue" : r.state} ·{" "}
+              {open ? "Due" : "Scheduled for"} {r.due} ET
             </strong>
             <div>
               {displayText(r.title)} · {displayText(r.reason)}
