@@ -205,6 +205,13 @@ export async function operationsDay({
       await page.locator(".booking [name=review]").isChecked(),
       false,
     );
+    await page
+      .getByText(/Previous agreed scope.*including approved revisions/)
+      .waitFor();
+    assert.doesNotMatch(
+      await page.locator(".booking").innerText(),
+      /before additions/i,
+    );
     await shot("price-up");
     const hi = await crm("direct", higher);
     const lower = await revise(service.cents - 100);

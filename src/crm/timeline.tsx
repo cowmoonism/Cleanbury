@@ -278,6 +278,11 @@ function Timeline({
       manageable &&
       n.own &&
       (!feed?.field || (n.source === "Visit" && n.category === "Technician"));
+    const record = n.key.startsWith("visit:")
+      ? "Current visit details"
+      : n.key.startsWith("property:")
+        ? "Current property access"
+        : "";
     const sourceName = n.key.startsWith("report:")
       ? "Field report"
       : n.key.startsWith("change:")
@@ -289,9 +294,10 @@ function Timeline({
       <div className="cb-entry" key={n.key}>
         <strong>
           {!highlight && n.pinned ? "Pinned · " : ""}
-          {sourceName === "Field report"
-            ? sourceName
-            : n.category + " · " + sourceName}
+          {record ||
+            (sourceName === "Field report"
+              ? sourceName
+              : n.category + " · " + sourceName)}
         </strong>
         <div className="cb-meta">
           {[
@@ -305,11 +311,14 @@ function Timeline({
         </div>
         <p>{noteBody(n)}</p>
         <div className="cb-meta">
-          {n.author ? displayText(n.author) : "Author not recorded"} ·{" "}
-          {n.role ? readable(n.role) : "Role not recorded"} ·{" "}
-          {n.key.startsWith("visit:") || n.key.startsWith("property:")
-            ? "Record updated "
-            : ""}
+          {record ? (
+            "Record updated "
+          ) : (
+            <>
+              {n.author ? displayText(n.author) : "Author not recorded"} ·{" "}
+              {n.role ? readable(n.role) : "Role not recorded"} ·{" "}
+            </>
+          )}
           {eastern(n.at)} · {n.visibility}
           {n.edited ? " · Edited" : ""}
           {n.archived ? " · Archived" : ""}

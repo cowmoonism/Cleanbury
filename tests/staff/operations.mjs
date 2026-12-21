@@ -871,7 +871,21 @@ export async function operationsSuite({
   await changes.locator('[name="approvalMethod"]').selectOption("Text message");
   await changes.getByLabel(/Customer approved the revised/).check();
   await snap("revision-390");
-  await btn("Replace job").click();
+  const replace = btn("Replace job", changes);
+  await replace.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  assert.ok(await replace.evaluate((el) => el.form.checkValidity()));
+  const [replacement] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url() === origin + "/api/crm" &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON()?.action === "revise",
+    ),
+    replace.click(),
+  ]);
+  assert.equal(replacement.status(), 200);
   await page.waitForURL(
     (u) => u.pathname.includes("/jobs/") && !u.pathname.endsWith(initial.jobId),
   );

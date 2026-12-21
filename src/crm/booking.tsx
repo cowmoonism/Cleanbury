@@ -618,7 +618,8 @@ export function Booking({
                     {previous.previousTotal !== undefined && (
                       <span>
                         Previous agreed scope ·{" "}
-                        {dollars(previous.previousTotal)} before additions
+                        {dollars(previous.previousTotal)} including approved
+                        revisions. Review separate extras and today’s prices.
                       </span>
                     )}
                   </aside>

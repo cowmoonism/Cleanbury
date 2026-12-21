@@ -1,4 +1,5 @@
 "use client";
+import { local } from "./time.ts";
 import { useRef, useState } from "react";
 import { useUnsaved } from "./unsaved.ts";
 import type { JobInfo } from "../server/crm/operations.ts";
@@ -293,6 +294,13 @@ function historicalAuthor(record: { actorName?: string; actorRole?: string }) {
         (record.actorRole ? " · " + readable(record.actorRole) : "")
     : "Author not recorded";
 }
+function decisionTime(at?: string) {
+  if (!at) return "";
+  const time = new Date(at);
+  return Number.isFinite(time.getTime())
+    ? local(time) + " ET"
+    : "Time not recorded";
+}
 export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
   return (
     <details className="price-tools">
@@ -306,20 +314,21 @@ export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
       )}
       {q.approved && (
         <p>
-          {q.approved.method} · {q.approved.at} · {historicalAuthor(q.approved)}
+          {q.approved.method} · {decisionTime(q.approved.at)} ·{" "}
+          {historicalAuthor(q.approved)}
         </p>
       )}
       {q.history?.map((h, i) => (
         <details key={i}>
           <summary>
-            {h.decision} · {h.at}
+            {h.decision} · {decisionTime(h.at)}
           </summary>
           <p>
             Previous · {summary(h.before)} · {h.before.explanation}{" "}
             {h.before.materialNote}
           </p>
           <p>
-            {h.before.approved?.at} {h.before.approved?.method}
+            {decisionTime(h.before.approved?.at)} {h.before.approved?.method}
           </p>
           {h.accepted ? (
             <PartialSummary
