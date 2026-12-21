@@ -4,11 +4,13 @@ import { customers } from "./customers.ts";
 import { restrictedCRM } from "./operator.ts";
 import { campaignValue } from "../../../assets/website-attribution.js";
 import { siteFields, complete, verified } from "./site.ts";
-import { today } from "../../crm/time.ts";
+import { today, local } from "../../crm/time.ts";
 import { serviceFilter } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import {
   allowed,
+  readable,
+  displayText,
   labels,
   pageSize,
   priceText,
@@ -45,6 +47,7 @@ const lead = {
 } as const;
 const time = (d: Date | null | undefined) =>
   d?.toISOString().slice(0, 10) || "";
+const created = (d: Date) => local(d) + " ET";
 const clock = (n: number | null) =>
   n === null
     ? ""
@@ -64,6 +67,7 @@ const leadRows = (
   r: {
     id: string;
     reference: string;
+    createdAt: Date;
     firstName: string;
     lastName: string | null;
     requested: { name: string };
@@ -78,7 +82,7 @@ const leadRows = (
   r.map((l) => ({
     id: l.id,
     cells: [
-      l.reference,
+      restrictedCRM() ? l.reference : created(l.createdAt),
       l.work?.working
         ? name(l.work.working as { firstName: string; lastName: string | null })
         : name(l),
@@ -96,8 +100,8 @@ const leadRows = (
     ],
     status: l.status,
   }));
-const headers = [
-  "Reference",
+const headers = () => [
+  restrictedCRM() ? "Reference" : "Received",
   "Contact",
   "Requested service",
   "Assigned to",
@@ -170,12 +174,13 @@ async function history(tx: Tx, role: string, area?: Entity, key?: string) {
     actor:
       e.actor === "demo-seed"
         ? "Demo import"
-        : people.find((u) => u.id === e.actor)?.name || "Former staff",
+        : people.find((u) => u.id === e.actor && u.name !== e.actor)?.name ||
+          "Staff member unavailable",
     action: e.action,
     time: e.createdAt.toISOString(),
     area: e.entity as Area,
     id: e.target,
-    note: e.note?.body,
+    note: e.note ? displayText(e.note.body) : undefined,
   }));
 }
 export async function read(
@@ -235,7 +240,7 @@ export async function read(
       title,
       metrics,
       schedule: await dispatchCounts(tx),
-      columns: headers,
+      columns: headers(),
       rows: leadRows(
         await tx.lead.findMany({
           orderBy: { createdAt: "desc" },
@@ -298,12 +303,16 @@ export async function read(
         take: 100,
         select: {
           ...person,
+          email: true,
+          phone: true,
           properties: { where: { archivedAt: null }, select: address },
         },
       });
       v.people = people.map((c) => ({
         id: c.id,
-        label: name(c) + " · " + c.id.slice(0, 6),
+        label: [name(c), c.phone || c.email, c.properties[0]?.street]
+          .filter(Boolean)
+          .join(" · "),
       }));
       v.places = people.flatMap((c) =>
         c.properties.map((p) => ({ owner: c.id, id: p.id, label: place(p) })),
@@ -394,7 +403,7 @@ export async function read(
     };
     return {
       title,
-      columns: headers,
+      columns: headers(),
       total: await tx.lead.count({ where }),
       rows: leadRows(await tx.lead.findMany({ ...by, where, select: lead })),
     };
@@ -490,6 +499,7 @@ export async function read(
       id: true,
       reference: true,
       stage: true,
+      createdAt: true,
       closedSite: true,
       property: { select: { ...address, customer: { select: person } } },
       provisional: true,
@@ -498,12 +508,17 @@ export async function read(
   });
   return {
     title,
-    columns: ["Job", "Customer", "Address", "Requested services"],
+    columns: [
+      restrictedCRM() ? "Job" : "Job created",
+      "Customer",
+      "Address",
+      "Requested services",
+    ],
     total: await tx.job.count({ where }),
     rows: data.map((j) => ({
       id: j.id,
       cells: [
-        j.reference,
+        restrictedCRM() ? j.reference : created(j.createdAt),
         name(j.property.customer),
         j.closedSite || place(j.property),
         agreedItems(j)
@@ -553,7 +568,7 @@ async function detail(
         ...(canJobs ? { job: { select: { id: true, reference: true } } } : {}),
       },
     });
-    v.title = l.reference;
+    v.title = restrictedCRM() ? l.reference : "Lead · " + created(l.createdAt);
     v.subtitle = name(l);
     v.fields = {
       status: l.status,
@@ -694,7 +709,11 @@ async function detail(
         label: "Service property",
       });
     if (canJobs && l.job)
-      related.push({ area: "jobs", id: l.job.id, label: l.job.reference });
+      related.push({
+        area: "jobs",
+        id: l.job.id,
+        label: restrictedCRM() ? l.job.reference : "Linked job",
+      });
     v.team = (
       await tx.user.findMany({
         where: {
@@ -721,7 +740,7 @@ async function detail(
         },
       },
     });
-    v.title = j.reference;
+    v.title = restrictedCRM() ? j.reference : "Job · " + created(j.createdAt);
     v.fields = { status: j.stage };
     v.subtitle = name(j.property.customer);
     v.facts = [
@@ -747,7 +766,11 @@ async function detail(
       },
     );
     if (j.lead)
-      related.push({ area: "leads", id: j.lead.id, label: j.lead.reference });
+      related.push({
+        area: "leads",
+        id: j.lead.id,
+        label: restrictedCRM() ? j.lead.reference : "Original inquiry",
+      });
   } else {
     if (area === "customers") {
       const c = await tx.customer.findUniqueOrThrow({
@@ -756,7 +779,10 @@ async function detail(
           ...contact,
           archivedAt: true,
           updatedAt: true,
-          properties: { select: address },
+          properties: {
+            select: { ...address, archivedAt: true },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          },
         },
       });
       v.title = name(c);
@@ -773,7 +799,12 @@ async function detail(
         ["Email", c.email || ""],
       ];
       for (const p of c.properties)
-        related.push({ area: "properties", id: p.id, label: place(p) });
+        related.push({
+          area: "properties",
+          id: p.id,
+          label: place(p),
+          archived: !!p.archivedAt,
+        });
       if (!restrictedCRM()) {
         v.summaries = (await customers(tx, role, "", "", 1, key)).summaries;
         v.visits = (
@@ -785,6 +816,7 @@ async function detail(
               start: true,
               stage: true,
               closedSite: true,
+              ...(canJobs ? { jobId: true } : {}),
               job: { select: { property: { select: address } } },
             },
           })
@@ -793,6 +825,7 @@ async function detail(
           start: a.start.toISOString(),
           stage: a.stage,
           address: a.closedSite || place(a.job.property),
+          ...(canJobs ? { jobId: a.jobId } : {}),
         }));
       }
     } else {
@@ -801,6 +834,7 @@ async function detail(
         select: {
           ...address,
           customer: { select: { ...person, archivedAt: true } },
+          archivedAt: true,
           sizeSqFt: true,
           hvac: true,
           dryer: true,
@@ -817,7 +851,7 @@ async function detail(
           : complete(p)
             ? "Address provided"
             : "Address incomplete",
-        status: p.customer.archivedAt ? "ARCHIVED" : "ACTIVE",
+        status: p.customer.archivedAt || p.archivedAt ? "ARCHIVED" : "ACTIVE",
         customerId: p.customer.id,
         street: p.street,
         unit: p.unit || "",
@@ -862,6 +896,7 @@ async function detail(
         id: true,
         reference: true,
         status: true,
+        createdAt: true,
         requested: { select: { name: true } },
       },
     }))
@@ -870,7 +905,9 @@ async function detail(
         id: l.id,
         label: restrictedCRM()
           ? l.reference
-          : [l.requested.name, l.status, l.reference].join(" · "),
+          : [l.requested.name, readable(l.status), created(l.createdAt)].join(
+              " · ",
+            ),
       });
     if (canJobs)
       for (const j of await tx.job.findMany({
@@ -880,8 +917,9 @@ async function detail(
           id: true,
           reference: true,
           stage: true,
+          createdAt: true,
           closedSite: true,
-          property: { select: address },
+          property: { select: { ...address, archivedAt: true } },
           provisional: true,
           items: { select: { name: true, serviceCode: true } },
         },
@@ -889,6 +927,12 @@ async function detail(
         related.push({
           area: "jobs",
           id: j.id,
+          stage: j.stage,
+          propertyId: j.property.id,
+          archived: !!j.property.archivedAt,
+          service: agreedItems(j)
+            .map((i) => i.name)
+            .join(", "),
           label: restrictedCRM()
             ? j.reference
             : [
@@ -896,11 +940,12 @@ async function detail(
                   .map((i) => i.name)
                   .join(", "),
                 j.closedSite || place(j.property),
-                j.stage.replaceAll("_", " "),
-                j.reference,
+                readable(j.stage),
+                created(j.createdAt),
               ].join(" · "),
         });
   }
-  v.history = await history(tx, role, area, key);
+  if (area !== "customers" || restrictedCRM())
+    v.history = await history(tx, role, area, key);
   return v;
 }

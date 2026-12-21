@@ -2,13 +2,16 @@
 import { useState, useEffect, useRef } from "react";
 import {
   categories,
+  noteRoles,
   visibilityLevels,
   privateCategories,
   type Feed,
   type Note,
   type Changes,
 } from "./notes.ts";
-import type { Data, View } from "./shared.ts";
+import { readable, displayText, type Data, type View } from "./shared.ts";
+import { useUnsaved } from "./unsaved.ts";
+import { useFinance } from "./release.tsx";
 import { zone, local } from "./time.ts";
 import "./timeline.css";
 
@@ -30,17 +33,47 @@ export const visitPath = (visit: string, start: string) =>
   local(new Date(start)).slice(0, 10) +
   "&visit=" +
   visit;
+
+function noteBody(n: Note) {
+  const body = displayText(n.body);
+  if (!n.key.startsWith("report:")) return body;
+  const [action, ...detail] = body.split(" · ");
+  const reportActions: Record<string, string> = {
+    draft: "Draft saved",
+    submit: "Report submitted",
+    approve: "Report approved",
+    reject: "Report rejected",
+    changes: "Changes requested",
+    transition: "Status changed",
+    book: "Visit booked",
+    move: "Visit rescheduled",
+    photo: "Photo added",
+  };
+  return [
+    Object.hasOwn(reportActions, action)
+      ? reportActions[action]
+      : readable(action),
+    ...detail,
+  ].join(" · ");
+}
 async function request<T>(action: string, b: Data): Promise<T> {
   const response = await fetch("/api/crm", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...b, area: "timeline", action }),
-  });
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || "Unable to load notes.");
+  }).catch(() => null);
+  const result = await response?.json().catch(() => null);
+  if (!response || !result)
+    throw Error(
+      "Connection lost. Check the latest notes before retrying the same action.",
+    );
+  if (!response.ok)
+    throw Error(displayText(result.error || "Unable to load notes."));
   return result;
 }
 type Props = {
+  compose?: number;
+  onSaved?: () => void;
   visit?: string;
   customer?: string;
   property?: string;
@@ -49,21 +82,37 @@ type Props = {
   notes?: boolean;
   profile?: View;
 };
-export function Pins({ notes, profile, ...target }: Props) {
+export function Pins({ notes, profile, compose, onSaved, ...target }: Props) {
   const scope = JSON.stringify(target);
   if (!Object.values(target).some(Boolean)) return null;
-  return <Timeline key={scope} scope={scope} notes={notes} profile={profile} />;
+  return (
+    <Timeline
+      key={scope}
+      scope={scope}
+      notes={notes}
+      profile={profile}
+      compose={compose}
+      onSaved={onSaved}
+    />
+  );
 }
 
 function Timeline({
   scope,
   notes,
   profile,
-}: {
-  scope: string;
-  notes?: boolean;
-  profile?: View;
-}) {
+  compose = 0,
+  onSaved,
+}: Props & { scope: string }) {
+  const finance = useFinance();
+  const [full, expand] = useState(!profile),
+    [closedCompose, finish] = useState(0);
+  const composing = !profile || compose > closedCompose;
+  const [editText, setEditText] = useState("");
+  const [loading, pending] = useState(true);
+  const [total, count] = useState(0);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const notesPanel = useRef<HTMLDetailsElement>(null);
   const [pins, setPins] = useState<Feed>(),
     [feed, show] = useState<Feed>(),
     [error, fail] = useState(""),
@@ -73,9 +122,30 @@ function Timeline({
     [edit, open] = useState<Note>(),
     [history, inspect] = useState<Changes & { id: string }>(),
     [category, choose] = useState("General"),
+    [appliesTo, selectSource] = useState(""),
+    [visibility, setVisibility] = useState("Office Only"),
+    [pinned, setPinned] = useState(false),
     [text, write] = useState(""),
     [message, notify] = useState("");
+  const dirty = !!text || (!!edit && editText !== edit.body);
+  const saved = useUnsaved(dirty);
+  useEffect(() => {
+    if (compose && composing && input.current) {
+      notify("");
+      if (notesPanel.current) notesPanel.current.open = true;
+      input.current.focus({ preventScroll: true });
+      input.current.scrollIntoView({ block: "center" });
+    }
+  }, [compose, composing, !!feed]);
   const key = useRef<{ intent: string; requestKey: string } | null>(null);
+  function clearDraft() {
+    choose("General");
+    write("");
+    selectSource("");
+    setVisibility("Office Only");
+    setPinned(false);
+    finish(compose);
+  }
   const source: Data = JSON.parse(scope);
   const profilePins: Data = profile ? { profile: "yes" } : {};
   const heading = source.customer
@@ -90,22 +160,33 @@ function Timeline({
   useEffect(() => {
     let active = true;
     const target = JSON.parse(scope);
+    pending(true);
     Promise.all([
       request<Feed>("pins", {
         ...target,
         ...(profile ? { profile: "yes" } : {}),
       }),
-      notes ? request<Feed>("read", { ...target, ...query }) : undefined,
+      notes
+        ? request<Feed>("read", {
+            ...target,
+            ...query,
+            ...(!full ? { preview: "yes" } : {}),
+          })
+        : undefined,
     ])
       .then(([highlights, items]) => {
         if (active) {
           setPins(highlights);
           show(items);
+          if (items?.total !== undefined && !Object.values(query).some(Boolean))
+            count(items.total);
+          pending(false);
         }
       })
       .catch(() => {
         if (active) {
           fail("Notes unavailable. Check your access and retry.");
+          pending(false);
           setPins(undefined);
           show(undefined);
         }
@@ -113,7 +194,7 @@ function Timeline({
     return () => {
       active = false;
     };
-  }, [scope, notes, profile, query, revision]);
+  }, [scope, notes, !!profile, profile?.fields?.status, query, revision, full]);
   async function run(work: () => Promise<void>) {
     if (working) return;
     lock(true);
@@ -144,12 +225,14 @@ function Timeline({
       key.current = null;
       inspect(undefined);
       if (action === "add" || action === "edit") {
+        saved();
         open(undefined);
-        write("");
-        choose("General");
-        change({});
+        setEditText("");
+        clearDraft();
+        if (action === "add") change({});
       }
       refresh((v) => v + 1);
+      onSaved?.();
       notify("Note saved.");
     });
   }
@@ -160,7 +243,7 @@ function Timeline({
       <button
         type="button"
         className="plain"
-        disabled={working}
+        disabled={working || loading || !!edit}
         onClick={() =>
           void run(async () => {
             const next = await request<Feed>(pinned ? "pins" : "read", {
@@ -171,6 +254,7 @@ function Timeline({
             });
             (pinned ? setPins : show)({
               ...next,
+              total: data.total,
               rows: [...data.rows, ...next.rows],
             });
           })
@@ -182,7 +266,13 @@ function Timeline({
   }
   function note(n: Note, highlight = false) {
     const manageable =
-      n.noteId && !highlight && feed && !n.archived && !feed.closed;
+      n.noteId &&
+      !highlight &&
+      feed &&
+      !n.archived &&
+      !feed.closed &&
+      !edit &&
+      !text;
     const canEdit =
       manageable &&
       n.own &&
@@ -198,17 +288,24 @@ function Timeline({
       <div className="cb-entry" key={n.key}>
         <strong>
           {!highlight && n.pinned ? "Pinned · " : ""}
-          {n.category} · {sourceName}
+          {sourceName === "Field report"
+            ? sourceName
+            : n.category + " · " + sourceName}
         </strong>
         <div className="cb-meta">
-          {[n.location, n.reference, n.leadRef, n.start && eastern(n.start)]
+          {[
+            n.location,
+            n.reference,
+            n.leadRef,
+            n.start && "Visit · " + eastern(n.start),
+          ]
             .filter(Boolean)
             .join(" · ")}
         </div>
-        <p>{n.body}</p>
+        <p>{noteBody(n)}</p>
         <div className="cb-meta">
-          {n.author || "Author not recorded"} · {n.role || "Role not recorded"}{" "}
-          ·{" "}
+          {n.author ? displayText(n.author) : "Author not recorded"} ·{" "}
+          {n.role ? readable(n.role) : "Role not recorded"} ·{" "}
           {n.key.startsWith("visit:") || n.key.startsWith("property:")
             ? "Record updated "
             : ""}
@@ -231,7 +328,11 @@ function Timeline({
                 type="button"
                 className="plain"
                 disabled={working}
-                onClick={() => open(n)}
+                onClick={() => {
+                  setEditText(n.body);
+                  open(n);
+                  notify("");
+                }}
               >
                 Edit
               </button>
@@ -298,7 +399,9 @@ function Timeline({
                 required
                 maxLength={2000}
                 name="noteBody"
-                defaultValue={n.body}
+                value={editText}
+                disabled={working}
+                onChange={(e) => setEditText(e.target.value)}
               />
             </label>
             <div className="cb-actions">
@@ -306,7 +409,14 @@ function Timeline({
               <button
                 className="plain"
                 type="button"
-                onClick={() => open(undefined)}
+                disabled={working}
+                onClick={() => {
+                  if (!dirty || confirm("Discard the unsaved edit?")) {
+                    saved();
+                    open(undefined);
+                    setEditText("");
+                  }
+                }}
               >
                 Cancel
               </button>
@@ -317,15 +427,18 @@ function Timeline({
           history?.id === n.noteId &&
           history.changes.map((r) => (
             <div className="cb-history" key={r.version}>
-              {eastern(r.at)} · {r.author} · {r.role} · {r.action}
-              {r.body && <p>{r.body}</p>}
+              {eastern(r.at)} · {displayText(r.author)} · {readable(r.role)} ·{" "}
+              {readable(r.action)}
+              {r.body && <p>{displayText(r.body)}</p>}
             </div>
           ))}
       </div>
     );
   }
   const available = categories.filter(
-    (s) => feed?.owner || !privateCategories.includes(s),
+    (s) =>
+      (feed?.owner || !privateCategories.includes(s)) &&
+      (s !== "Financial" || finance),
   );
   const select = (name: string, label: string, area: "properties" | "jobs") => {
     const items = profile?.related?.filter((r) => r.area === area);
@@ -344,8 +457,11 @@ function Timeline({
     ) : null;
   };
   if (!notes && !pins?.rows.length && !error) return null;
+  const fieldHighlights = new Set(
+    feed?.field ? pins?.rows.map((n) => n.key) : [],
+  );
   return (
-    <div className="cb-notes">
+    <div className="cb-notes" data-dirty={dirty}>
       {error && (
         <div role="alert">
           {error}{" "}
@@ -357,31 +473,77 @@ function Timeline({
               refresh((v) => v + 1);
             }}
           >
-            Retry
+            Refresh notes
           </button>
         </div>
       )}
-      {!!pins?.rows.length && (
+      {(!profile || !full) && !!pins?.rows.length && (
         <div className="cb-pins">
           <b>Pinned notes</b>
-          {pins.rows.map((n) => note(n, true))}
+          {pins.rows.map((n) => note(n, !feed?.field))}
           {more(pins, true)}
         </div>
       )}
-      {notes && (
-        <details className="cb-feed" id="notes" open={!!profile}>
+      {profile && (
+        <>
+          {message && <p role="status">{message}</p>}
+          {feed && !full && !composing && (!total || feed.rows.length > 0) && (
+            <section className="cb-preview">
+              <h2>Recent notes</h2>
+              {feed.rows.map((n) => note(n, true))}
+              {!total && !loading && <p>No notes yet.</p>}
+            </section>
+          )}
+          {feed && (
+            <button
+              type="button"
+              className="plain"
+              aria-expanded={full}
+              disabled={working || !!edit || loading}
+              onClick={() => {
+                change({});
+                inspect(undefined);
+                expand(!full);
+              }}
+            >
+              {full ? "Show recent notes" : "View all notes (" + total + ")"}
+            </button>
+          )}
+        </>
+      )}
+      {notes && (full || composing) && (
+        <details
+          className="cb-feed"
+          ref={notesPanel}
+          id="notes"
+          open={!!profile || !!feed?.field}
+        >
           <summary>Notes &amp; Activity</summary>
           {profile && <p>{profile.title} · All linked records</p>}
           {!feed && !error && <p role="status">Loading notes…</p>}
-          {feed && !feed.closed && (
+          {feed && !feed.closed && composing && !edit && (
             <form
+              inert={working}
+              onChange={() => notify("")}
               method="post"
               onSubmit={(e) => {
                 e.preventDefault();
-                const { noteBody, appliesTo, ...b } = Object.fromEntries(
-                  new FormData(e.currentTarget),
-                ) as Data;
-                const [kind, value] = appliesTo?.split(":") || [];
+                const {
+                  noteBody,
+                  appliesTo: selected,
+                  ...b
+                } = Object.fromEntries(new FormData(e.currentTarget)) as Data;
+                if (
+                  (profile && selected !== appliesTo) ||
+                  (!feed.field &&
+                    (b.category !== category || b.visibility !== visibility))
+                ) {
+                  fail(
+                    "The note destination changed. Review the address, category and visibility.",
+                  );
+                  return;
+                }
+                const [kind, value] = selected?.split(":") || [];
                 const target = value ? { [kind]: value } : source;
                 save(
                   "add",
@@ -399,7 +561,11 @@ function Timeline({
               {profile && (
                 <label>
                   Applies to
-                  <select key={revision} name="appliesTo">
+                  <select
+                    value={appliesTo}
+                    onChange={(e) => selectSource(e.target.value)}
+                    name="appliesTo"
+                  >
                     <option value="">Customer · all properties</option>
                     {profile.related?.map((r) => (
                       <option
@@ -433,6 +599,8 @@ function Timeline({
               <label>
                 {profile ? "Internal" : heading} note
                 <textarea
+                  ref={input}
+                  disabled={working}
                   id="new-note"
                   name="noteBody"
                   value={text}
@@ -452,7 +620,11 @@ function Timeline({
                       <select
                         name="category"
                         value={category}
-                        onChange={(e) => choose(e.target.value)}
+                        onChange={(e) => {
+                          choose(e.target.value);
+                          if (privateCategories.includes(e.target.value))
+                            setVisibility("Owner Only");
+                        }}
                       >
                         {available.map((t) => (
                           <option key={t}>{t}</option>
@@ -462,7 +634,8 @@ function Timeline({
                     <label>
                       Visibility
                       <select
-                        key={String(privateCategories.includes(category))}
+                        value={visibility}
+                        onChange={(e) => setVisibility(e.target.value)}
                         name="visibility"
                       >
                         {visibilityLevels
@@ -481,13 +654,32 @@ function Timeline({
                         name="pin"
                         type="checkbox"
                         value="yes"
-                        key={revision}
+                        checked={pinned}
+                        onChange={(e) => setPinned(e.target.checked)}
                       />{" "}
                       Pin note
                     </label>
                   </>
                 )}
-                <button disabled={working}>Save note</button>
+                <button disabled={working}>
+                  {working ? "Saving…" : "Save note"}
+                </button>
+                {profile && (
+                  <button
+                    type="button"
+                    className="plain"
+                    disabled={working}
+                    onClick={() => {
+                      if (dirty && !confirm("Discard your unsaved note?"))
+                        return;
+                      saved();
+                      clearDraft();
+                      notify("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
               {category === "Follow-up" && (
                 <p>
@@ -497,8 +689,8 @@ function Timeline({
               )}
             </form>
           )}
-          {message && <p role="status">{message}</p>}
-          {feed && !feed.field && (
+          {!profile && message && <p role="status">{message}</p>}
+          {full && feed && !feed.field && (
             <details className="cb-search">
               <summary>
                 Search and filter ·{" "}
@@ -529,6 +721,18 @@ function Timeline({
                   <input name="author" maxLength={100} />
                 </label>
                 <label>
+                  Author role
+                  <select name="role">
+                    <option value="">Any role</option>
+                    {noteRoles.map((r) => (
+                      <option key={r} value={r}>
+                        {readable(r)}
+                      </option>
+                    ))}
+                    <option value="unknown">Role not recorded</option>
+                  </select>
+                </label>
+                <label>
                   Filter category
                   <select name="category">
                     <option value="">Any category</option>
@@ -551,9 +755,12 @@ function Timeline({
                     <option value="archived">Archived notes</option>
                   </select>
                 </label>
-                <button disabled={working}>Filter notes</button>
+                <button disabled={working || loading || !!edit}>
+                  Filter notes
+                </button>
                 <button
                   className="plain"
+                  disabled={working || loading || !!edit}
                   type="reset"
                   onClick={() => change({})}
                 >
@@ -562,14 +769,21 @@ function Timeline({
               </form>
             </details>
           )}
-          {feed &&
+          {full &&
+            feed &&
+            !loading &&
             (!feed.rows.length ? (
               <p>No matching notes.</p>
             ) : (
-              feed.rows.map((n) => note(n))
+              feed.rows
+                .filter((n) => !fieldHighlights.has(n.key))
+                .map((n) => note(n))
             ))}
-          {feed && more(feed)}
+          {full && feed && !loading && more(feed)}
         </details>
+      )}
+      {profile && !full && !composing && loading && (
+        <p role="status">Loading notes…</p>
       )}
     </div>
   );

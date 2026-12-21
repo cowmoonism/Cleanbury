@@ -1,4 +1,5 @@
 import "server-only";
+import { financeEnabled } from "../release.ts";
 import { Prisma } from "../../../generated/prisma/client.ts";
 import { today } from "../../crm/time.ts";
 import { allowed, pageSize, type View } from "../../crm/shared.ts";
@@ -20,7 +21,7 @@ type CustomerRow = {
   last: Date | null;
   next: Date | null;
   started: boolean;
-  open: boolean;
+  open: number;
   underway: boolean;
   follow: boolean;
   pinned: boolean;
@@ -45,6 +46,7 @@ export async function customers(
   key?: string,
 ): Promise<View> {
   const owner = role === "OWNER",
+    finance = owner && financeEnabled(),
     jobs = allowed(role, "jobs");
   const visibleNotes = sql`
     FROM "TeamNote" n
@@ -54,6 +56,7 @@ export async function customers(
     LEFT JOIN "Property" note_site ON note_site.id=coalesce(n."propertyId",note_job."propertyId")
     WHERE ((n."propertyId" IS NULL AND n."jobId" IS NULL AND n."visitId" IS NULL) OR n."addressVersion"=note_site."addressVersion")
     AND (${owner} OR n.visibility<>'Owner Only') AND cur.action<>'archive'
+    AND (${finance} OR n.category<>'Financial')
     AND (n."customerId"=c.id OR n."leadId" IN (SELECT id FROM "Lead" WHERE "customerId"=c.id)
       OR n."propertyId" IN (SELECT id FROM "Property" WHERE "customerId"=c.id)
       OR (${jobs} AND n."jobId" IN (SELECT id FROM "Job" WHERE "customerId"=c.id))
@@ -73,7 +76,7 @@ export async function customers(
           OPEN_JOBS: sql`EXISTS(SELECT FROM "Job" j WHERE j."customerId"=c.id AND j.stage IN ('OPEN','IN_PROGRESS'))`,
         }
       : {}),
-    ...(owner
+    ...(finance
       ? {
           BALANCE_DUE: sql`EXISTS(SELECT FROM "FinanceDoc" d WHERE d."customerId"=c.id AND d.kind='INVOICE' AND d.state='ISSUED' AND d.paid<d.total)`,
         }
@@ -104,10 +107,10 @@ export async function customers(
    ORDER BY p."createdAt",p.id LIMIT 1) AS address,
  j.*,v.*, ${filters.FOLLOW_UP} AS follow,
  EXISTS(SELECT ${visibleNotes} AND (cur.pinned OR n.category='Important')) AS pinned
- ${owner ? sql`,f.*` : Prisma.empty}
+ ${finance ? sql`,f.*` : Prisma.empty}
  FROM page c
  CROSS JOIN LATERAL (
-   SELECT count(*)::int jobs,bool_or(stage IN ('OPEN','IN_PROGRESS')) AS open,bool_or(stage='IN_PROGRESS') underway,
+   SELECT count(*)::int jobs,count(*) FILTER (WHERE stage IN ('OPEN','IN_PROGRESS'))::int AS open,bool_or(stage='IN_PROGRESS') underway,
    max("updatedAt") FILTER (WHERE stage='COMPLETED') AS completed FROM "Job" WHERE "customerId"=c.id
  ) j
  CROSS JOIN LATERAL (
@@ -117,7 +120,7 @@ export async function customers(
     FROM "Job" a JOIN "Visit" v ON v."jobId"=a.id WHERE a."customerId"=c.id
  ) v
  ${
-   owner
+   finance
      ? sql`CROSS JOIN LATERAL (
     SELECT count(*)::int AS invoices,coalesce(sum(total-paid),0) AS outstanding,coalesce(sum(paid),0) AS net,
       bool_or(due<${today()} AND paid<total) AS overdue,bool_or(paid>0 AND paid<total) AS partial
@@ -131,19 +134,18 @@ export async function customers(
     address: r.address || "",
     properties: r.properties,
     jobs: jobs ? r.jobs : 0,
+    open: jobs ? r.open : 0,
     pinned: r.pinned,
     last: r.last?.toISOString() || null,
     next: r.next?.toISOString() || null,
     service: [
-      !r.archived && !r.last && "New Customer",
-      jobs && !r.jobs && "No Jobs Yet",
-      jobs && r.open && "Open Job",
-      r.next ? "Scheduled" : "No Upcoming Visits",
-      (r.started || (jobs && r.underway)) && "In Progress",
-      r.follow && "Follow-up Required",
-      r.last && "Completed Service",
+      jobs && !r.jobs && "No jobs yet",
+      (r.started || (jobs && r.underway)) && "In progress",
+      r.next && "Upcoming visit",
+      r.follow && "Follow-up required",
+      r.last && !r.next && !r.started && (!jobs || !r.open) && "Completed",
     ].filter((s): s is string => !!s),
-    ...(owner
+    ...(finance
       ? {
           finance: {
             balance: money(r.outstanding),
@@ -156,7 +158,7 @@ export async function customers(
                   ? "Overdue"
                   : r.partial
                     ? "Partially Paid"
-                    : "Balance Due",
+                    : "Unpaid",
           },
         }
       : {}),

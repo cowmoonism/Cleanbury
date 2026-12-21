@@ -208,12 +208,19 @@ export async function crmSuite({
     },
     403,
   );
-  await op("customers", "edit", {
+  const contactEdit = {
     id: customerId,
+    version: (await op("customers", "read", { id: customerId })).fields.version,
     firstName: "Avery",
     lastName: "Example",
     email: "updated@example.invalid",
-  });
+  };
+  await op("customers", "edit", contactEdit);
+  await op("customers", "edit", { ...contactEdit, firstName: "Stale" }, 409);
+  assert.equal(
+    (await op("customers", "read", { id: customerId })).fields.firstName,
+    "Avery",
+  );
   assert.equal((await op("leads", "read", { id })).fields.email, lead.email);
   const jobId = detail.related.find((r) => r.area === "jobs").id;
   const before = await op("jobs", "read", { id: jobId });
@@ -406,10 +413,16 @@ export async function crmSuite({
   });
   console.log("PASS CRM browser views and axe checks");
   await open("customers/" + customerId);
+  await page.getByRole("button", { name: "+ Add Note", exact: true }).click();
   await page.locator("#new-note").fill("Call before arrival.");
   await page.locator('.cb-feed [name="pin"]').check();
   await page.getByRole("button", { name: "Save note", exact: true }).click();
   await page.locator(".cb-pins").getByText("Call before arrival.").waitFor();
+  await page.getByRole("button", { name: /View all notes \(\d+\)/ }).click();
+  await page
+    .locator(".cb-feed")
+    .getByText("Call before arrival.", { exact: true })
+    .waitFor();
   assert.ok(
     await page.evaluate(
       () =>

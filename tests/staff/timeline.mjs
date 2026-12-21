@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 
 export async function customerTimeline({
   op,
@@ -68,8 +69,16 @@ export async function customerTimeline({
     site: property,
     q: "BEHIND",
     category: "Property",
+    role: "OWNER",
   });
   assert.equal(match.rows.length, 1);
+  assert.equal(match.total, 1);
+  assert.equal(
+    (await api("read", { customer, q: "BEHIND", role: "DISPATCHER" })).total,
+    0,
+  );
+  await api("read", { customer, role: "NOT_A_ROLE" }, 400);
+  await api("read", { customer, preview: "yes", mode: "archived" }, 400);
   assert.equal(match.rows[0].role, "OWNER");
   assert.equal(
     (await api("read", { customer, site: secondary, q: "behind" })).rows.length,
@@ -111,31 +120,52 @@ export async function customerTimeline({
     409,
   );
   await op("customers", "archive", { id: archived });
-  // Seed immutable legacy records in the isolated database to exercise deep pages and six-month gaps.
-  await query(
-    `WITH rows AS (
+  // Add same-millisecond cohorts, then walk every tied cursor in the authenticated API.
+  let priorSize = 0;
+  for (const size of [10, 100, 108, 1000]) {
+    await query(
+      `WITH rows AS (
  INSERT INTO "Activity" (actor,entity,target,action,"correlationId",success,"createdAt")
- SELECT 'demo-seed','customers',$1,'note',gen_random_uuid(),true,now()-interval '6 months' FROM generate_series(1,108)
+ SELECT 'demo-seed','customers',$1,'note',gen_random_uuid(),true,'2020-01-01 12:00:00.123+00'::timestamptz FROM generate_series(1,$2::integer)
  RETURNING id)
  INSERT INTO "RecordNote" ("activityId",body) SELECT id,'Synthetic returning contact' FROM rows`,
-    [customer],
-  );
-  const seen = new Set();
-  let cursor = {};
-  for (let p = 0; p < 5; p++) {
-    const page = await api("read", {
-      customer,
-      q: "Synthetic returning contact",
-      ...cursor,
-    });
-    page.rows.forEach((r) => seen.add(r.key));
-    const last = page.rows.at(-1);
-    cursor = { at: last.at, cursor: last.key };
-    assert.equal(page.more, p < 4);
+      [customer, size - priorSize],
+    );
+    priorSize = size;
+    const started = performance.now();
+    const profile = await api("read", { customer, preview: "yes" });
+    assert.ok(profile.total >= size);
+    assert.equal(profile.rows.length, 3);
+    const previewMs = Math.round(performance.now() - started);
+    const seen = [];
+    let maxPageMs = 0;
+    let cursor = {};
+    const pages = Math.ceil(size / 25);
+    for (let p = 0; p < pages; p++) {
+      const pageStart = performance.now();
+      const page = await api("read", {
+        customer,
+        q: "Synthetic returning contact",
+        role: "unknown",
+        ...cursor,
+      });
+      maxPageMs = Math.max(
+        maxPageMs,
+        Math.round(performance.now() - pageStart),
+      );
+      if (!p) assert.equal(page.total, size);
+      assert.equal(page.rows.length, Math.min(25, size - p * 25));
+      page.rows.forEach((r) => seen.push(r.key));
+      const last = page.rows.at(-1);
+      cursor = { at: last.at, cursor: last.key };
+      assert.equal(page.more, p < pages - 1);
+    }
+    assert.equal(new Set(seen).size, size);
+    assert.deepEqual(seen, [...seen].sort().reverse());
+    console.log("PASS timeline paging", { size, pages, previewMs, maxPageMs });
   }
-  assert.equal(seen.size, 108);
   console.log(
-    "PASS customer status, lead linkage, scoped pins, restore, edit race, archives and 108 older comments",
+    "PASS customer status, lead linkage, scoped pins, restore, edit race, archives and 1000 older comments",
   );
 }
 
@@ -260,6 +290,39 @@ export async function fieldNotes({
     /private fixture|Office Only|Owner Only/,
   );
   const dispatcher = await api(dispatch, "read", { customer });
+  const dispatchPreview = await api(dispatch, "read", {
+    customer,
+    preview: "yes",
+  });
+  assert.equal(dispatchPreview.total, dispatcher.total);
+  assert.doesNotMatch(
+    JSON.stringify(dispatchPreview),
+    /Owner private fixture|Owner Only/,
+  );
+  const officeRole = await api(owner, "read", {
+    customer,
+    role: "DISPATCHER",
+    q: "Office private fixture",
+  });
+  assert.equal(officeRole.total, 1);
+  assert.equal(officeRole.rows[0].noteId, office.id);
+  const technicianRole = await api(owner, "read", {
+    customer,
+    role: "TECHNICIAN",
+    q: "Rear entrance checked.",
+  });
+  assert.equal(technicianRole.total, 1);
+  assert.equal(technicianRole.rows[0].visit, visit);
+  assert.equal(
+    (
+      await api(dispatch, "read", {
+        customer,
+        role: "OWNER",
+        q: "Owner private fixture",
+      })
+    ).total,
+    0,
+  );
   assert.ok(
     dispatcher.rows.some(
       (n) => n.noteId === office.id && n.role === "DISPATCHER",

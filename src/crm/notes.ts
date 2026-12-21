@@ -13,6 +13,13 @@ export const categories = [
   "Management Only",
 ];
 export const privateCategories = ["Financial", "Management Only"];
+export const noteRoles = [
+  "OWNER",
+  "ADMINISTRATOR",
+  "MANAGER",
+  "DISPATCHER",
+  "TECHNICIAN",
+];
 export const visibilityLevels = [
   "Office Only",
   "Operational Team",
@@ -44,6 +51,7 @@ export type Note = {
   noteId: string | null;
 };
 export type Feed = {
+  total?: number;
   rows: Note[];
   more: boolean;
   owner: boolean;
@@ -65,6 +73,7 @@ export type Summary = {
   address: string;
   properties: number;
   jobs: number;
+  open: number;
   last: string | null;
   next: string | null;
   service: string[];

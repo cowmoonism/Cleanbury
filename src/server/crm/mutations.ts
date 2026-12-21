@@ -429,7 +429,20 @@ export async function mutate(
       return key;
     }
     check(action === "edit" || action === "create");
-    fields(b, contactKeys + " reviewed" + (action === "edit" ? " id" : ""));
+    fields(
+      b,
+      contactKeys + " reviewed" + (action === "edit" ? " id version" : ""),
+    );
+    if (action === "edit" && (!restrictedCRM() || b.version)) {
+      const current = await tx.customer.findFirstOrThrow({
+        where: { id: id(b.id), archivedAt: null },
+        select: { updatedAt: true },
+      });
+      if (current.updatedAt.toISOString() !== b.version)
+        throw new Conflict(
+          "This customer changed. Keep a copy of your edits and review the latest contact details before saving.",
+        );
+    }
     return person();
   }
   const propertyKeys = locationKeys + " sizeSqFt hvac dryer chimney access";

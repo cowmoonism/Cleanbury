@@ -62,11 +62,33 @@ export const labels = {
   notifications: "Notifications",
 };
 export const pageSize = 10;
+export function readable(code: string) {
+  const value = code.replaceAll("_", " ").toLowerCase();
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// Legacy event messages can contain machine references. Keep the original audit text on the server.
+export function displayText(value: string) {
+  return value
+    .replace(
+      /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi,
+      "linked record",
+    )
+    .replace(/\bJB-[0-9a-f]{16}\b/gi, "job")
+    .replace(/\bCB-[0-9a-f]{16}\b/gi, "inquiry")
+    .replace(/\bAUTO[-_][\w-]+\b/gi, "automatic entry");
+}
 export type Data = Record<string, string>;
 export type Choice = { id: string; label: string; owner?: string };
 export type View = {
   summaries?: import("./notes.ts").Summary[];
-  visits?: { id: string; start: string; stage: string; address: string }[];
+  visits?: {
+    id: string;
+    start: string;
+    stage: string;
+    address: string;
+    jobId?: string;
+  }[];
   title: string;
   subtitle?: string;
   columns?: string[];
@@ -76,7 +98,15 @@ export type View = {
   metrics?: { label: string; count: number; area: Area; filter?: string }[];
   fields?: Data;
   facts?: [string, string][];
-  related?: { area: Area; id: string; label: string }[];
+  related?: {
+    area: Area;
+    id: string;
+    label: string;
+    stage?: string;
+    propertyId?: string;
+    service?: string;
+    archived?: boolean;
+  }[];
   history?: {
     actor: string;
     action: string;

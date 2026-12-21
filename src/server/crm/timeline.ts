@@ -1,9 +1,11 @@
 import "server-only";
+import { financeEnabled } from "../release.ts";
 import { createHash } from "node:crypto";
 import { Prisma } from "../../../generated/prisma/client.ts";
 import { allowed, type Data } from "../../crm/shared.ts";
 import {
   categories,
+  noteRoles,
   privateCategories,
   visibilityLevels,
   type Note,
@@ -140,7 +142,7 @@ export async function timeline(
       b,
       targets +
         (action === "read"
-          ? " q author category day mode at cursor site order"
+          ? " q author role category day mode at cursor site order preview"
           : " at cursor profile"),
     );
     const c = await context(tx, actor, role, b, action === "pins");
@@ -175,6 +177,7 @@ export async function timeline(
   const category = previous?.category || b.category;
   check(visibilityLevels.includes(visibility) && categories.includes(category));
   permit(owner || visibility !== "Owner Only");
+  permit(category !== "Financial" || (owner && financeEnabled()));
   permit(!privateCategories.includes(category) || visibility === "Owner Only");
   if (field)
     permit(
@@ -315,12 +318,18 @@ async function feed(
   pins: boolean,
 ) {
   const owner = role === "OWNER",
+    finance = owner && financeEnabled(),
     jobs = allowed(role, "jobs");
   const { field, customer, property, job, visit, lead } = c;
   const all = c.direct === "customer" && (!pins || b.profile === "yes");
   const ancestors = pins || field;
   check(!b.mode || ["all", "archived"].includes(b.mode));
   check(!b.category || categories.includes(b.category));
+  check(!b.role || noteRoles.includes(b.role) || b.role === "unknown");
+  const preview = b.preview === "yes";
+  check(
+    !b.preview || (preview && all && !pins && !b.at && !b.cursor && !b.mode),
+  );
   check(!b.day || validDay(b.day));
   check((b.q || "").length <= 100 && (b.author || "").length <= 100);
   if (field) permit(!b.site && !b.order && !b.mode);
@@ -333,7 +342,9 @@ async function feed(
   const legacy = !pins && !field;
   const includeOffice = legacy && (all || !!lead);
   const includeField = legacy && jobs && (all || !!visit || !!job);
-  const rows = await tx.$queryRaw<Note[]>(sql`
+  const count = all && !pins && !at;
+  const limit = preview ? 3 : 25;
+  const rows = await tx.$queryRaw<(Note & { total?: number })[]>(sql`
  WITH targets AS (
    SELECT 'Customer' AS source, ${customer}::uuid AS id, NULL::uuid AS property, NULL::uuid AS job, NULL::uuid AS lead, NULL::uuid AS visit
    WHERE ${all || ancestors}
@@ -359,6 +370,7 @@ async function feed(
    CROSS JOIN LATERAL (SELECT r.* FROM "TeamNoteRevision" r WHERE r."noteId"=n.id ORDER BY r.version DESC LIMIT 1) latest
    CROSS JOIN LATERAL (SELECT r.body,r.version FROM "TeamNoteRevision" r WHERE r."noteId"=n.id AND r.body IS NOT NULL ORDER BY r.version DESC LIMIT 1) content
    WHERE ${field ? sql`n.visibility='Operational Team' AND (latest.pinned OR t.source='Visit')` : sql`(${owner} OR n.visibility<>'Owner Only')`}
+   AND (${finance} OR n.category<>'Financial')
    AND latest.action ${b.mode === "archived" ? sql`=` : sql`<>`} 'archive'
    AND (${!pins} OR latest.pinned)
    AND (${!pins && !field} OR (n."propertyId" IS NULL AND n."jobId" IS NULL AND n."visitId" IS NULL) OR n."addressVersion"=linked."addressVersion")
@@ -375,6 +387,10 @@ async function feed(
     FROM targets t JOIN "Activity" a ON a.target=t.id AND a.entity=CASE WHEN t.source='Property' THEN 'properties' ELSE lower(t.source)||'s' END
     LEFT JOIN "RecordNote" r ON r."activityId"=a.id
     WHERE a.success AND (${b.mode === "all"} OR a.action='note')
+    AND NOT (t.source='Lead' AND a.action='note' AND EXISTS(
+      SELECT FROM "ContactLog" contact WHERE contact."leadId"=t.id
+        AND contact.actor=a.actor AND contact."createdAt"=a."createdAt"
+        AND (contact.outcome=r.body OR split_part(contact.outcome,' · ',1)=r.body)))
     ${
       !includeOffice
         ? Prisma.empty
@@ -421,12 +437,12 @@ async function feed(
       concat_ws(' · ',w.body,w.decision,w.evidence,w.withdrawal)
       FROM targets t JOIN "WorkAddition" w ON w."jobId"=t.job WHERE t.source='Job'
     ${
-      !all
+      !all || !finance
         ? Prisma.empty
         : sql`
     UNION ALL SELECT 'Finance',d.id,d."propertyId",d."jobId",NULL,NULL,'finance:'||f.id,'Owner Only','Financial',f.at,f.actor,
       concat_ws(' · ',d.number,f.operation,f.reason)
-      FROM "FinanceDoc" d JOIN "FinanceEvent" f ON f."docId"=d.id WHERE d."customerId"=${customer}::uuid
+      FROM "FinanceDoc" d JOIN "FinanceEvent" f ON f."docId"=d.id WHERE d."customerId"=${customer}::uuid AND (${b.mode === "all"} OR f.reason<>'')
     UNION ALL SELECT 'Payment',d.id,d."propertyId",d."jobId",NULL,NULL,'payment:'||p.id,'Owner Only','Financial',p.at,p.actor,
       concat_ws(' · ',p.number,p.note)
       FROM "FinanceDoc" d JOIN "PaymentEntry" p ON p."docId"=d.id WHERE d."customerId"=${customer}::uuid AND p.note<>''
@@ -447,7 +463,7 @@ async function feed(
     OR (t.source='Visit' AND n."visitId"=t.id) OR (t.source='Job' AND n."jobId"=t.id)
     OR (t.source='Lead' AND n."leadId"=t.id)
     JOIN "TeamNoteRevision" r ON r."noteId"=n.id AND r.version>1
-    WHERE ${owner} OR n.visibility<>'Owner Only'
+    WHERE (${owner} OR n.visibility<>'Owner Only') AND (${finance} OR n.category<>'Financial')
    `
        : Prisma.empty
    }
@@ -455,25 +471,31 @@ async function feed(
    }
  )
  SELECT n.key,n.source,n."noteId",n.at,n.author,n.role,n.category,n.visibility,n.version,n.own,n.body,n.pinned,n.archived,n.edited,
+ ${count ? sql`count(*) OVER()::int AS total,` : Prisma.empty}
  ${
    field
      ? sql`NULL AS property,NULL AS job,NULL AS lead,NULL AS visit,NULL AS location,NULL AS reference,NULL AS "leadRef",NULL AS start`
      : sql`
  n.property,${jobs ? sql`n.job` : sql`NULL AS job`},n.lead,n.visit,coalesce(original."siteLabel",j."closedSite",concat_ws(', ',p.street,p.unit,p.city,p.state,p.zip)) AS location,
- ${jobs ? sql`j.reference` : sql`NULL AS reference`},l.reference AS "leadRef",v.start`
+ ${jobs ? sql`CASE WHEN j.id IS NOT NULL THEN 'Job · '||to_char(j."createdAt" AT TIME ZONE 'America/New_York','Mon DD, YYYY HH24:MI')||' ET' END AS reference` : sql`NULL AS reference`},
+ CASE WHEN l.id IS NOT NULL THEN 'Lead · '||to_char(l."createdAt" AT TIME ZONE 'America/New_York','Mon DD, YYYY HH24:MI')||' ET' END AS "leadRef",v.start`
  }
  FROM notes n LEFT JOIN "TeamNote" original ON original.id=n."noteId" LEFT JOIN "Property" p ON p.id=n.property LEFT JOIN "Job" j ON j.id=n.job
  LEFT JOIN "Lead" l ON l.id=n.lead LEFT JOIN "Visit" v ON v.id=n.visit
  WHERE strpos(lower(n.body),lower(${b.q || ""}::text))>0 AND strpos(lower(coalesce(n.author,'')),lower(${b.author || ""}::text))>0
  ${b.category ? sql`AND n.category=${b.category}` : Prisma.empty}
+ ${b.role ? (b.role === "unknown" ? sql`AND n.role IS NULL` : sql`AND n.role=${b.role}`) : Prisma.empty}
  ${b.site ? sql`AND n.property=${id(b.site)}::uuid` : Prisma.empty}
  ${b.order ? sql`AND n.job=${id(b.order)}::uuid` : Prisma.empty}
  ${from ? sql`AND n.at>=${from} AND n.at<${until}` : Prisma.empty}
  ${at ? sql`AND (n.at,n.key)<(${at},${b.cursor}::text)` : Prisma.empty}
- ORDER BY n.at DESC,n.key DESC LIMIT 26`);
+ ORDER BY ${preview ? sql`n.pinned ASC,` : Prisma.empty} n.at DESC,n.key DESC LIMIT ${limit + 1}`);
+  const total = count ? (rows[0]?.total ?? 0) : undefined;
+  for (const row of rows) delete row.total;
   return {
-    rows: rows.slice(0, 25),
-    more: rows.length > 25,
+    rows: rows.slice(0, limit).filter((n) => !preview || !n.pinned),
+    more: rows.length > limit,
+    total,
     owner,
     field,
     closed: c.closed,
