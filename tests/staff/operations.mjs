@@ -627,7 +627,18 @@ export async function operationsSuite({
   await input("amount").fill("45");
   await btn("Propose work").click();
   await input("evidence").fill("Customer agreed by phone");
-  await btn("Approve addition").click();
+  const decision = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.action === "decide",
+  );
+  await input("evidence").blur();
+  assert.equal(
+    await input("evidence").inputValue(),
+    "Customer agreed by phone",
+  );
+  await btn("Approve addition").press("Enter");
+  assert.equal((await decision).status(), 200);
   await page.getByText("Customer withdrew approval").click();
   await page
     .getByLabel("Withdrawal reason")
@@ -647,7 +658,7 @@ export async function operationsSuite({
       r.request().method() === "POST" &&
       r.request().postDataJSON()?.action === "return",
   );
-  await btn("Return to qualification").click();
+  await btn("Return to qualification").press("Enter");
   assert.equal((await returned).status(), 200);
   await page.waitForURL(
     (url) =>

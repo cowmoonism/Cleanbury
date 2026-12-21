@@ -319,7 +319,12 @@ export function Portal({
     if (m !== "templates")
       run(async () => show(await request("board", { mode: m, day: d })));
   };
-  async function load(id: string, section: string, refreshing = false) {
+  async function load(
+    id: string,
+    section: string,
+    refreshing = false,
+    checking = false,
+  ) {
     const v: Sheet = await request("detail", { id });
     if (refreshing && sheet?.id === id) {
       if (dirty || noteDirty()) {
@@ -333,6 +338,10 @@ export function Portal({
       }
       if (sheet.version !== v.version)
         say("Visit updated. Check the time, address and next step.");
+      else if (checking && v.stage === "SCHEDULED")
+        say(
+          "Still waiting for confirmation. Contact your dispatcher before traveling.",
+        );
     }
     flag(false);
     open(v);
@@ -766,7 +775,12 @@ export function Portal({
                         {clock(v.start)} ET appointment using your usual staff
                         channel. Stay here and check again before traveling.
                       </details>
-                      <button onClick={refresh}>Check confirmation</button>
+                      <button
+                        disabled={busy}
+                        onClick={() => run(() => load(v.id, tab, true, true))}
+                      >
+                        Check confirmation
+                      </button>
                     </>
                   ) : v.stage === "CONFIRMED" ? (
                     <>

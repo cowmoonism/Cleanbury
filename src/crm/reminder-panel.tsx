@@ -386,7 +386,13 @@ function Panel({ target }: { target: Target }) {
         <small role="status">Checking reminders…</small>
       )}
       {list && !list.rows.length && !edit && (
-        <small>No {bucket.toLowerCase() || "open"} reminders.</small>
+        <small>
+          No {bucket.toLowerCase() || "open"} reminders
+          {target.visit
+            ? " for this visit. Check the customer for other follow-ups"
+            : ""}
+          .
+        </small>
       )}
       {list?.rows.map((r) => {
         const open = ["Open", "Snoozed"].includes(r.state);
