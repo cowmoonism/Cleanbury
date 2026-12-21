@@ -657,6 +657,12 @@ export function Portal({
               </p>
               {v.address}
               <div>{v.crew.join(", ")}</div>
+              {tech && v.stage === "SCHEDULED" && (
+                <p>
+                  Waiting for office confirmation. Contact dispatch before
+                  travel. Once confirmed, choose On my way to begin.
+                </p>
+              )}
               {tech &&
                 nextStages[v.stage]
                   .filter((s) => fieldSteps.includes(s))

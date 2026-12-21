@@ -584,6 +584,18 @@ function OrderEditor({
             value={b.approvalMethod}
             change={(k, v) => set({ ...b, [k]: v, consent: "" })}
           />
+          <p className="decision-total" role="status">
+            {b.decision === "Declined" ? (
+              <>
+                Keep original total <strong>{dollars(q.total + extra)}</strong>
+              </>
+            ) : (
+              <>
+                Updated total for approval{" "}
+                <strong>{dollars(p.total + extra)}</strong>
+              </>
+            )}
+          </p>
           <label>
             <input
               type="checkbox"

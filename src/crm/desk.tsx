@@ -1848,6 +1848,13 @@ function Editor({
               {price.error ? "Review required" : dollars(price.total)}
             </strong>
             <p>No invoice or payment will be created.</p>
+            {d.calls.some((c) => ["Open", "Snoozed"].includes(c.state)) && (
+              <p role="status">
+                Booking cancels pending inquiry callbacks. Their notes stay in
+                Contact history. Save a visit instruction separately if a call
+                is still needed.
+              </p>
+            )}
             <ApprovalMethod value={b.approvalMethod} change={change} />
             {check(
               "review",
