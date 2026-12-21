@@ -14,6 +14,7 @@ import { useUnsaved } from "./unsaved.ts";
 import { useFinance } from "./release.tsx";
 import { zone, local } from "./time.ts";
 import "./timeline.css";
+import { ReminderPanel } from "./reminder-panel.tsx";
 
 export function eastern(value: string | null) {
   return value
@@ -381,6 +382,11 @@ function Timeline({
             )}
           </div>
         )}
+        {manageable &&
+          !feed?.field &&
+          n.noteId &&
+          n.visibility !== "Owner Only" &&
+          n.category !== "Financial" && <ReminderPanel teamNote={n.noteId} />}
         {!highlight && edit?.noteId && edit.noteId === n.noteId && (
           <form
             method="post"

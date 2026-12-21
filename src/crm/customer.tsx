@@ -6,6 +6,54 @@ import { useFinance } from "./release.tsx";
 const dispatch = "/admin/crm/dispatch?";
 type RelatedRecord = NonNullable<View["related"]>[number];
 
+function Appointment({
+  s,
+  compact = false,
+}: {
+  s: Summary;
+  compact?: boolean;
+}) {
+  const a = s.appointment;
+  return (
+    <>
+      <p>
+        {s.activeSites === 1
+          ? "1 service property"
+          : s.activeSites + " service properties"}
+        {!a && s.activeSites === 1 ? " · " + s.address : ""}
+      </p>
+      {a && s.next && (
+        <section className="cb-appointment" aria-label="Next appointment">
+          <strong>Next appointment</strong>
+          <div>
+            {eastern(s.next)} – {eastern(a.end)}
+          </div>
+          <b>{s.address}</b>
+          {a.work && <div>{a.work}</div>}
+          {a.crew && <div>{a.crew}</div>}
+          {!a.verified && <div>Confirm this address before travel.</div>}
+          {!compact && (
+            <div className="cb-contact">
+              <a href={visitPath(a.id, s.next)}>Open Visit</a>
+              {a.verified && s.address && (
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={
+                    "https://www.google.com/maps/dir/?api=1&destination=" +
+                    encodeURIComponent(s.address)
+                  }
+                >
+                  Navigate
+                </a>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
 function Facts({
   s,
   role,
@@ -20,10 +68,11 @@ function Facts({
     <>
       <div className="cb-service">{s.service.join(" · ")}</div>
       <div className="cb-facts">
-        <div>
-          <small>Next visit</small>
-          {s.next ? eastern(s.next) : "None scheduled"}
-        </div>
+        {!s.next && (
+          <div>
+            <small>Next visit</small>None scheduled
+          </div>
+        )}
         {allowed(role, "jobs") && (
           <div>
             <small>Open jobs</small>
@@ -39,7 +88,8 @@ function Facts({
         )}
         <div>
           <small>Last service</small>
-          {s.last ? eastern(s.last) : "No completed service yet"}
+          {s.last ||
+            (s.completed ? "Date not recorded" : "No completed service yet")}
         </div>
         <div>
           <small>Properties{allowed(role, "jobs") ? " / All jobs" : ""}</small>
@@ -85,7 +135,7 @@ export function Cards({ view, role }: { view: View; role: string }) {
                 .filter((v) => v !== "—")
                 .join(" · ")}
             </p>
-            <p>{view.summaries![i].address || "No active service location"}</p>
+            <Appointment s={view.summaries![i]} compact />
             <Facts s={view.summaries![i]} role={role} />
           </article>
         ))}
@@ -114,9 +164,7 @@ export function Profile({
   const finance = "/admin/finance?customer=" + s.id;
   const billing = useFinance() && !!s.finance;
   const jobs = view.related?.filter((r) => r.area === "jobs") ?? [];
-  const nextJob = view.visits?.find(
-    (v) => v.start === s.next && ["SCHEDULED", "CONFIRMED"].includes(v.stage),
-  )?.jobId;
+  const nextJob = s.appointment?.jobId;
   const current =
     jobs.find((r) => r.stage === "IN_PROGRESS") ??
     jobs.find((r) => r.id === nextJob && r.stage === "OPEN") ??
@@ -132,7 +180,7 @@ export function Profile({
           : "Archived · history retained, new work unavailable"}
       </small>
       <p>{[f.phone, f.email].filter(Boolean).join(" · ")}</p>
-      <p>{s.address || "No active service location"}</p>
+      <Appointment s={s} />
       <div className="cb-contact">
         {f.phone && (
           <>
@@ -276,7 +324,10 @@ export function Related({ view, booking }: { view: View; booking: boolean }) {
       {!view.visits?.length && <p>No visits yet.</p>}
       {view.visits?.map((v) => (
         <a key={v.id} className="related" href={visitPath(v.id, v.start)}>
-          {eastern(v.start)} · {readable(v.stage)} · {v.address} ↗
+          Scheduled {eastern(v.start)} · {readable(v.stage)} · {v.address}
+          {v.stage === "COMPLETED" &&
+            " · Service date " + (v.serviceDate || "not recorded")}{" "}
+          ↗
         </a>
       ))}
     </section>

@@ -18,7 +18,16 @@ type CustomerRow = {
   address: string;
   properties: number;
   jobs: number;
-  last: Date | null;
+  last: string | null;
+  completed: boolean;
+  activeSites: number;
+  visitId: string | null;
+  visitJob: string;
+  visitEnd: Date;
+  verified: boolean;
+  crew: string;
+  work: string;
+
   next: Date | null;
   started: boolean;
   open: number;
@@ -69,7 +78,8 @@ export async function customers(
       AND NOT EXISTS(SELECT FROM "Visit" v JOIN "Job" j ON j.id=v."jobId" WHERE j."customerId"=c.id AND v.stage='COMPLETED')`,
     UPCOMING_VISITS: sql`EXISTS(SELECT FROM "Job" j JOIN "Visit" v ON v."jobId"=j.id WHERE j."customerId"=c.id AND v.stage IN ('SCHEDULED','CONFIRMED') AND v.start>=now())`,
     FOLLOW_UP: sql`(EXISTS(SELECT FROM "Lead" l LEFT JOIN "LeadWork" w ON w."leadId"=l.id WHERE l."customerId"=c.id AND
-     (w."followUp" IS NOT NULL OR EXISTS(SELECT FROM "Callback" k WHERE k."leadId"=l.id AND k.state IN ('Open','Snoozed'))))
+     w."followUp" IS NOT NULL AND l.status NOT IN ('LOST','CONVERTED'))
+     OR EXISTS(SELECT FROM "Callback" k WHERE k."customerId"=c.id AND k.state IN ('Open','Snoozed'))
      OR EXISTS(SELECT ${visibleNotes} AND cur.pinned AND n.category='Follow-up'))`,
     ...(jobs
       ? {
@@ -103,21 +113,37 @@ export async function customers(
  WITH page AS (SELECT c.* FROM "Customer" c WHERE ${where} ORDER BY c."createdAt" DESC,c.id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize})
  SELECT c.id, concat_ws(' ',c."firstName",c."lastName") AS name,c.phone,c.email,c."archivedAt" IS NOT NULL AS archived,
  (SELECT count(*)::int FROM "Property" p WHERE p."customerId"=c.id) AS properties,
- (SELECT concat_ws(', ',p.street,p.unit,p.city,p.state,p.zip) FROM "Property" p WHERE p."customerId"=c.id AND p."archivedAt" IS NULL
-   ORDER BY p."createdAt",p.id LIMIT 1) AS address,
+ sites."activeSites", CASE WHEN ap."visitId" IS NOT NULL THEN ap.destination WHEN sites."activeSites"=1 THEN sites.only_site END AS address, ap.*,
  j.*,v.*, ${filters.FOLLOW_UP} AS follow,
  EXISTS(SELECT ${visibleNotes} AND (cur.pinned OR n.category='Important')) AS pinned
  ${finance ? sql`,f.*` : Prisma.empty}
  FROM page c
  CROSS JOIN LATERAL (
    SELECT count(*)::int jobs,count(*) FILTER (WHERE stage IN ('OPEN','IN_PROGRESS'))::int AS open,bool_or(stage='IN_PROGRESS') underway,
-   max("updatedAt") FILTER (WHERE stage='COMPLETED') AS completed FROM "Job" WHERE "customerId"=c.id
+   bool_or(stage='COMPLETED') AS completed FROM "Job" WHERE "customerId"=c.id
  ) j
  CROSS JOIN LATERAL (
-   SELECT coalesce(max(coalesce(v.finished,v."updatedAt")) FILTER (WHERE v.stage='COMPLETED'),j.completed) AS last,
-    min(v.start) FILTER (WHERE v.stage IN ('SCHEDULED','CONFIRMED') AND v.start>=now()) AS next,
+ SELECT count(*)::int AS "activeSites",min(concat_ws(', ',p.street,nullif(p.unit,''),p.city,p.state,p.zip)) AS only_site
+ FROM "Property" p WHERE p."customerId"=c.id AND p."archivedAt" IS NULL
+ ) sites
+ LEFT JOIN LATERAL (
+  SELECT v.start AS next, v."end" AS "visitEnd", v.id AS "visitId",a.id AS "visitJob",
+   concat_ws(', ',p.street,nullif(p.unit,''),p.city,p.state,p.zip) AS destination,
+   (p."archivedAt" IS NULL AND p."confirmedVersion"=p."addressVersion" AND p."confirmedBy" IS NOT NULL AND p."confirmedAt" IS NOT NULL) AS verified,
+   (SELECT string_agg(t.name,', ' ORDER BY t.name) FROM "Assignment" x JOIN "Technician" t ON t.id=x."technicianId"
+     WHERE x."visitId"=v.id AND x.released IS NULL AND t.active) AS crew,
+   coalesce((SELECT string_agg(item->>'name',', ') FROM jsonb_array_elements(a.provisional->'lines') item),
+     (SELECT string_agg(l.name,', ' ORDER BY l.name) FROM "JobLine" l WHERE l."jobId"=a.id)) AS work
+  FROM "Job" a JOIN "Visit" v ON v."jobId"=a.id JOIN "Property" p ON p.id=a."propertyId" AND p."customerId"=c.id
+  WHERE a."customerId"=c.id AND a.stage IN ('OPEN','IN_PROGRESS') AND v.stage IN ('SCHEDULED','CONFIRMED') AND v.start>=now()
+  ORDER BY v.start,v.id LIMIT 1
+ ) ap ON true
+ CROSS JOIN LATERAL (
+   SELECT max(f.payload->'report'->>'serviceDate') AS last,
     bool_or(v.stage IN ('ARRIVED','EN_ROUTE','IN_PROGRESS','PAUSED')) AS started
-    FROM "Job" a JOIN "Visit" v ON v."jobId"=a.id WHERE a."customerId"=c.id
+    FROM "Job" a JOIN "Visit" v ON v."jobId"=a.id
+    LEFT JOIN "FieldEntry" f ON v.stage='COMPLETED' AND f."visitId"=v.id AND f.version=v.version-1 AND f.action='submit'
+    WHERE a."customerId"=c.id
  ) v
  ${
    finance
@@ -136,14 +162,36 @@ export async function customers(
     jobs: jobs ? r.jobs : 0,
     open: jobs ? r.open : 0,
     pinned: r.pinned,
-    last: r.last?.toISOString() || null,
+    last: r.last,
+    completed: !!r.completed,
+    activeSites: r.activeSites,
+    ...(r.visitId && r.next
+      ? {
+          appointment: {
+            id: r.visitId,
+            end: r.visitEnd.toISOString(),
+            verified: !!r.verified,
+            ...(jobs
+              ? {
+                  jobId: r.visitJob,
+                  work: r.work || "",
+                  crew: r.crew || "Unassigned",
+                }
+              : {}),
+          },
+        }
+      : {}),
     next: r.next?.toISOString() || null,
     service: [
       jobs && !r.jobs && "No jobs yet",
       (r.started || (jobs && r.underway)) && "In progress",
       r.next && "Upcoming visit",
       r.follow && "Follow-up required",
-      r.last && !r.next && !r.started && (!jobs || !r.open) && "Completed",
+      (r.last || r.completed) &&
+        !r.next &&
+        !r.started &&
+        (!jobs || !r.open) &&
+        "Completed",
     ].filter((s): s is string => !!s),
     ...(finance
       ? {

@@ -1,10 +1,18 @@
+import { expandedDesk } from "../release.ts";
+import { allowed } from "../../crm/shared.ts";
+import {
+  remind,
+  reminders,
+  reviewReminders,
+  linkReminders,
+} from "./reminders.ts";
 import { templates } from "./checklist.ts";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { check, Conflict, fields, id, mutate } from "./mutations.ts";
 import { read } from "./query.ts";
 import { present, writeSchedule } from "./schedule.ts";
-import { v2, restrictedCRM } from "./operator.ts";
+import { v2 } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
 import { heldServices } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
@@ -15,6 +23,7 @@ import {
   personKeys,
   postal,
   preliminary,
+  partialPrice,
   agreedItems,
   approvalMethods,
   quoteFields,
@@ -33,6 +42,13 @@ import { noteText } from "./note-text.ts";
 export const enabled = v2;
 const own = "OWNER";
 const stages = ["Open", "Snoozed"];
+async function writer(tx: Tx, actor: string) {
+  const user = await tx.user.findUniqueOrThrow({
+    where: { id: actor, enabled: true },
+    select: { name: true, role: true },
+  });
+  return { actorName: user.name, actorRole: user.role };
+}
 async function offers(tx: Tx) {
   const rows = await tx.service.findMany({
     where: { active: true, code: { notIn: heldServices } },
@@ -105,14 +121,20 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
   const calls = personal
     ? []
     : await tx.callback.findMany({
-        where: { state: { in: stages } },
+        where: { state: { in: stages }, leadId: { not: null } },
         orderBy: { due: "asc" },
-        select: { leadId: true, due: true, note: true },
+        select: {
+          leadId: true,
+          due: true,
+          note: true,
+          operation: true,
+          reason: true,
+        },
       });
   const leads = personal
     ? []
     : await tx.lead.findMany({
-        where: { id: { in: calls.map((c) => c.leadId) } },
+        where: { id: { in: calls.map((c) => c.leadId!) } },
         select: {
           id: true,
           firstName: true,
@@ -188,7 +210,17 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
     : await tx.outboxEvent.findMany({
         where: {
           state: "FAILED",
-          type: { in: ["lead.created", "lead.followup"] },
+          OR: [
+            { type: "lead.created" },
+            ...(expandedDesk()
+              ? [
+                  {
+                    type: "lead.followup",
+                    operation: { in: calls.map((c) => c.operation) },
+                  },
+                ]
+              : []),
+          ],
         },
         select: { id: true, type: true, leadId: true },
       });
@@ -202,11 +234,11 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
       text: l.requested.name,
     })),
     calls: calls.map((c) => {
-      const l = byLead.get(c.leadId)!;
+      const l = byLead.get(c.leadId!)!;
       return {
-        id: c.leadId,
+        id: c.leadId!,
         title: name((l.work?.working as typeof l) || l),
-        text: local(c.due) + " ET · " + c.note,
+        text: local(c.due) + " ET · " + (c.note || c.reason),
         dueAt: +c.due,
         overdue: c.due <= now,
         today: local(c.due).startsWith(day),
@@ -312,7 +344,7 @@ async function jobInfo(tx: Tx, key: string) {
         .filter((v) => v.stage === "COMPLETED")
         .map((v) => ({ visitId: v.id, version: v.version - 1 })),
     },
-    select: { payload: true },
+    select: { payload: true, visitId: true },
   });
   const done = reports.flatMap(
     (e) => (e.payload as { report: { services: string[] } }).report.services,
@@ -320,20 +352,6 @@ async function jobInfo(tx: Tx, key: string) {
   const items = agreedItems(j);
   const provisional = j.provisional as
     (Quote & { history?: QuoteChange[] }) | null;
-  const actorIds = [
-    ...new Set(
-      [
-        provisional?.approved?.actor,
-        ...(provisional?.history || []).map((h) => h.actor),
-      ].filter((a): a is string => !!a),
-    ),
-  ];
-  const staff = actorIds.length
-    ? await tx.user.findMany({
-        where: { id: { in: actorIds } },
-        select: { id: true, name: true, role: true },
-      })
-    : [];
   const completed = items
     .filter((i) => done.includes(i.serviceCode))
     .map((i) => i.name);
@@ -352,13 +370,14 @@ async function jobInfo(tx: Tx, key: string) {
     ...j,
     items,
     provisional,
-    authors: Object.fromEntries(
-      staff.map((p) => [
-        p.id,
-        p.name + " · " + p.role.toLowerCase().replaceAll("_", " "),
-      ]),
-    ),
-    visits: j.visits.map((v) => ({ ...v, start: local(v.start) })),
+    visits: j.visits.map((v) => ({
+      ...v,
+      start: local(v.start),
+      serviceDate: (
+        reports.find((r) => r.visitId === v.id)?.payload as
+          { report?: { serviceDate?: string } } | undefined
+      )?.report?.serviceDate,
+    })),
     additions,
   };
 }
@@ -368,10 +387,6 @@ async function detail(tx: Tx, actor: string, key: string) {
   const contacts = await tx.contactLog.findMany({
     where: { leadId: key },
     orderBy: { createdAt: "desc" },
-  });
-  const staff = await tx.user.findMany({
-    where: { id: { in: contacts.map((c) => c.actor) } },
-    select: { id: true, name: true },
   });
   const calls = await tx.callback.findMany({
     where: { leadId: key },
@@ -400,14 +415,14 @@ async function detail(tx: Tx, actor: string, key: string) {
     job: job ? await jobInfo(tx, job.id) : null,
     contacts: contacts.map((c) => ({
       ...c,
-      actor: staff.find((u) => u.id === c.actor)?.name || "Staff",
+      actor: c.actorName || "Author not recorded",
       createdAt: local(c.createdAt),
     })),
     calls: calls.map((c) => ({
       id: c.id,
       due: local(c.due),
       state: c.state,
-      note: c.note,
+      note: c.note || c.reason,
       version: c.version,
       late: c.due <= new Date(),
     })),
@@ -649,7 +664,7 @@ async function change(
   if (a === "changeOrder") {
     fields(
       b,
-      "id version requestKey codes total quote custom explanation policy odor reason consent decision slots siteVersion sizeSqFt hvac dryer chimney " +
+      "id version requestKey codes total quote custom explanation policy odor reason consent decision declinedCodes approvedTotal slots siteVersion sizeSqFt hvac dryer chimney " +
         quoteFields,
     );
     const j = await jobInfo(tx, key);
@@ -686,7 +701,7 @@ async function change(
         b.reason.length <= 400 &&
         !restrictedWork(b.reason) &&
         approvalMethods.includes(b.approvalMethod) &&
-        ["Approved", "Declined"].includes(b.decision) &&
+        ["Approved", "Declined", "Partial"].includes(b.decision) &&
         b.consent === "yes",
       "Record the customer decision, method and reason.",
     );
@@ -710,18 +725,32 @@ async function change(
         JSON.stringify(price.lines.map((x) => x.revision)) === b.quote,
       price.error || "Price changed. Refresh and review.",
     );
-    const accepted = b.decision === "Approved";
+    const accepted = b.decision !== "Declined";
+    const partial = b.decision === "Partial";
+    const chosen = partial
+      ? partialPrice(j.choices, { ...b, ...scope }, before, price)
+      : price;
+    check(
+      chosen && (partial || (!b.declinedCodes && !b.approvedTotal)),
+      "Check which additions the customer accepted.",
+    );
     const at = new Date().toISOString();
     const method = b.approvalMethod;
-    const proposed = {
-      ...price,
+    const author = await writer(tx, actor);
+    const agreed = {
+      ...chosen,
       scope,
-      ...(accepted ? { approved: { actor, at, method } } : {}),
+      ...(accepted ? { approved: { actor, at, method, ...author } } : {}),
       ...(before.previousJob ? { previousJob: before.previousJob } : {}),
     };
     const extras = j.additions
       .filter((x) => x.decision === "Approved" && !x.withdrawal)
       .reduce((sum, x) => sum + x.cents, 0);
+    if (partial)
+      check(
+        String(agreed.total + extras) === b.approvedTotal,
+        "Check the new approved total.",
+      );
     const visit = active.find(
       (v) => v.stage === "IN_PROGRESS" || v.stage === "PAUSED",
     );
@@ -741,7 +770,7 @@ async function change(
       check(assignment, "Active work requires your own assignment.");
       const list = await templates(
         tx,
-        agreedItems({ items: [], provisional: proposed }),
+        agreedItems({ items: [], provisional: agreed }),
       );
       check(
         !list.some((t) => t.items.some((i) => i.photo)),
@@ -754,10 +783,12 @@ async function change(
     }
     const entry = {
       before,
-      proposed,
+      proposed: partial ? { ...price, scope } : agreed,
+      ...(partial ? { accepted: agreed } : {}),
       decision: b.decision,
       method,
       actor,
+      ...author,
       at,
       reason: b.reason,
       extras,
@@ -768,7 +799,7 @@ async function change(
       data: {
         revision: { increment: 1 },
         provisional: {
-          ...(accepted ? proposed : before),
+          ...(accepted ? agreed : before),
           history: [...history, entry],
         },
       },
@@ -780,7 +811,7 @@ async function change(
         " · " +
         (before.total + extras) +
         " to " +
-        (price.total + extras) +
+        (agreed.total + extras) +
         " cents",
       "jobs",
     );
@@ -922,6 +953,7 @@ async function change(
           approval: b.reason,
           approved: {
             actor,
+            ...(await writer(tx, actor)),
             at: new Date().toISOString(),
             method: b.approvalMethod,
           },
@@ -1279,7 +1311,7 @@ async function change(
   fields(
     b,
     details +
-      " id version requestKey assigneeId codes day time duration before after team outside outsideReason confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote " +
+      " id version requestKey assigneeId codes day time duration before after team outside outsideReason confirmed reviewed customerId propertyId customerVersion siteVersion policy explanation custom total odor checked review quote reminders " +
       quoteFields,
   );
   check(
@@ -1406,6 +1438,7 @@ async function change(
       JSON.stringify(price.lines.map((l) => l.revision)) === b.quote,
     "Prices changed. Reload and review.",
   );
+  const decisions = await reviewReminders(tx, key, b.reminders);
   if (lead.status === "CONTACTED") await status("QUALIFIED");
   const latest = await tx.leadWork.findUniqueOrThrow({
     where: { leadId: key },
@@ -1428,7 +1461,7 @@ async function change(
     where: { id: key },
     select: { customerId: true, propertyId: true },
   });
-  return commitBooking(
+  const booking = await commitBooking(
     tx,
     actor,
     b,
@@ -1437,6 +1470,8 @@ async function change(
     linked.propertyId!,
     key,
   );
+  await linkReminders(tx, actor, decisions, booking.jobId, booking.visitId);
+  return booking;
 }
 async function commitBooking(
   tx: Tx,
@@ -1487,6 +1522,7 @@ async function commitBooking(
         },
         approved: {
           actor,
+          ...(await writer(tx, actor)),
           at: new Date().toISOString(),
           method: b.approvalMethod,
         },
@@ -1532,8 +1568,28 @@ export async function operations(
   a: string,
   b: Data,
 ) {
-  if (!enabled() || role !== own) throw Error();
-  if ((a === "direct" || a === "clients") && restrictedCRM()) throw Error();
+  const reminder = ["reminders", "reminderTargets", "remind"].includes(a);
+  if (
+    !enabled() ||
+    (reminder ? !expandedDesk() || !allowed(role, "customers") : role !== own)
+  )
+    throw Error();
+  if (a === "reminders") return reminders(tx, actor, role, b);
+  if (a === "reminderTargets") {
+    fields(b, "q");
+    check(b.q && b.q.length <= 100);
+    const matches = await customers(tx, b);
+    return {
+      matches: matches.map((c) => ({
+        id: c.id,
+        label:
+          name(c) +
+          " · " +
+          (c.properties[0]?.label || c.phone || c.email || "No address"),
+      })),
+    };
+  }
+  if ((a === "direct" || a === "clients") && !expandedDesk()) throw Error();
   if (a === "overview") return overview(tx, actor, b.id === "mine");
   if (a === "detail") return detail(tx, actor, id(b.id));
   if (a === "customers") return { matches: await customers(tx, b) };
@@ -1578,7 +1634,12 @@ export async function operations(
       throw new Conflict("Request changed. Refresh and review the record.");
     return old.result as Data;
   }
-  const result = await change(tx, actor, a, b);
+  if (a === "book" || a === "contact")
+    await tx.$queryRaw`SELECT set_config('cleanbury.reminder_actor',${actor},true)`;
+  const result =
+    a === "remind"
+      ? await remind(tx, actor, role, b)
+      : await change(tx, actor, a, b);
   await tx.crmIntent.create({ data: { actor, key, digest, result } });
   return result;
 }

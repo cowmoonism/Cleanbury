@@ -1,4 +1,5 @@
-import { v2, restrictedCRM } from "./operator.ts";
+import { expandedDesk } from "../release.ts";
+import { v2 } from "./operator.ts";
 import { noteText } from "./note-text.ts";
 import "server-only";
 import { changeSite, complete, proof } from "./site.ts";
@@ -205,7 +206,7 @@ export async function mutate(
       return k;
     }
     const data = address(b);
-    if (!restrictedCRM()) {
+    if (expandedDesk()) {
       const normalizeSite = (s: string | null) =>
         s?.trim().toLowerCase().replace(/\s+/g, " ") || "";
       const candidates = await tx.property.findMany({
@@ -364,7 +365,7 @@ export async function mutate(
     return entry.id;
   }
   if (entity === "customers") {
-    if (action === "restore" && !restrictedCRM()) {
+    if (action === "restore" && expandedDesk()) {
       fields(b, "id version");
       if (!["OWNER", "ADMINISTRATOR"].includes(role)) throw Error();
       const key = id(b.id);
@@ -433,7 +434,7 @@ export async function mutate(
       b,
       contactKeys + " reviewed" + (action === "edit" ? " id version" : ""),
     );
-    if (action === "edit" && (!restrictedCRM() || b.version)) {
+    if (action === "edit" && (expandedDesk() || b.version)) {
       const current = await tx.customer.findFirstOrThrow({
         where: { id: id(b.id), archivedAt: null },
         select: { updatedAt: true },

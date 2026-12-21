@@ -1,12 +1,8 @@
+import { expandedDesk } from "../release.ts";
+import { restrictedCRM } from "../release.ts";
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
-import {
-  v2,
-  operatorEnabled,
-  ownerSubmission,
-  ownerWork,
-  restrictedCRM,
-} from "./operator.ts";
+import { v2, operatorEnabled, ownerSubmission, ownerWork } from "./operator.ts";
 import { verified, siteFields, complete } from "./site.ts";
 import { templates } from "./checklist.ts";
 import { record } from "./field-log.ts";
@@ -479,7 +475,7 @@ export async function writeSchedule(
         operatorEnabled() &&
         role === "OWNER" &&
         v2() &&
-        !restrictedCRM(),
+        expandedDesk(),
     );
   const outsideReason = b.outsideReason?.trim() || "";
   const booking = create

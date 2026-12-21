@@ -2,9 +2,10 @@
 import { Closeout } from "./desk.tsx";
 import { useBookingRefresh } from "./booking-refresh.ts";
 import { Pins } from "./timeline.tsx";
+import { ReminderPanel } from "./reminder-panel.tsx";
 import { Cards, Profile, Related, RecordLink } from "./customer.tsx";
 import { useFinance } from "./release.tsx";
-import { useUnsaved } from "./unsaved.ts";
+import { useConnectionNotice, useUnsaved } from "./unsaved.ts";
 import dynamic from "next/dynamic";
 // Both entry points must cross a client boundary for separate browser chunks.
 export const Finance = dynamic(() =>
@@ -157,6 +158,7 @@ function Editor({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [dirty, setDirty] = useState(false);
+  const connection = useConnectionNotice();
   const saved = useUnsaved(dirty);
   function discard() {
     if (dirty && !confirm("Discard your unsaved changes?")) return;
@@ -514,7 +516,13 @@ function Editor({
               </label>
             </>
           )}
+          {dirty && <p role="status">{connection || "Unsaved changes"}</p>}
           {error && <p role="alert">{error}</p>}
+          {(error || (dirty && connection)) && (
+            <a href={link(area, id)} target="_blank" rel="noreferrer">
+              Check saved records in a new tab
+            </a>
+          )}
           {job && error && (
             <button
               type="button"
@@ -700,7 +708,14 @@ export function Workspace({
               <tr key={r.id}>
                 {r.cells.map((c, i) => (
                   <td key={i} data-label={view.columns?.[i]}>
-                    {i === 0 && area !== "catalog" ? (
+                    {area !== "catalog" &&
+                    (i === 0 ||
+                      (i === 1 &&
+                        (dashboard ||
+                          area === "leads" ||
+                          area === "jobs" ||
+                          area === "properties")) ||
+                      (area === "jobs" && i === 3)) ? (
                       <a href={link(dashboard ? "leads" : area, r.id)}>{c}</a>
                     ) : (
                       c
@@ -854,6 +869,11 @@ export function Workspace({
                   property={() => setMode("property")}
                 />
               )}
+              {dashboard && <ReminderPanel />}
+              {id &&
+                ["jobs", "leads", "customers", "properties"].includes(area) && (
+                  <ReminderPanel {...{ [singular[area]]: id }} />
+                )}
               {!restricted &&
                 id &&
                 ["jobs", "leads", "customers", "properties"].includes(area) && (

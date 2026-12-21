@@ -65,7 +65,7 @@ export async function direct(tx: Tx, actor: string, b: Data, offers: Offer[]) {
   check(
     String(price.total) === b.total &&
       JSON.stringify(price.lines.map((l) => l.revision)) === b.quote,
-    "Prices changed. Reload and review.",
+    "Prices changed. Choose Refresh prices, review the updated total and confirm with the customer again.",
   );
   const correlation = randomUUID();
   const customerId = b.customerId

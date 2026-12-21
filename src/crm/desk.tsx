@@ -1,6 +1,10 @@
 "use client";
 import { Pins } from "./timeline.tsx";
+import { ReminderPanel, ConversionReminders } from "./reminder-panel.tsx";
+import { useReminders } from "./release.tsx";
+import type { Decision } from "./reminders.ts";
 import { useFinance } from "./release.tsx";
+import { useConnectionNotice } from "./unsaved.ts";
 import { caption } from "./field.ts";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
 import { LeadAvailability } from "./lead-availability.tsx";
@@ -183,6 +187,7 @@ export function Shell({
   );
 }
 function useRecord<T>(action: string, id = "") {
+  const connection = useConnectionNotice();
   const [value, set] = useState<T>(),
     [error, fail] = useState<string | InvalidInput>(""),
     [busy, lock] = useState(false),
@@ -196,7 +201,12 @@ function useRecord<T>(action: string, id = "") {
   useBookingRefresh(
     !busy && (action === "job" || action === "overview"),
     () => {
-      if (!dirty.current && !working.current && !contacting.current)
+      if (
+        !dirty.current &&
+        !working.current &&
+        !contacting.current &&
+        !document.querySelector('[data-dirty="true"]')
+      )
         reload((n) => n + 1);
     },
   );
@@ -310,6 +320,30 @@ function useRecord<T>(action: string, id = "") {
     message: error ? (
       <p role="alert">
         {error instanceof InvalidInput ? error.message : error}
+        {typeof error === "string" && id && action !== "overview" && (
+          <>
+            {" "}
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={root + (action === "job" ? "jobs/" : "leads/") + id}
+            >
+              Check saved record in a new tab
+            </a>
+          </>
+        )}
+      </p>
+    ) : connection &&
+      (working.current || contacting.current || dirty.current) ? (
+      <p role="status">
+        {connection}{" "}
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href={root + (action === "job" ? "jobs/" : "leads/") + id}
+        >
+          Check saved record in a new tab
+        </a>
       </p>
     ) : notice ? (
       <p role="status">{notice}</p>
@@ -621,6 +655,7 @@ export function Home({
                   </a>
                 ))}
               </section>
+              <ReminderPanel />
             </>
           )}
         </>
@@ -688,7 +723,9 @@ function Scope({ j }: { j: JobInfo }) {
       </p>
       {j.visits.map((v) => (
         <a key={v.id} className="item" href={dispatch(v)}>
-          {v.start} ET · {caption(v.stage)}
+          Scheduled {v.start} ET · {caption(v.stage)}
+          {v.stage === "COMPLETED" &&
+            " · Service date " + (v.serviceDate || "not recorded")}
         </a>
       ))}
     </>
@@ -844,6 +881,7 @@ export function Closeout({
     save,
     busy,
     dirty,
+    fail,
   } = useRecord<JobInfo>("job", id);
   useEffect(() => {
     if (j && window.location.hash === "#closeout")
@@ -864,6 +902,12 @@ export function Closeout({
   const remaining = j.completed.length !== j.items.length;
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
+      form.closest(".tile")?.querySelector('.price-tools[data-editing="true"]')
+    ) {
+      fail("Save or cancel the service change before continuing.");
+      return;
+    }
+    if (
       await save(a, {
         version: String(j.revision),
         ...(Object.fromEntries(new FormData(form)) as Data),
@@ -877,13 +921,14 @@ export function Closeout({
   return (
     <section
       className="tile"
-      onChange={() => {
+      onChange={(e) => {
+        if (e.target.closest(".price-tools[data-editing]")) return;
         dirty.current = true;
       }}
     >
       <h2>Job progress</h2>
       <Scope j={j} />
-      {j.provisional && <History q={j.provisional} authors={j.authors} />}
+      {j.provisional && <History q={j.provisional} />}
       {!restricted && j.stage === "COMPLETED" && (
         <a className="primary" href={root + "dispatch?repeat=" + id}>
           Book Again
@@ -896,6 +941,12 @@ export function Closeout({
             key={"edit" + j.revision}
             job={j}
             jobId={j.id}
+            ready={() =>
+              !dirty.current ||
+              confirm(
+                "Saving a price change will discard other unsaved job edits. Continue?",
+              )
+            }
             done={() => {
               dirty.current = false;
               window.location.reload();
@@ -1096,6 +1147,7 @@ function Contact({
     [time, setTime] = useState(""),
     [outcome, choose] = useState(outcomes[0]);
   const [refusal, decide] = useState("");
+  const linked = useReminders();
   const version = d.view.fields!.version,
     declined = ["Declined service", "Not interested"].includes(outcome),
     lost = declined && refusal === "Final";
@@ -1213,55 +1265,58 @@ function Contact({
           </div>
         </form>
       )}
-      {d.calls.map((c) => (
-        <div className="item" key={c.id}>
-          <b>
-            {c.late && ["Open", "Snoozed"].includes(c.state)
-              ? "Overdue"
-              : c.state}{" "}
-            · {c.due} ET
-          </b>
-          {c.note}
-          {active && ["Open", "Snoozed"].includes(c.state) && (
-            <>
-              <small>For rescheduling, use the date and time above.</small>
-              <div className="actions">
-                {["Snooze", "Reschedule", "Complete", "Cancel"].map((mode) => (
-                  <button
-                    disabled={s.busy}
-                    key={mode}
-                    onClick={() => {
-                      if (
-                        mode === "Cancel" &&
-                        !confirm(
-                          "Cancel the callback for " +
-                            c.due +
-                            " ET? Other callbacks will stay scheduled.",
-                        )
-                      )
-                        return;
-                      void s.save("callback", {
-                        version,
-                        callback: c.id,
-                        revision: String(c.version),
-                        mode,
-                        day,
-                        time,
-                      });
-                    }}
-                  >
-                    {mode === "Snooze"
-                      ? "Snooze 15 min"
-                      : mode === "Cancel"
-                        ? "Cancel callback"
-                        : mode}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      ))}
+      {!linked &&
+        d.calls.map((c) => (
+          <div className="item" key={c.id}>
+            <b>
+              {c.late && ["Open", "Snoozed"].includes(c.state)
+                ? "Overdue"
+                : c.state}{" "}
+              · {c.due} ET
+            </b>
+            {c.note}
+            {active && ["Open", "Snoozed"].includes(c.state) && (
+              <>
+                <small>For rescheduling, use the date and time above.</small>
+                <div className="actions">
+                  {["Snooze", "Reschedule", "Complete", "Cancel"].map(
+                    (mode) => (
+                      <button
+                        disabled={s.busy}
+                        key={mode}
+                        onClick={() => {
+                          if (
+                            mode === "Cancel" &&
+                            !confirm(
+                              "Cancel the callback for " +
+                                c.due +
+                                " ET? Other callbacks will stay scheduled.",
+                            )
+                          )
+                            return;
+                          void s.save("callback", {
+                            version,
+                            callback: c.id,
+                            revision: String(c.version),
+                            mode,
+                            day,
+                            time,
+                          });
+                        }}
+                      >
+                        {mode === "Snooze"
+                          ? "Snooze 15 min"
+                          : mode === "Cancel"
+                            ? "Cancel callback"
+                            : mode}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        ))}
       {d.contacts.map((c) => (
         <div key={c.id} className="item">
           <strong>{c.outcome}</strong>
@@ -1287,6 +1342,11 @@ function Editor({
 }) {
   const f = d.view.fields!;
   const submission = useRef<HTMLButtonElement>(null);
+  const [decisions, decide] = useState<Decision[]>(() =>
+    d.calls
+      .filter((c) => ["Open", "Snoozed"].includes(c.state))
+      .map(({ id, version }) => ({ id, version, mode: "Keep" })),
+  );
   const [b, set] = useState<Data>(() => ({
     ...selectData(f, details + " assigneeId"),
     phone: mask(f.phone),
@@ -1464,6 +1524,7 @@ function Editor({
           .save(book ? "book" : "save", {
             ...b,
             version: f.version,
+            ...(book ? { reminders: JSON.stringify(decisions) } : {}),
             total: String(price.total),
             quote: JSON.stringify(price.lines.map((l) => l.revision)),
           })
@@ -1848,13 +1909,14 @@ function Editor({
               {price.error ? "Review required" : dollars(price.total)}
             </strong>
             <p>No invoice or payment will be created.</p>
-            {d.calls.some((c) => ["Open", "Snoozed"].includes(c.state)) && (
-              <p role="status">
-                Booking cancels pending inquiry callbacks. Their notes stay in
-                Contact history. Save a visit instruction separately if a call
-                is still needed.
-              </p>
-            )}
+            <ConversionReminders
+              calls={d.calls}
+              decisions={decisions}
+              change={(rows) => {
+                decide(rows);
+                change("review", "");
+              }}
+            />
             <ApprovalMethod value={b.approvalMethod} change={change} />
             {check(
               "review",
@@ -2011,6 +2073,7 @@ export function Lead({
             </div>
             <div>
               <Contact s={s} d={d} booking={booking("Continue to booking")} />
+              <ReminderPanel key={f.version} lead={id} />
               <section className="tile">
                 <h2>Activity</h2>
                 {d.view.history?.map((h, i) => (

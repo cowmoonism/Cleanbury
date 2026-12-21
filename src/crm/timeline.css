@@ -271,3 +271,16 @@
     flex-basis: 100%;
   }
 }
+
+.cb-appointment {
+  border-inline-start: 4px solid #24745a;
+  padding: 0.75rem;
+  background: #eff7f2;
+  border-radius: 0.5rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.cb-appointment strong {
+  display: block;
+  color: #19543f;
+}

@@ -76,6 +76,16 @@ export type Summary = {
   open: number;
   last: string | null;
   next: string | null;
+  activeSites: number;
+  completed: boolean;
+  appointment?: {
+    id: string;
+    end: string;
+    verified: boolean;
+    jobId?: string;
+    work?: string;
+    crew?: string;
+  };
   service: string[];
   pinned: boolean;
   finance?: { status: string; balance: string; received: string };

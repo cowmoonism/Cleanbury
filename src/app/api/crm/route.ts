@@ -1,7 +1,12 @@
 import { quotedServices } from "../../../server/catalog.ts";
 import { operations, enabled } from "../../../server/crm/operations.ts";
 import { restrictedCRM } from "../../../server/crm/operator.ts";
-import { financeEnabled } from "../../../server/release.ts";
+import {
+  operationsProfile,
+  recoveryOnly,
+  recoveryRead,
+  financeEnabled,
+} from "../../../server/release.ts";
 import { liveAreas } from "../../../server/launch.ts";
 import { earlyResponse } from "../../../server/request-budget.ts";
 import { critical, access } from "../../../crm/finance.ts";
@@ -56,7 +61,10 @@ async function parse(req: Request) {
       /^[a-z][A-Za-z]*$/.test(key) &&
         typeof v === "string" &&
         v.length <=
-          (body.area === "finance" && key === "lines"
+          ((body.area === "operations" &&
+            body.action === "book" &&
+            key === "reminders") ||
+          (body.area === "finance" && key === "lines")
             ? 100000
             : (body.area === "field" || body.area === "dispatch") &&
                 ["report", "items"].includes(key)
@@ -85,7 +93,7 @@ export async function POST(req: Request) {
       throw Error();
     const session = await current(req.headers);
     actor = session?.user.id;
-    if (!session?.verified) throw Error();
+
     const { area, action, ...data }: Data = image
       ? {
           area: "field",
@@ -95,6 +103,16 @@ export async function POST(req: Request) {
           requestKey: req.headers.get("x-request-key") || "",
         }
       : await parse(req);
+    if (!session?.verified) {
+      if (
+        !session &&
+        financeEnabled() &&
+        area === "finance" &&
+        action === "pdf"
+      )
+        return reply({ error: "Sign in again to download this file." }, 401);
+      throw Error();
+    }
     if (action === "preflight" || (!image && action === "photo")) throw Error();
     if (/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(data.id))
       target = data.id;
@@ -110,11 +128,15 @@ export async function POST(req: Request) {
       throw Error();
     if (
       restrictedCRM() &&
-      ((!liveAreas.includes(area) && !(area === "operations" && enabled())) ||
+      ((!liveAreas.includes(area) &&
+        !(area === "timeline" && operationsProfile()) &&
+        !(area === "operations" && enabled())) ||
         image ||
         session.user.role !== "OWNER")
     )
       throw Error();
+    if (recoveryOnly() && !recoveryRead(area, action))
+      return reply({ error: "Read-only recovery. Changes are paused." }, 403);
     if ((area === "finance" || area === "items") && !financeEnabled())
       throw Error();
     if (area === "finance") {

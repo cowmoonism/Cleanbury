@@ -1,3 +1,4 @@
+import { expandedDesk } from "../release.ts";
 import "server-only";
 import { financeEnabled } from "../release.ts";
 import { createHash } from "node:crypto";
@@ -14,7 +15,6 @@ import { openStages, validDay, instant, add } from "../../crm/time.ts";
 import type { Tx } from "../staff/runtime.ts";
 import { check, fields, id, Conflict } from "./mutations.ts";
 import { noteText } from "./note-text.ts";
-import { restrictedCRM } from "./operator.ts";
 
 const { sql } = Prisma;
 const targets = "customer property job visit lead";
@@ -22,7 +22,7 @@ function permit(ok: unknown): asserts ok {
   if (!ok) throw Error();
 }
 
-async function context(
+export async function context(
   tx: Tx,
   actor: string,
   role: string,
@@ -136,7 +136,7 @@ export async function timeline(
 ) {
   const field = role === "TECHNICIAN",
     owner = role === "OWNER";
-  permit(!restrictedCRM() && (field || allowed(role, "customers")));
+  permit(expandedDesk() && (field || allowed(role, "customers")));
   if (action === "read" || action === "pins") {
     fields(
       b,
@@ -379,11 +379,11 @@ async function feed(
        ? Prisma.empty
        : sql`
    UNION ALL SELECT e.source,e.id,e.property,e.job,e.lead,e.visit,e.key,NULL,e.visibility,e.category,
-     e.at,u.name,NULL,false,0,false,false,false,e.body FROM (
+     e.at,e.author,e.role,false,0,false,false,false,e.body FROM (
     SELECT t.*,'activity:'||a.id AS key,'Office Only' AS visibility,
       CASE WHEN t.source='Job' THEN 'Job' WHEN t.source='Property' THEN 'Property'
         WHEN r.body ILIKE '%callback%' THEN 'Follow-up' ELSE 'General' END AS category,
-      a."createdAt" AS at,a.actor,coalesce(r.body,a.action) AS body
+      a."createdAt" AS at,a."actorName" AS author,a."actorRole" AS role,coalesce(r.body,a.action) AS body
     FROM targets t JOIN "Activity" a ON a.target=t.id AND a.entity=CASE WHEN t.source='Property' THEN 'properties' ELSE lower(t.source)||'s' END
     LEFT JOIN "RecordNote" r ON r."activityId"=a.id
     WHERE a.success AND (${b.mode === "all"} OR a.action='note')
@@ -395,23 +395,23 @@ async function feed(
       !includeOffice
         ? Prisma.empty
         : sql`
-    UNION ALL SELECT t.*,'contact:'||l.id,'Office Only','Phone Call',l."createdAt",l.actor,
+    UNION ALL SELECT t.*,'contact:'||l.id,'Office Only','Phone Call',l."createdAt",l."actorName",l."actorRole",
       concat_ws(' · ',l.outcome,nullif(l.note,''),l."nextStep")
       FROM targets t JOIN "ContactLog" l ON l."leadId"=t.lead WHERE t.source='Lead'
-    UNION ALL SELECT t.*,'message:'||l.id,'Office Only','General',l."createdAt",NULL,l.comments
+    UNION ALL SELECT t.*,'message:'||l.id,'Office Only','General',l."createdAt",NULL,NULL,l.comments
       FROM targets t JOIN "Lead" l ON l.id=t.lead WHERE t.source='Lead' AND coalesce(l.comments,'')<>''
     `
     }
-    UNION ALL SELECT t.*,'visit:'||v.id,'Office Only','Dispatcher',v."updatedAt",NULL,
+    UNION ALL SELECT t.*,'visit:'||v.id,'Office Only','Dispatcher',v."updatedAt",NULL,NULL,
       concat_ws(' · ',nullif(v.notes,''),nullif(v.instructions,''),nullif(v.reason,''))
       FROM targets t JOIN "Visit" v ON v.id=t.visit WHERE concat(v.notes,v.instructions,v.reason)<>''
-    UNION ALL SELECT t.*,'property:'||p.id,'Office Only','Access Instructions',p."updatedAt",NULL,p.access
+    UNION ALL SELECT t.*,'property:'||p.id,'Office Only','Access Instructions',p."updatedAt",NULL,NULL,p.access
       FROM targets t JOIN "Property" p ON p.id=t.property WHERE t.source='Property' AND coalesce(p.access,'')<>''
     ${
       !includeField
         ? Prisma.empty
         : sql`
-    UNION ALL SELECT t.*,'report:'||f."visitId"||':'||f.version,'Office Only','Technician',f.at,f.actor,
+    UNION ALL SELECT t.*,'report:'||f."visitId"||':'||f.version,'Office Only','Technician',f.at,f."actorName",f."actorRole",
       concat_ws(' · ',f.action,nullif(f.payload#>>'{report,notes}',''),nullif(f.payload#>>'{report,problems}',''),
         nullif(f.payload#>>'{report,incomplete}',''),f.payload->>'reason',checks.comments,extras.comments)
       FROM targets t JOIN "FieldEntry" f ON f."visitId"=t.visit
@@ -428,29 +428,29 @@ async function feed(
       !owner
         ? Prisma.empty
         : sql`
-    UNION ALL SELECT t.*,'scope:'||j.id||':'||h.seq,'Owner Only','Job',(h.entry->>'at')::timestamptz,h.entry->>'actor',
+    UNION ALL SELECT t.*,'scope:'||j.id||':'||h.seq,'Owner Only','Job',(h.entry->>'at')::timestamptz,h.entry->>'actorName',h.entry->>'actorRole',
       concat_ws(' · ','Change order',h.entry->>'decision',h.entry->>'reason')
       FROM targets t JOIN "Job" j ON j.id=t.job
       CROSS JOIN LATERAL jsonb_array_elements(j.provisional->'history') WITH ORDINALITY AS h(entry,seq)
       WHERE t.source='Job' AND h.entry->>'reason' IS NOT NULL
-    UNION ALL SELECT t.*,'change:'||w.id,'Owner Only','Job',w."createdAt",w.actor,
+    UNION ALL SELECT t.*,'change:'||w.id,'Owner Only','Job',w."createdAt",w."actorName",w."actorRole",
       concat_ws(' · ',w.body,w.decision,w.evidence,w.withdrawal)
       FROM targets t JOIN "WorkAddition" w ON w."jobId"=t.job WHERE t.source='Job'
     ${
       !all || !finance
         ? Prisma.empty
         : sql`
-    UNION ALL SELECT 'Finance',d.id,d."propertyId",d."jobId",NULL,NULL,'finance:'||f.id,'Owner Only','Financial',f.at,f.actor,
+    UNION ALL SELECT 'Finance',d.id,d."propertyId",d."jobId",NULL,NULL,'finance:'||f.id,'Owner Only','Financial',f.at,f."actorName",f."actorRole",
       concat_ws(' · ',d.number,f.operation,f.reason)
       FROM "FinanceDoc" d JOIN "FinanceEvent" f ON f."docId"=d.id WHERE d."customerId"=${customer}::uuid AND (${b.mode === "all"} OR f.reason<>'')
-    UNION ALL SELECT 'Payment',d.id,d."propertyId",d."jobId",NULL,NULL,'payment:'||p.id,'Owner Only','Financial',p.at,p.actor,
+    UNION ALL SELECT 'Payment',d.id,d."propertyId",d."jobId",NULL,NULL,'payment:'||p.id,'Owner Only','Financial',p.at,p."actorName",p."actorRole",
       concat_ws(' · ',p.number,p.note)
       FROM "FinanceDoc" d JOIN "PaymentEntry" p ON p."docId"=d.id WHERE d."customerId"=${customer}::uuid AND p.note<>''
     `
     }
     `
     }
-   ) e LEFT JOIN "User" u ON u.id=e.actor
+   ) e
    ${
      b.mode === "all"
        ? sql`

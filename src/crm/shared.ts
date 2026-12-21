@@ -83,6 +83,7 @@ export type Choice = { id: string; label: string; owner?: string };
 export type View = {
   summaries?: import("./notes.ts").Summary[];
   visits?: {
+    serviceDate?: string;
     id: string;
     start: string;
     stage: string;

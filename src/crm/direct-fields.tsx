@@ -154,6 +154,16 @@ export function DirectFields({
     };
   }, [q]);
   const codes = (b.codes || "").split(",").filter(Boolean);
+  async function refreshPrices() {
+    try {
+      const latest = await api<{ offers: Offer[] }>("clients", {});
+      catalog(latest.offers);
+      set((old) => ({ ...old, review: "", approvalMethod: "" }));
+      fail("");
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
   const price = preliminary(offers, b);
   const quote = JSON.stringify(price.lines.map((l) => l.revision));
   const total = String(price.total);
@@ -423,6 +433,9 @@ export function DirectFields({
       </fieldset>
       <fieldset>
         <legend>Services &amp; pricing</legend>
+        <button type="button" className="plain" onClick={refreshPrices}>
+          Refresh prices
+        </button>
         {price.lines.map((l) => (
           <div key={l.code} className="candidate">
             <strong>

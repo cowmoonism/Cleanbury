@@ -441,6 +441,18 @@
   #crm2 .flash {
     bottom: calc(68px + env(safe-area-inset-bottom));
   }
+  #crm2:has(
+      .canvas :is(input:not([type="checkbox"], [type="radio"]), textarea):focus
+    )
+    .bottom {
+    visibility: hidden;
+  }
+  #crm2:has(:is(input, textarea, select):focus) .flash {
+    position: static;
+  }
+  #crm2 .canvas :is(textarea, select, button, a, [role="alert"]) {
+    scroll-margin-bottom: calc(90px + env(safe-area-inset-bottom));
+  }
   #crm2 .canvas > .bar {
     padding: 3px 14px;
   }

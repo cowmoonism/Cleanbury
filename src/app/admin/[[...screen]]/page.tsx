@@ -1,6 +1,10 @@
 import { reviewPolicy } from "../../../server/crm/finance-policy.ts";
 import { FinanceScope } from "../../../crm/release.tsx";
-import { financeEnabled } from "../../../server/release.ts";
+import {
+  expandedDesk,
+  recoveryOnly,
+  financeEnabled,
+} from "../../../server/release.ts";
 import { Shell, Home, Lead } from "../../../crm/desk.tsx";
 import { v2 } from "../../../server/crm/operator.ts";
 import { access } from "../../../crm/finance.ts";
@@ -109,12 +113,13 @@ export default async function Screen({
   if (restricted && user.role !== "OWNER") notFound();
   const finance = financeEnabled() && access(user.role);
   if (path === "finance" && !finance) notFound();
+  const limited = !expandedDesk();
   const modern = v2() && user.role === "OWNER";
   if (modern) {
     const [, section, id, extra] = path.split("/");
     let content;
     if (path === "crm/day" || path === "crm" || path === "crm/dashboard")
-      content = <Home restricted={restricted} day={section === "day"} />;
+      content = <Home restricted={limited} day={section === "day"} />;
     else if (
       path.startsWith("crm/") &&
       !extra &&
@@ -123,18 +128,31 @@ export default async function Screen({
       /^[a-f0-9-]{36}$/.test(id)
     )
       content = (
-        <Lead restricted={restricted} id={id} book={section === "booking"} />
+        <Lead restricted={limited} id={id} book={section === "booking"} />
       );
     else content = await modulePage();
     return (
-      <FinanceScope value={finance}>
+      <FinanceScope
+        value={finance}
+        reminders={v2() && !limited && allowed(user.role, "customers")}
+      >
         <Shell path={path} restricted={restricted}>
+          {recoveryOnly() && (
+            <p role="status">Read-only recovery. Changes are paused.</p>
+          )}
           {content}
         </Shell>
       </FinanceScope>
     );
   }
-  return <FinanceScope value={finance}>{await modulePage()}</FinanceScope>;
+  return (
+    <FinanceScope
+      value={finance}
+      reminders={v2() && !limited && allowed(user.role, "customers")}
+    >
+      {await modulePage()}
+    </FinanceScope>
+  );
   async function modulePage() {
     if (path === "finance" && access(user.role)) {
       const { item, job, tab, customer, new: compose } = await searchParams;
@@ -220,10 +238,10 @@ export default async function Screen({
         } = await searchParams;
         return (
           <Dispatch
-            fresh={modern && !restricted && fresh === "yes"}
+            fresh={modern && !limited && fresh === "yes"}
             repeat={
               modern &&
-              !restricted &&
+              !limited &&
               typeof repeat === "string" &&
               /^[a-f0-9-]{36}$/.test(repeat)
                 ? repeat
@@ -253,7 +271,7 @@ export default async function Screen({
                 ? visit
                 : ""
             }
-            restricted={restricted}
+            restricted={limited}
             techId={
               typeof tech === "string" && /^[0-9a-f-]{36}$/.test(tech)
                 ? tech
@@ -281,7 +299,7 @@ export default async function Screen({
       return (
         <Workspace
           modern={modern}
-          restricted={restricted}
+          restricted={limited}
           area={area}
           id={id}
           user={user.name}

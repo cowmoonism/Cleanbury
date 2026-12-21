@@ -1,7 +1,8 @@
+import { expandedDesk } from "../release.ts";
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { customers } from "./customers.ts";
-import { restrictedCRM } from "./operator.ts";
+
 import { campaignValue } from "../../../assets/website-attribution.js";
 import { siteFields, complete, verified } from "./site.ts";
 import { today, local } from "../../crm/time.ts";
@@ -82,7 +83,7 @@ const leadRows = (
   r.map((l) => ({
     id: l.id,
     cells: [
-      restrictedCRM() ? l.reference : created(l.createdAt),
+      !expandedDesk() ? l.reference : created(l.createdAt),
       l.work?.working
         ? name(l.work.working as { firstName: string; lastName: string | null })
         : name(l),
@@ -101,7 +102,7 @@ const leadRows = (
     status: l.status,
   }));
 const headers = () => [
-  restrictedCRM() ? "Reference" : "Received",
+  !expandedDesk() ? "Reference" : "Received",
   "Contact",
   "Requested service",
   "Assigned to",
@@ -159,6 +160,7 @@ async function history(tx: Tx, role: string, area?: Entity, key?: string) {
     take: key ? 100 : 7,
     select: {
       actor: true,
+      actorName: true,
       createdAt: true,
       action: true,
       target: true,
@@ -166,16 +168,13 @@ async function history(tx: Tx, role: string, area?: Entity, key?: string) {
       ...(key ? { note: { select: { body: true } } } : {}),
     },
   });
-  const people = await tx.user.findMany({
-    where: { id: { in: events.map((e) => e.actor) } },
-    select: { id: true, name: true },
-  });
   return events.map((e) => ({
     actor:
       e.actor === "demo-seed"
         ? "Demo import"
-        : people.find((u) => u.id === e.actor && u.name !== e.actor)?.name ||
-          "Staff member unavailable",
+        : e.actorName
+          ? displayText(e.actorName)
+          : "Author not recorded",
     action: e.action,
     time: e.createdAt.toISOString(),
     area: e.entity as Area,
@@ -409,7 +408,7 @@ export async function read(
     };
   }
   if (area === "customers") {
-    if (!restrictedCRM()) return customers(tx, role, b.q || "", filter, page);
+    if (expandedDesk()) return customers(tx, role, b.q || "", filter, page);
     check(["", "ACTIVE", "ARCHIVED"].includes(filter));
     const where = {
       OR: contact,
@@ -509,7 +508,7 @@ export async function read(
   return {
     title,
     columns: [
-      restrictedCRM() ? "Job" : "Job created",
+      !expandedDesk() ? "Job" : "Job created",
       "Customer",
       "Address",
       "Requested services",
@@ -518,7 +517,7 @@ export async function read(
     rows: data.map((j) => ({
       id: j.id,
       cells: [
-        restrictedCRM() ? j.reference : created(j.createdAt),
+        !expandedDesk() ? j.reference : created(j.createdAt),
         name(j.property.customer),
         j.closedSite || place(j.property),
         agreedItems(j)
@@ -568,7 +567,7 @@ async function detail(
         ...(canJobs ? { job: { select: { id: true, reference: true } } } : {}),
       },
     });
-    v.title = restrictedCRM() ? l.reference : "Lead · " + created(l.createdAt);
+    v.title = !expandedDesk() ? l.reference : "Lead · " + created(l.createdAt);
     v.subtitle = name(l);
     v.fields = {
       status: l.status,
@@ -712,7 +711,7 @@ async function detail(
       related.push({
         area: "jobs",
         id: l.job.id,
-        label: restrictedCRM() ? l.job.reference : "Linked job",
+        label: !expandedDesk() ? l.job.reference : "Linked job",
       });
     v.team = (
       await tx.user.findMany({
@@ -740,7 +739,7 @@ async function detail(
         },
       },
     });
-    v.title = restrictedCRM() ? j.reference : "Job · " + created(j.createdAt);
+    v.title = !expandedDesk() ? j.reference : "Job · " + created(j.createdAt);
     v.fields = { status: j.stage };
     v.subtitle = name(j.property.customer);
     v.facts = [
@@ -769,7 +768,7 @@ async function detail(
       related.push({
         area: "leads",
         id: j.lead.id,
-        label: restrictedCRM() ? j.lead.reference : "Original inquiry",
+        label: !expandedDesk() ? j.lead.reference : "Original inquiry",
       });
   } else {
     if (area === "customers") {
@@ -805,7 +804,7 @@ async function detail(
           label: place(p),
           archived: !!p.archivedAt,
         });
-      if (!restrictedCRM()) {
+      if (expandedDesk()) {
         v.summaries = (await customers(tx, role, "", "", 1, key)).summaries;
         v.visits = (
           await tx.visit.findMany({
@@ -816,6 +815,13 @@ async function detail(
               start: true,
               stage: true,
               closedSite: true,
+              version: true,
+              entries: {
+                where: { action: "submit" },
+                orderBy: { version: "desc" },
+                take: 1,
+                select: { version: true, payload: true },
+              },
               ...(canJobs ? { jobId: true } : {}),
               job: { select: { property: { select: address } } },
             },
@@ -824,6 +830,11 @@ async function detail(
           id: a.id,
           start: a.start.toISOString(),
           stage: a.stage,
+          serviceDate:
+            a.stage === "COMPLETED" && a.entries[0]?.version === a.version - 1
+              ? (a.entries[0].payload as { report?: { serviceDate?: string } })
+                  .report?.serviceDate
+              : undefined,
           address: a.closedSite || place(a.job.property),
           ...(canJobs ? { jobId: a.jobId } : {}),
         }));
@@ -903,7 +914,7 @@ async function detail(
       related.push({
         area: "leads",
         id: l.id,
-        label: restrictedCRM()
+        label: !expandedDesk()
           ? l.reference
           : [l.requested.name, readable(l.status), created(l.createdAt)].join(
               " · ",
@@ -933,7 +944,7 @@ async function detail(
           service: agreedItems(j)
             .map((i) => i.name)
             .join(", "),
-          label: restrictedCRM()
+          label: !expandedDesk()
             ? j.reference
             : [
                 agreedItems(j)
@@ -945,7 +956,7 @@ async function detail(
               ].join(" · "),
         });
   }
-  if (area !== "customers" || restrictedCRM())
+  if (area !== "customers" || !expandedDesk())
     v.history = await history(tx, role, area, key);
   return v;
 }
