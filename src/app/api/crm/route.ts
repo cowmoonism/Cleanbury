@@ -328,6 +328,12 @@ export async function POST(req: Request) {
         target,
         correlation,
       );
+      // Load the PDF library once on an authorized document review. Chromium
+      // still starts on demand and keeps its bounded idle lifetime.
+      if (action === "detail" && financeEnabled())
+        void import("../../../server/crm/pdf.ts").catch(() => {
+          // The print request retries the import and owns error feedback.
+        });
       if ("print" in result && result.print)
         return (await import("../../../server/crm/pdf.ts")).pdf(
           result.print as Parameters<

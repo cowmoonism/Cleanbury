@@ -1350,6 +1350,7 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
               </div>
               <div className="sum" data-invoice={d.state}>
                 Total USD<strong>{usd(s.total)}</strong>
+                {d.state === "VOID" && "Void · No balance due"}
                 {d.state === "ISSUED" && (
                   <>
                     Paid {usd(d.paid)} · Balance {usd(s.total - d.paid)}
@@ -1614,6 +1615,7 @@ function Document({
           <b>
             {s.name} · {d.number}
           </b>
+          <div>{s.address}</div>
           <div className="sum" data-invoice={d.state}>
             {state === "VOID" && <strong>VOID</strong>}
             {est || state === "DRAFT"
@@ -1636,11 +1638,14 @@ function Document({
               )}
             </p>
           )}
+          {state === "VOID" && !!refunds && (
+            <p>Total refunded · {usd(refunds)}</p>
+          )}
           {latest && (
             <div className="entry">
               <strong>
-                {title(latest.kind)} recorded · {usd(latest.amount)} ·{" "}
-                {latest.method}
+                Latest payment activity · {title(latest.kind)} recorded ·{" "}
+                {usd(latest.amount)} · {latest.method}
               </strong>
               <div className="tools">
                 {latest.kind === "PAYMENT" && (
