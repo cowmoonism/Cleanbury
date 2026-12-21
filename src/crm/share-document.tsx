@@ -1,4 +1,5 @@
 "use client";
+import { pdfFilename } from "./finance";
 import { useEffect, useState } from "react";
 export function ShareDocument({
   file,
@@ -25,14 +26,18 @@ export function ShareDocument({
     if (busy) return;
     set(true);
     status("");
+    const printTab =
+      action === "print" ? window.open("about:blank", "_blank") : null;
+    if (printTab) printTab.opener = null;
     try {
       const blob = await file();
       if (blob.type !== "application/pdf" || !blob.size) throw Error();
-      const pdf = new File([blob], number + ".pdf", {
+      const pdf = new File([blob], pdfFilename(number), {
         type: "application/pdf",
       });
-      if (action === "share" && navigator.canShare?.({ files: [pdf] })) {
+      if (action === "share") {
         try {
+          if (!navigator.canShare?.({ files: [pdf] })) throw Error();
           await navigator.share({ files: [pdf], title: number });
           return;
         } catch (e) {
@@ -40,6 +45,19 @@ export function ShareDocument({
         }
       }
       const url = URL.createObjectURL(pdf);
+      if (action === "print") {
+        show(url);
+        if (printTab && !printTab.closed) {
+          printTab.addEventListener("load", () => printTab.print(), {
+            once: true,
+          });
+          printTab.location.replace(url);
+          status(
+            "Use Print in the PDF viewer if the print dialog does not open.",
+          );
+        } else status("Pop-up blocked. Open the PDF below and choose Print.");
+        return;
+      }
       if (action === "preview") {
         show(url);
         return;
@@ -52,6 +70,7 @@ export function ShareDocument({
       if (action === "share")
         status("File sharing unavailable. Use the downloaded PDF.");
     } catch {
+      printTab?.close();
       status("PDF unavailable. Check your session and try again.");
     } finally {
       set(false);
@@ -81,6 +100,13 @@ export function ShareDocument({
           onClick={() => void open("share")}
         >
           Share PDF <span className="document-reference">{number}</span>
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void open("print")}
+        >
+          Print <span className="document-reference">{number}</span>
         </button>
       </div>
       {error && <p role="status">{error}</p>}
