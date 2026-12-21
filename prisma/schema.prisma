@@ -382,6 +382,8 @@ model FinanceDoc {
 }
 
 model FinanceEvent {
+  actorName String?
+  actorRole String?
   id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   docId      String     @db.Uuid
   doc        FinanceDoc @relation(fields: [docId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -399,6 +401,8 @@ model FinanceEvent {
 }
 
 model PaymentEntry {
+  actorName String?
+  actorRole String?
   id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   number    String     @unique
   docId     String     @db.Uuid
@@ -436,6 +440,7 @@ model DocumentAttempt {
 }
 
 model FinanceDelivery {
+  recipientStamp String?
   attempts DocumentAttempt[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   docId String @db.Uuid
@@ -515,6 +520,8 @@ model JobLine {
 }
 
 model Activity {
+  actorName String?
+  actorRole String?
   id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   actor         String
   entity        String      @db.VarChar(16)
@@ -678,6 +685,8 @@ model BookingReceipt {
 }
 
 model FieldEntry {
+  actorName String?
+  actorRole String?
   visitId    String   @db.Uuid
   visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   version    Int
@@ -764,6 +773,8 @@ model RunningCrew {
  @@index([visitId])
 }
 model ContactLog {
+  actorName String?
+  actorRole String?
  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
  leadId String @db.Uuid
  actor String
@@ -775,7 +786,17 @@ model ContactLog {
 }
 model Callback {
  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
- leadId String @db.Uuid
+ leadId String? @db.Uuid
+ customerId String? @db.Uuid
+ propertyId String? @db.Uuid
+ jobId String? @db.Uuid
+ visitId String? @db.Uuid
+ teamNoteId String? @db.Uuid
+ creator String?
+ assignee String?
+ originalDue DateTime? @db.Timestamptz(3)
+ reason String @default(dbgenerated("'Customer requested a callback'::text"))
+ revisions CallbackRevision[]
  actor String
  due DateTime @db.Timestamptz(3)
  note String
@@ -784,6 +805,31 @@ model Callback {
  operation String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
  @@index([state,due])
  @@index([leadId])
+ @@index([customerId])
+ @@index([jobId])
+ @@index([visitId])
+ @@index([propertyId])
+ @@index([teamNoteId])
+}
+model CallbackRevision {
+ callbackId String @db.Uuid
+ callback Callback @relation(fields:[callbackId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ version Int
+ actor String?
+ actorName String?
+ actorRole String?
+ assignee String?
+ assignedName String?
+ at DateTime @default(now()) @db.Timestamptz(3)
+ due DateTime @db.Timestamptz(3)
+ state String
+ operation String @db.Uuid
+ action String
+ customerId String? @db.Uuid
+ propertyId String? @db.Uuid
+ jobId String? @db.Uuid
+ visitId String? @db.Uuid
+ @@id([callbackId,version])
 }
 model CrmIntent {
  actor String
@@ -793,6 +839,8 @@ model CrmIntent {
  @@id([actor,key])
 }
 model WorkAddition {
+ actorName String?
+ actorRole String?
  withdrawal String?
  performedVisit String? @db.Uuid
  performedBy String?

@@ -9,5 +9,13 @@ GRANT SELECT, INSERT(actor,key,digest,result) ON "CrmIntent" TO cb_crm;
 GRANT SELECT, INSERT(actor,"leadId",due,note,version,state), UPDATE(actor,due,note,version,state,operation) ON "Callback" TO cb_crm;
 GRANT SELECT, INSERT ("jobId",actor,body,cents,decision,"createdAt"),
  UPDATE(decision,evidence,withdrawal,"performedVisit","performedBy","performedAt") ON "WorkAddition" TO cb_crm;
+-- Only migrated reminder schemas support linking a kept promise at conversion.
+DO $$
+BEGIN
+ IF to_regclass('public."CallbackRevision"') IS NOT NULL THEN
+  GRANT UPDATE ("jobId","visitId") ON "Callback" TO cb_crm;
+  REVOKE UPDATE(note) ON "Callback" FROM cb_crm;
+ END IF;
+END $$;
 REVOKE ALL ON FUNCTION public.claim_callback() FROM cb_worker;
 COMMIT;

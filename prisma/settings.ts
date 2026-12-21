@@ -46,7 +46,9 @@ export function databaseUrl(
       if (
         url.hostname !== "127.0.0.1" ||
         (url.port !== "55432" &&
-          !(stage === "test" && ["15432", "15433"].includes(url.port))) ||
+          !(
+            stage === "test" && ["15432", "15433", "15434"].includes(url.port)
+          )) ||
         url.search ||
         !allowed.includes(url.pathname) ||
         (stage === "development" && !url.password)
