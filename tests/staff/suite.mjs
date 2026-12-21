@@ -30,6 +30,7 @@ const key = { version: 1, value: fresh() },
 const env = {
   ...process.env,
   APP_ENV: "test",
+  CRM_RELEASE_PROFILE: "finance-test",
   AUTH_BASE_URL: origin,
   AUTH_KEYRING: JSON.stringify([key]),
   AUTH_REPLAY_KEY: fresh(),
@@ -376,7 +377,7 @@ try {
     const first = await emptyCalendar.newPage();
     await first.goto(origin + "/admin/crm/dispatch");
     await first
-      .getByRole("button", { name: "Schedule visit", exact: true })
+      .getByRole("button", { name: "+ Book Job", exact: true })
       .first()
       .click();
     const dialog = first.getByRole("dialog");
@@ -427,6 +428,48 @@ try {
   });
   assert.equal(foreignOrigin.status(), 403);
   await stop();
+  delete env.CRM_RELEASE_PROFILE;
+  await start();
+  await pageStatus(owner, "/admin/finance", 404);
+  for (const area of ["finance", "items"]) {
+    for (const action of [
+      "list",
+      "pdf",
+      "mock",
+      "processMock",
+      "save",
+      "issuePay",
+    ]) {
+      const denied = await owner.post(origin + "/api/crm", {
+        headers: { origin },
+        data: { area, action },
+      });
+      assert.equal(denied.status(), 403);
+    }
+  }
+  await pageStatus(owner, "/admin/crm/dispatch", 200);
+  const isolated = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    const p = await isolated.newPage();
+    await p.goto(origin + "/admin/crm/dispatch");
+    await p
+      .getByRole("button", { name: "+ Book Job", exact: true })
+      .first()
+      .waitFor();
+    assert.equal(await p.locator('a[href*="finance"]').count(), 0);
+    if (process.env.CRM2_SHOTS)
+      await p.screenshot({ path: "test-results/operations-only.png" });
+  } finally {
+    await isolated.close();
+  }
+  console.log(
+    "PASS operations-only Owner calendar without finance navigation or endpoints",
+  );
+  await stop();
+  env.CRM_RELEASE_PROFILE = "finance-test";
   delete env.CRM_V2;
   await start();
   console.log("PASS v2 guest, technician and origin isolation");

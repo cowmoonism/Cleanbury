@@ -13,4 +13,5 @@ GRANT SELECT ON "FieldTemplate" TO cb_crm;
 REVOKE ALL ON "ReturnInquiry","ContactLog","Callback","WorkAddition","CrmIntent" FROM cb_crm;
 REVOKE ALL ON FUNCTION public.claim_callback() FROM cb_worker;
 REVOKE ALL ON "TeamNote","TeamNoteRevision","FinanceDelivery","InvoiceItemRevision" FROM cb_crm;
+REVOKE ALL ON "DocumentNumber","DocumentAttempt" FROM cb_crm;
 COMMIT;

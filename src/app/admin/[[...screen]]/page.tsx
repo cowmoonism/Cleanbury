@@ -1,3 +1,5 @@
+import { FinanceScope } from "../../../crm/release.tsx";
+import { financeEnabled } from "../../../server/release.ts";
 import { Shell, Home, Lead } from "../../../crm/desk.tsx";
 import { v2 } from "../../../server/crm/operator.ts";
 import { access } from "../../../crm/finance.ts";
@@ -46,6 +48,7 @@ export default async function Screen({
     new?: string;
     customer?: string;
     property?: string;
+    repeat?: string;
     visit?: string;
     job?: string;
     filter?: string;
@@ -103,6 +106,8 @@ export default async function Screen({
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
   if (restricted && user.role !== "OWNER") notFound();
+  const finance = financeEnabled() && access(user.role);
+  if (path === "finance" && !finance) notFound();
   const modern = v2() && user.role === "OWNER";
   if (modern) {
     const [, section, id, extra] = path.split("/");
@@ -121,12 +126,18 @@ export default async function Screen({
       );
     else content = await modulePage();
     return (
-      <Shell path={path} restricted={restricted}>
-        {content}
-      </Shell>
+      <FinanceScope value={finance}>
+        <Shell path={path} restricted={restricted}>
+          {content}
+        </Shell>
+      </FinanceScope>
     );
   }
-  return modulePage();
+  return (
+    <FinanceScope value={finance}>
+      {await modulePage()}
+    </FinanceScope>
+  );
   async function modulePage() {
     if (path === "finance" && access(user.role)) {
       const { item, job, tab, customer, new: compose } = await searchParams;
@@ -176,10 +187,27 @@ export default async function Screen({
         ((plans(user.role) && ["dispatch", "technicians"].includes(area)) ||
           (area === "schedule" && user.role === "TECHNICIAN"))
       ) {
-        const { filter, tech, day, visit, customer, property } =
-          await searchParams;
+        const {
+          filter,
+          tech,
+          day,
+          visit,
+          customer,
+          property,
+          repeat,
+          new: fresh,
+        } = await searchParams;
         return (
           <Dispatch
+            fresh={modern && !restricted && fresh === "yes"}
+            repeat={
+              modern &&
+              !restricted &&
+              typeof repeat === "string" &&
+              /^[a-f0-9-]{36}$/.test(repeat)
+                ? repeat
+                : ""
+            }
             customer={
               typeof customer === "string" && /^[a-f0-9-]{36}$/.test(customer)
                 ? customer
@@ -300,9 +328,7 @@ export default async function Screen({
           <Brand />
           <nav>
             <a href={href}>Overview</a>
-            {!restricted && access(user.role) && (
-              <a href="/admin/finance">Finance</a>
-            )}
+            {!restricted && finance && <a href="/admin/finance">Finance</a>}
             {user.role === "TECHNICIAN" && (
               <a href="/admin/crm/schedule">My schedule</a>
             )}

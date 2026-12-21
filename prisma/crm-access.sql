@@ -33,4 +33,5 @@ GRANT UPDATE (actor,due,note,version,state,operation) ON "Callback" TO cb_crm;
 GRANT UPDATE(decision,evidence,withdrawal,"performedVisit","performedBy","performedAt") ON "WorkAddition" TO cb_crm;
 GRANT INSERT(revision), UPDATE(provisional,revision) ON "Job" TO cb_crm;
 GRANT SELECT,INSERT ON "TeamNote","TeamNoteRevision","FinanceDelivery","InvoiceItemRevision" TO cb_crm;
+GRANT SELECT,INSERT ON "DocumentNumber","DocumentAttempt" TO cb_crm;
 COMMIT;

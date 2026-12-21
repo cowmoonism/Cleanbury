@@ -417,7 +417,26 @@ model PaymentEntry {
   @@index([docId, at])
 }
 
+model DocumentNumber {
+  series String
+  year Int
+  ordinal Int
+
+  @@id([series, year, ordinal])
+}
+
+model DocumentAttempt {
+  deliveryId String @db.Uuid
+  attempt Int
+  state String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  delivery FinanceDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([deliveryId, attempt])
+}
+
 model FinanceDelivery {
+  attempts DocumentAttempt[]
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   docId String @db.Uuid
   version Int

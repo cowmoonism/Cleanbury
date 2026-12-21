@@ -1,6 +1,7 @@
 import { quotedServices } from "../../../server/catalog.ts";
 import { operations, enabled } from "../../../server/crm/operations.ts";
 import { restrictedCRM } from "../../../server/crm/operator.ts";
+import { financeEnabled } from "../../../server/release.ts";
 import { liveAreas } from "../../../server/launch.ts";
 import { earlyResponse } from "../../../server/request-budget.ts";
 import { critical, access } from "../../../crm/finance.ts";
@@ -113,6 +114,8 @@ export async function POST(req: Request) {
         image ||
         session.user.role !== "OWNER")
     )
+      throw Error();
+    if ((area === "finance" || area === "items") && !financeEnabled())
       throw Error();
     if (area === "finance") {
       if (!access(session.user.role)) throw Error();
@@ -270,6 +273,7 @@ export async function POST(req: Request) {
         await import("../../../server/crm/field-storage.ts")
       ).sanitize(req);
     }
+    const started = Date.now();
     const result = await execute(action, file);
     if (
       area === "finance" &&
@@ -291,6 +295,7 @@ export async function POST(req: Request) {
           result.payment as Parameters<
             typeof import("../../../server/crm/pdf.ts").pdf
           >[1],
+          Date.now() - started,
         );
     }
     if (
