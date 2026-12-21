@@ -122,6 +122,19 @@ export async function bookingReview(page, day, crewId) {
   );
   assert.ok(await clearTarget(submit));
   assert.ok(await reachable(rejection));
+  // A repeated rejection inserts the same message again. Both controls
+  // must still clear the bottom navigation once the response is rendered.
+  const retry = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.status() === 400,
+  );
+  await submit.click();
+  await retry;
+  await rejection.waitFor();
+  await page.waitForFunction(
+    () => !document.querySelector("form.booking[inert]"),
+  );
+  assert.ok(await clearTarget(submit));
+  assert.ok(await reachable(rejection));
   await review.check();
   assert.equal(await rejection.count(), 0);
   console.log(

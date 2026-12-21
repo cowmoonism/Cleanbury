@@ -8,7 +8,13 @@ import { useConnectionNotice } from "./unsaved.ts";
 import { caption } from "./field.ts";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
 import { LeadAvailability } from "./lead-availability.tsx";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { BrandImage } from "../brand/image.tsx";
 import type {
   Overview,
@@ -1342,6 +1348,14 @@ function Editor({
 }) {
   const f = d.view.fields!;
   const submission = useRef<HTMLButtonElement>(null);
+  const submitted = useRef(false);
+  // The rejection message changes the form height. Measure only after React
+  // has committed that message and released the form, including on retries.
+  useLayoutEffect(() => {
+    if (!book || s.busy || !submitted.current || !s.message) return;
+    submitted.current = false;
+    submission.current?.scrollIntoView({ block: "center" });
+  }, [book, s.busy, s.message]);
   const [decisions, decide] = useState<Decision[]>(() =>
     d.calls
       .filter((c) => ["Open", "Snoozed"].includes(c.state))
@@ -1520,20 +1534,14 @@ function Editor({
           jump("pricing-issue");
           return;
         }
-        void s
-          .save(book ? "book" : "save", {
-            ...b,
-            version: f.version,
-            ...(book ? { reminders: JSON.stringify(decisions) } : {}),
-            total: String(price.total),
-            quote: JSON.stringify(price.lines.map((l) => l.revision)),
-          })
-          .then(() => {
-            if (book)
-              requestAnimationFrame(() =>
-                submission.current?.scrollIntoView({ block: "center" }),
-              );
-          });
+        submitted.current = book;
+        void s.save(book ? "book" : "save", {
+          ...b,
+          version: f.version,
+          ...(book ? { reminders: JSON.stringify(decisions) } : {}),
+          total: String(price.total),
+          quote: JSON.stringify(price.lines.map((l) => l.revision)),
+        });
       }}
     >
       {book && (
