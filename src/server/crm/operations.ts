@@ -659,8 +659,21 @@ async function change(
     return { ...result, customerId, propertyId };
   }
   const key = id(b.id);
-  const note = (body: string, area: "jobs" | "leads" = "leads") =>
-    mutate(tx, actor, own, area, "note", { id: key, body }, randomUUID());
+  const note = (
+    body: string,
+    area: "jobs" | "leads" = "leads",
+    ...links: string[]
+  ) =>
+    mutate(
+      tx,
+      actor,
+      own,
+      area,
+      "note",
+      { id: key, body },
+      randomUUID(),
+      links,
+    );
   if (a === "changeOrder") {
     fields(
       b,
@@ -960,7 +973,7 @@ async function change(
         },
       },
     });
-    await note("Replaced by " + jobId, "jobs");
+    await note("Replaced by", "jobs", jobId);
     await mutate(
       tx,
       actor,
@@ -969,9 +982,10 @@ async function change(
       "note",
       {
         id: jobId,
-        body: "Customer approved replacement of " + key,
+        body: "Customer approved replacement of",
       },
       randomUUID(),
+      [key],
     );
     for (const v of slots) {
       const [day, time] = local(v.start).split(" ");
@@ -1048,7 +1062,7 @@ async function change(
       },
     });
     await tx.returnInquiry.create({ data: { previous: key, successor } });
-    await note("New qualification · " + successor);
+    await note("New qualification", "leads", successor);
     return { successor };
   }
   if (["propose", "decide", "withdraw", "perform", "close"].includes(a)) {
@@ -1095,7 +1109,7 @@ async function change(
         },
         data: { withdrawal: b.evidence },
       });
-      await note("Customer withdrew · " + b.addition, "jobs");
+      await note("Customer withdrew", "jobs", b.addition);
     } else if (a === "perform") {
       const live = j.visits.filter((v) => v.stage === "IN_PROGRESS");
       check(
@@ -1118,10 +1132,7 @@ async function change(
           performedBy: actor,
         },
       });
-      await note(
-        "Additional work performed · " + b.addition + " · " + live[0].id,
-        "jobs",
-      );
+      await note("Additional work performed", "jobs", b.addition, live[0].id);
     } else if (a === "decide") {
       check(
         ["Approved", "Declined"].includes(b.decision) &&
@@ -1133,7 +1144,7 @@ async function change(
         where: { id: id(b.addition), jobId: key, decision: "Proposed" },
         data: { decision: b.decision, evidence: b.evidence },
       });
-      await note(b.decision + " · " + b.addition, "jobs");
+      await note(b.decision, "jobs", b.addition);
     } else {
       check(["COMPLETED", "CANCELLED"].includes(b.status));
       check(

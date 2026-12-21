@@ -111,6 +111,18 @@ function address(b: Data) {
 function ref(prefix: string) {
   return prefix + "-" + randomBytes(8).toString("hex").toUpperCase();
 }
+// Only server operations supply linked record IDs, never a note request field.
+// Validate prose before appending UUIDs whose digit runs can resemble card numbers.
+export function recordNoteBody(
+  body: string,
+  linkedIds: readonly string[] = [],
+) {
+  noteText(body);
+  const text = [body, ...linkedIds.map(id)].join(" · ");
+  check(text.length <= 2000);
+  return text;
+}
+
 export async function mutate(
   tx: Tx,
   actor: string,
@@ -119,6 +131,7 @@ export async function mutate(
   action: string,
   b: Data,
   correlationId: string,
+  linkedIds: readonly string[] = [],
 ) {
   const audit = async (kind: Entity, target: string, event: string) =>
     tx.activity.create({
@@ -305,7 +318,7 @@ export async function mutate(
   if (action === "note") {
     fields(b, "id body");
     const key = id(b.id);
-    noteText(b.body);
+    const body = recordNoteBody(b.body, linkedIds);
     const found =
       entity === "customers"
         ? await tx.customer.count({ where: { ...where, archivedAt: null } })
@@ -323,7 +336,7 @@ export async function mutate(
     check(found === 1);
     const event = await audit(entity, key, "note");
     await tx.recordNote.create({
-      data: { activityId: event.id, body: b.body },
+      data: { activityId: event.id, body },
     });
     return key;
   }

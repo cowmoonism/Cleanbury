@@ -6,6 +6,7 @@
 
 - Customer profiles now show a unified timeline, internal notes, reminders and the address of the next appointment across properties.
 - Direct Calendar booking and Book Again use current availability, scope, pricing and explicit confirmation. Lead conversion preserves promised follow-ups.
+- Validate server-linked record identifiers separately from user prose. A numeric UUID segment can no longer block recording approved work as performed.
 - The Owner-Operator can review additional work, record partial decisions and actual service dates, submit a report and approve completed work. Scheduling checks reject stale decisions.
 - Separate operational permissions, a read-only recovery profile and on-demand document loading keep billing outside the hosted workflow.
 - Commercial Finance, payment processing, invoices, receipts, financial email and external follow-up automation remain disabled. See [release gates](docs/OPERATIONS_RELEASE_RECORD.md) for deployment status.
