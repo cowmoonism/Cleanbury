@@ -1,5 +1,13 @@
 # Technical debt register
 
+## TD-016 · Equal Owner follow-up
+
+The owner approved equal CRM authority for a second person. Isolated link
+handoff still needs identity verification. No online peer provisioning or
+factor resets. Confirm the reported short session on the affected browser
+using only event times and categories. A transient lookup failure, login URL
+and actual expiration need distinct evidence. Keep existing timeout limits.
+
 ## Operations 2.2 residual risks
 
 The Owner accepts emulation for this narrow release. Physical phones, native app handoffs and user timings still require field validation. Review historical cancellations manually. Unknown authors and actual dates stay unknown. Keep billing disabled pending the separate business and technical gates. Local export and external surveillance depend on the workstation being available.

@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import pg from "pg";
+import { reservePeer } from "../../scripts/reserve-owner.ts";
 import { deliverySuite } from "./delivery.mjs";
 import { initializeWebsite } from "../../scripts/website.ts";
 import { connect as websiteConnection } from "../../src/server/database.ts";
@@ -191,6 +192,7 @@ try {
     /frame-ancestors 'none'/,
   );
   await pageStatus(guest, "/admin", 307);
+  await post(guest, "activity", {}, 401);
   await pageStatus(guest, "/api/auth/sign-up/email", 404);
   await post(guest, "register", {}, 403);
   for (const route of [
@@ -310,6 +312,20 @@ try {
   );
   await pageStatus(owner, "/admin/settings/users", 200);
   await pageStatus(owner, "/admin/settings/security", 200);
+  await query(
+    `UPDATE "Session" SET "createdAt"=now()-interval '7 minutes',
+    "seenAt"=now()-interval '6 minutes' WHERE "userId"=(SELECT id FROM "User" WHERE email=$1)`,
+    [email],
+  );
+  assert.equal(
+    new URL(
+      (await pageStatus(owner, "/admin/login", 307)).headers().location,
+      origin,
+    ).pathname,
+    "/admin",
+  );
+  await post(owner, "activity", {});
+  await post(owner, "activity", {}, 403, "https://example.invalid");
   const issue = async (address, role) =>
     post(owner, "invite", { email: address, password, role });
   const techEmail = "tech@example.invalid";
@@ -663,15 +679,30 @@ try {
   ).rows[0].id;
   const idle = await signIn(changed, 0);
   await query(
+    `UPDATE "Session" SET "seenAt"=now()-interval '28 minutes' WHERE "userId"=$1`,
+    [memberId],
+  );
+  await post(idle, "activity", {});
+  assert.ok(
+    (
+      await query(
+        `SELECT 1 FROM "Session" WHERE "userId"=$1 AND "seenAt" > now()-interval '1 minute'`,
+        [memberId],
+      )
+    ).rowCount,
+  );
+  await query(
     `UPDATE "Session" SET "seenAt"=now()-interval '31 minutes' WHERE "userId"=$1`,
     [memberId],
   );
+  await post(idle, "activity", {}, 401);
   await pageStatus(idle, "/admin", 307);
   const old = await signIn(changed, 1);
   await query(
     `UPDATE "Session" SET "createdAt"=now()-interval '9 hours' WHERE "userId"=$1`,
     [memberId],
   );
+  await post(old, "activity", {}, 401);
   await pageStatus(old, "/admin", 307);
   const active = await signIn(changed, 2);
   const recovery = { email: member };
@@ -947,6 +978,8 @@ try {
   env.TEST_OWNER_SCOPE = "yes";
   env.OWNER_DESK_SCOPE = "manual";
   env.CRM_RELEASE_PROFILE = "operations";
+  env.OWNER_EMAIL = email;
+  env.CO_OWNER_EMAIL = "peer@example.invalid";
   for (const script of [
     "launch",
     "owner-compat",
@@ -1006,6 +1039,100 @@ try {
   await (
     await import("./direct-booking.mjs")
   ).directBooking({ origin, owner: rotated, page: testPage, query });
+  const peer = await client();
+  const peerEmail = env.CO_OWNER_EMAIL;
+  const tokenPeer = fresh();
+  const peerPassword = fresh();
+  const peerInvite = {
+    email: peerEmail,
+    name: "Synthetic Peer",
+    token: tokenPeer,
+    password: peerPassword,
+  };
+  await post(
+    rotated,
+    "invite",
+    { email: peerEmail, password, role: "OWNER" },
+    403,
+  );
+  await query("BEGIN");
+  await query("SELECT pg_advisory_xact_lock(16324057)");
+  await query(
+    'UPDATE "StaffInvite" SET "closedAt"=now() WHERE "closedAt" IS NULL AND "expiresAt"<=now()',
+  );
+  await reservePeer(
+    sql,
+    [email, peerEmail],
+    createHash("sha256").update(tokenPeer).digest("hex"),
+  );
+  await query("COMMIT");
+  await post(
+    peer,
+    "accept",
+    { ...peerInvite, email: "third@example.invalid" },
+    403,
+  );
+  await post(peer, "accept", { ...peerInvite, email }, 403);
+  await post(peer, "accept", peerInvite);
+  await post(peer, "accept", peerInvite, 403);
+  await post(peer, "login", { email: peerEmail, password: peerPassword });
+  await post(peer, "activity", {}, 401);
+  await pageStatus(peer, "/admin/crm/dashboard", 307);
+  const ownFactor = await post(peer, "enroll", { password: peerPassword });
+  assert.ok(ownFactor.secret && ownFactor.secret !== secret);
+  await post(peer, "totp", { code: totp(ownFactor.secret) });
+  const editing = await browser.newPage({
+    storageState: await peer.storageState(),
+  });
+  await editing.clock.install();
+  await editing.goto(origin + "/admin/settings/security");
+  await editing.getByText("Synthetic Peer", { exact: false }).first().waitFor();
+  await editing.waitForLoadState("networkidle");
+  let touches = 0;
+  editing.on("request", (r) => {
+    if (r.url().endsWith("/api/staff/activity")) touches++;
+  });
+  await editing.clock.fastForward(7 * 60000);
+  assert.equal(touches, 0);
+  const liveTouch = editing.waitForResponse(
+    (r) => r.url().endsWith("/api/staff/activity"),
+    { timeout: 8000 },
+  );
+  await editing.keyboard.press("Tab");
+  assert.equal((await liveTouch).status(), 200);
+  await editing.keyboard.press("Tab");
+  assert.equal(touches, 1);
+  await editing.close();
+  for (const user of [rotated, peer]) {
+    await pageStatus(user, "/admin/crm/dashboard", 200);
+    await pageStatus(user, "/admin/settings/users", 404);
+    await pageStatus(user, "/admin/finance", 404);
+    assert.match(
+      await (await pageStatus(user, "/admin/settings/security", 200)).text(),
+      /Synthetic Peer/,
+    );
+    assert.equal(
+      (
+        await user.post(origin + "/api/crm", {
+          headers: { origin },
+          data: { area: "operations", action: "overview" },
+        })
+      ).status(),
+      200,
+    );
+  }
+  await post(peer, "revoke-all", { password: peerPassword });
+  await pageStatus(peer, "/admin", 307);
+  await pageStatus(rotated, "/admin", 200);
+  assert.ok(
+    !log.includes(tokenPeer) &&
+      !log.includes(peerPassword) &&
+      !log.includes(ownFactor.secret),
+  );
+  await peer.dispose();
+  console.log(
+    "PASS two scoped Owners, distinct MFA, independent revocation and no hosted directory or finance",
+  );
   await stop();
   env.CRM_RELEASE_PROFILE = "recovery";
   await query(readFileSync("prisma/recovery-access.sql", "utf8"));

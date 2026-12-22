@@ -1,5 +1,9 @@
 # Development roadmap
 
+Next candidate · two independent Owner accounts sharing Operations access,
+with separate factors, session controls and assignment checks. Expanded
+staff management remains a separate decision.
+
 ## Operations milestone
 
 The Owner authorized the gated Operations rollout. Track its status in [the release record](OPERATIONS_RELEASE_RECORD.md). Keep Finance and marketing analytics separate.

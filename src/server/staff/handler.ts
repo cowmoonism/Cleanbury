@@ -1,5 +1,6 @@
 import "server-only";
 import { staffActions, local } from "../launch.ts";
+import { ownerScope } from "./owners.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import {
@@ -15,6 +16,7 @@ import { directory, isRole, manages } from "./policy.ts";
 
 const changePasswordAction = "password";
 const fields: Record<string, string> = {
+  activity: "",
   login: "email password",
   accept: "email token name password",
   recover: "email",
@@ -248,7 +250,8 @@ export async function handle(req: Request, action: string) {
   try {
     const { db, native, origin, replay } = staff();
     if (
-      (!local(process.env) && !staffActions.includes(action)) ||
+      ((!local(process.env) || ownerScope(process.env)) &&
+        !staffActions.includes(action)) ||
       !Object.hasOwn(fields, action) ||
       req.headers.get("origin") !== origin ||
       req.headers.get("host") !== new URL(origin).host ||
@@ -289,6 +292,13 @@ export async function handle(req: Request, action: string) {
     )
       return deny(429);
     if (b.email) b.email = mailbox(b.email);
+    if (action === "activity") {
+      // Only a verified session can acknowledge foreground interaction.
+      // No form fields, device identifiers or activity logs are collected.
+      const session = await current(req.headers, true).catch(() => undefined);
+      if (session === undefined) return deny(503);
+      return session?.verified ? reply({ ok: true }) : deny(401);
+    }
     const me = await current(req.headers);
     actor = me?.user.id;
     const bucket =

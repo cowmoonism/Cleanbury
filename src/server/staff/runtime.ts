@@ -1,5 +1,6 @@
 import "server-only";
 import { appOrigins, ownerOnly } from "../launch.ts";
+import { ownerAddresses, ownerScope } from "./owners.ts";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -39,6 +40,17 @@ type Mail = {
 };
 export interface Delivery {
   send(mail: Mail): Promise<void>;
+}
+
+function eligibleUser() {
+  return ownerScope(process.env)
+    ? {
+        enabled: true,
+        role: "OWNER" as const,
+        emailVerified: true,
+        email: { in: ownerAddresses(process.env) },
+      }
+    : { enabled: true };
 }
 
 function setup() {
@@ -122,7 +134,7 @@ function setup() {
           async before({ userId }) {
             if (
               !(await db.user.findFirst({
-                where: { id: userId, enabled: true },
+                where: { id: userId, ...eligibleUser() },
                 select: { id: true },
               }))
             )
@@ -185,7 +197,7 @@ export async function invalidate(tx: Tx, userId: string) {
   await tx.verification.deleteMany({ where: { value: userId } });
 }
 
-export async function current(headers: Headers) {
+export async function current(headers: Headers, verifiedOnly = false) {
   const { native, db } = staff();
   const result = await native.api.getSession({
     headers,
@@ -199,13 +211,18 @@ export async function current(headers: Headers) {
     expiresAt: { gt: new Date(now) },
     createdAt: { gt: new Date(now - 28800000) },
     seenAt: { gt: new Date(now - 1800000) },
-    user: { enabled: true },
+    ...(verifiedOnly ? { verifiedAt: { not: null } } : {}),
+    user: {
+      ...eligibleUser(),
+      ...(verifiedOnly ? { twoFactorEnabled: true } : {}),
+    },
   };
   const updated = await db.session.updateMany({
     where,
     data: { seenAt: new Date(now) },
   });
   if (updated.count !== 1) {
+    if (verifiedOnly) return null;
     const expired = await db.session.deleteMany({
       where: { id: result.session.id },
     });
@@ -231,11 +248,6 @@ export async function current(headers: Headers) {
     },
   });
   if (!row) return null;
-  if (
-    ownerOnly(process.env) &&
-    (row.user.role !== "OWNER" || row.user.email !== process.env.OWNER_EMAIL)
-  )
-    return null;
   // Reserve these synthetic accounts for a 72-hour local demonstration.
   if (
     /^field-demo-[a-f0-9]{12}@example\.invalid$/i.test(row.user.email) &&

@@ -26,6 +26,35 @@ import { production } from "../../src/server/origins.ts";
 import { telegram } from "../../src/server/delivery.ts";
 import { requestBudget } from "../../src/server/request-budget.ts";
 import { databaseUrl } from "../../prisma/settings.ts";
+import { ownerAddresses, ownerScope } from "../../src/server/staff/owners.ts";
+test("a second Owner is explicit, distinct and never enables staff administration", () => {
+  const single = {
+    ...env,
+    OWNER_CRM: "enabled",
+    OWNER_EMAIL: "one@example.org",
+  };
+  assert.ok(ownerScope(single));
+  for (const bad of [
+    "",
+    single.OWNER_EMAIL,
+    "two@example.invalid",
+    "two@example.org,three@example.org",
+    "not-an-address",
+  ]) {
+    const options = { ...single, CO_OWNER_EMAIL: bad };
+    assert.deepEqual(ownerAddresses(options), [single.OWNER_EMAIL]);
+    assert.ok(ownerOnly(options));
+  }
+  const both = { ...single, CO_OWNER_EMAIL: "two@example.org" };
+  assert.deepEqual(ownerAddresses(both), [
+    single.OWNER_EMAIL,
+    both.CO_OWNER_EMAIL,
+  ]);
+  assert.throws(() => ownerOnly({ ...both, OWNER_EMAIL: "" }));
+  assert.ok(!portalAllowed("settings/users", true));
+  for (const action of ["invite", "deactivate", "reset-factor", "role"])
+    assert.ok(!staffActions.includes(action));
+});
 const host = "https://cleanbury-live-bench.onrender.com";
 const env = {
   APP_ENV: "production",

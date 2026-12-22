@@ -9,7 +9,7 @@ services:
     branch: main
     autoDeployTrigger: "off"
     buildCommand: >-
-      unset OWNER_DATABASE_URL OWNER_EMAIL OWNER_INVITE_SHA256 &&
+      unset OWNER_DATABASE_URL OWNER_EMAIL CO_OWNER_EMAIL OWNER_INVITE_SHA256 &&
       npm ci --omit=dev --ignore-scripts --strict-peer-deps
     startCommand: >-
       now=$(date +%s) &&

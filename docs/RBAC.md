@@ -1,5 +1,10 @@
 # Active staff permissions and ownership
 
+Pending Operations change · [two equal Owners](AUTHENTICATION.md#two-owner-operations-candidate).
+Both have the same company-wide CRM role. Each must enroll MFA independently.
+The credential, recovery codes, session revocation and assigned field work are
+personal. Neither has hosted staff management, CMS or financial access.
+
 ## Field workflow in development
 
 | Actor | Read visits and private photos | Change execution and submit | Decide report | Publish templates |

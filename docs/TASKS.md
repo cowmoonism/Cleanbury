@@ -1,5 +1,11 @@
 # Actionable tasks
 
+## Equal Owner candidate
+
+Verify both sign-ins and active editing against the restricted grants. Before
+activation obtain the second identity privately and explicit release authorization.
+Confirm independent recovery and rollback with the original account.
+
 ## Operations release
 
 Reconcile the 21-migration baseline with the actual ledger, prove recovery and review scoped privileges before merging. Verify a single delivery and the one-hour window before tagging. Follow [the operating procedure](CRM_OPERATIONS_V220.md).

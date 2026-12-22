@@ -1,5 +1,7 @@
 # Changelog
 
+Pending review · [Two equal CRM Owners](docs/AUTHENTICATION.md#two-owner-operations-candidate) and foreground session handling. No change to the released scope.
+
 ## [2.2.0] - 2026-12-21
 
 **CRM Operations · single Owner release scope**
