@@ -432,18 +432,40 @@ export async function verifyReminders(
         FROM property p WHERE "Lead".id=$1`,
       [other.leadId],
     );
-    assert.equal(
-      (
-        await sql.query(`SELECT state FROM "Callback" WHERE id=$1`, [
-          converted.id,
-        ])
-      ).rows[0].state,
-      "Cancelled",
+    const kept = await sql.query(
+      `
+      SELECT c.state,c."originalDue",c.due,c."customerId"=l."customerId" AS customer,
+        c."propertyId"=l."propertyId" AS site,c.version, o.id AS event
+      FROM "Callback" c JOIN "Lead" l ON l.id=c."leadId"
+      JOIN "OutboxEvent" o ON o."leadId"=l.id AND o.operation=c.operation::text
+      WHERE c.id=$1`,
+      [converted.id],
     );
+    assert.deepEqual(kept.rows, [
+      {
+        state: "Open",
+        originalDue: past,
+        due: past,
+        customer: true,
+        site: true,
+        version: 2,
+        event: converted.event,
+      },
+    ]);
+    assert.equal(await run(mock("success")), true);
     assert.equal(await run(unexpected), false);
-    assert.equal((await state(converted.event)).attempts, 0);
+    assert.equal((await state(converted.event)).attempts, 1);
+    const journal = await sql.query(
+      `SELECT action FROM "CallbackRevision" WHERE "callbackId"=$1 ORDER BY version`,
+      [converted.id],
+    );
+    assert.deepEqual(
+      journal.rows.map((r) => r.action),
+      ["Created", "Linked to customer"],
+    );
+    assert.equal((await state(refusal.event)).attempts, 0);
     console.log(
-      "PASS multiple overdue reminders, simulated midnight and year boundary, EST/EDT, gap and fold rejection, final refusal and conversion suppression",
+      "PASS multiple overdue reminders, simulated midnight and year boundary, EST/EDT, gap and fold rejection, final refusal and exactly one preserved MOCK callback after conversion",
     );
   } finally {
     if (old === undefined) delete process.env.CRM_V2;

@@ -7,6 +7,7 @@ import pg from "pg";
 
 const run = promisify(execFile);
 const origin = "http://127.0.0.1:17848";
+const port = process.env.CB_TEST_PORT === "15432" ? 15432 : 55432;
 const database = "cleanbury_domain_test";
 const options = { timeout: 4000, windowsHide: true, maxBuffer: 16384 };
 const round = (x) => Math.round(x * 100) / 100;
@@ -44,7 +45,7 @@ async function localPostgres() {
   const id = process.env.POSTGRES_CONTAINER;
   if (!id || !/^[a-f0-9]{12,64}$/.test(id)) return null;
   const ports = await docker("port", id, "5432/tcp");
-  return /^127\.0\.0\.1:55432$/m.test(ports) ? id : null;
+  return ports.split(/\r?\n/).includes("127.0.0.1:" + port) ? id : null;
 }
 
 async function postgresUsage(id) {
@@ -167,7 +168,7 @@ export async function probeOperations(owner, webPid) {
     throw Error("Operations probe requires the synthetic staff test harness.");
   const db = new pg.Client({
     host: "127.0.0.1",
-    port: 55432,
+    port,
     user: "cb_crm",
     database,
     options: "-c default_transaction_read_only=on",

@@ -1,5 +1,20 @@
 "use client";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { Pins } from "./timeline.tsx";
+import { ReminderPanel, ConversionReminders } from "./reminder-panel.tsx";
+import { useReminders } from "./release.tsx";
+import type { Decision } from "./reminders.ts";
+import { useFinance } from "./release.tsx";
+import { useConnectionNotice } from "./unsaved.ts";
+import { caption } from "./field.ts";
+import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
+import { LeadAvailability } from "./lead-availability.tsx";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { BrandImage } from "../brand/image.tsx";
 import type {
   Overview,
@@ -87,9 +102,11 @@ export function Shell({
   children: ReactNode;
 }) {
   const [more, show] = useState(false);
+  const finance = useFinance();
   function nav(n: number) {
     const [key, title, d] = links[n],
       href = key.startsWith("/") ? key : root + key;
+    if (!finance && key === "/admin/finance") return null;
     if (
       restricted &&
       [
@@ -176,6 +193,7 @@ export function Shell({
   );
 }
 function useRecord<T>(action: string, id = "") {
+  const connection = useConnectionNotice();
   const [value, set] = useState<T>(),
     [error, fail] = useState<string | InvalidInput>(""),
     [busy, lock] = useState(false),
@@ -185,6 +203,19 @@ function useRecord<T>(action: string, id = "") {
     dirty = useRef(false),
     working = useRef(false),
     contacting = useRef(false);
+  const [revision, reload] = useState(0);
+  useBookingRefresh(
+    !busy && (action === "job" || action === "overview"),
+    () => {
+      if (
+        !dirty.current &&
+        !working.current &&
+        !contacting.current &&
+        !document.querySelector('[data-dirty="true"]')
+      )
+        reload((n) => n + 1);
+    },
+  );
   useEffect(() => {
     let live = true;
     let reading = false;
@@ -231,7 +262,7 @@ function useRecord<T>(action: string, id = "") {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [action, id]);
+  }, [action, id, revision]);
   async function save(a: string, b: Data) {
     if (pending.current) return;
     const data = { id, ...b },
@@ -249,6 +280,7 @@ function useRecord<T>(action: string, id = "") {
         return;
       }
       if (r.jobId) {
+        bookingChanged();
         dirty.current = false;
         working.current = false;
         window.location.assign(
@@ -294,6 +326,30 @@ function useRecord<T>(action: string, id = "") {
     message: error ? (
       <p role="alert">
         {error instanceof InvalidInput ? error.message : error}
+        {typeof error === "string" && id && action !== "overview" && (
+          <>
+            {" "}
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={root + (action === "job" ? "jobs/" : "leads/") + id}
+            >
+              Check saved record in a new tab
+            </a>
+          </>
+        )}
+      </p>
+    ) : connection &&
+      (working.current || contacting.current || dirty.current) ? (
+      <p role="status">
+        {connection}{" "}
+        <a
+          target="_blank"
+          rel="noreferrer"
+          href={root + (action === "job" ? "jobs/" : "leads/") + id}
+        >
+          Check saved record in a new tab
+        </a>
       </p>
     ) : notice ? (
       <p role="status">{notice}</p>
@@ -370,7 +426,13 @@ const visitRank = (stage: string) =>
         ? 5
         : 4;
 const visitLabel = (stage: string) => stage.replaceAll("_", " ").toLowerCase();
-export function Home({ day }: { day: boolean }) {
+export function Home({
+  day,
+  restricted = false,
+}: {
+  day: boolean;
+  restricted?: boolean;
+}) {
   const { value: o, message } = useRecord<Overview>(
       "overview",
       day ? "mine" : "",
@@ -380,6 +442,7 @@ export function Home({ day }: { day: boolean }) {
     date = eastern.slice(0, 10),
     [selected, pick] = useState(0);
   const visits = (o?.visits || []).filter((v) => !day || v.own);
+  const finance = useFinance();
   const ordered = [...visits].sort(
     (a, b) =>
       visitRank(a.stage) - visitRank(b.stage) || a.startsAt - b.startsAt,
@@ -415,7 +478,7 @@ export function Home({ day }: { day: boolean }) {
   const slots = (list: typeof visits) =>
     list.map((v) => ({
       title: v.title,
-      text: v.start + " ET · " + v.text + " · " + v.stage,
+      text: v.start + " ET · " + v.text + " · " + caption(v.stage),
       href: dispatch(v),
     }));
   const queues: [string, ReturnType<typeof slots>][] = o
@@ -442,7 +505,10 @@ export function Home({ day }: { day: boolean }) {
         [
           "Delivery issues",
           o.alerts.map((e) => ({
-            title: e.type,
+            title:
+              e.type === "lead.created"
+                ? "New lead notification"
+                : "Follow-up notification",
             text:
               e.type === "lead.created"
                 ? "Delivery failed"
@@ -554,6 +620,12 @@ export function Home({ day }: { day: boolean }) {
                     </a>
                   </div>
                   <Reach phone={v.phone} address={v.address} />
+                  {!restricted && <Pins visit={v.id} />}
+                  {!restricted && finance && v.stage === "COMPLETED" && (
+                    <a className="primary" href={root + "jobs/" + v.job}>
+                      Review job & billing
+                    </a>
+                  )}
                 </section>
               ))}
             </>
@@ -589,6 +661,7 @@ export function Home({ day }: { day: boolean }) {
                   </a>
                 ))}
               </section>
+              <ReminderPanel />
             </>
           )}
         </>
@@ -598,6 +671,7 @@ export function Home({ day }: { day: boolean }) {
 }
 
 function Scope({ j }: { j: JobInfo }) {
+  const finance = useFinance();
   const q = j.provisional;
   return (
     <>
@@ -636,7 +710,8 @@ function Scope({ j }: { j: JobInfo }) {
                 .filter((a) => a.decision === "Approved" && !a.withdrawal)
                 .reduce((s, a) => s + a.cents, 0),
           )}{" "}
-          including approved additions · No payment recorded here
+          including approved additions · Agreed price only
+          {finance && " · See invoice for payment status"}
         </p>
       )}
       <h3>Completed services</h3>
@@ -654,7 +729,9 @@ function Scope({ j }: { j: JobInfo }) {
       </p>
       {j.visits.map((v) => (
         <a key={v.id} className="item" href={dispatch(v)}>
-          {v.start} ET · {v.stage}
+          Scheduled {v.start} ET · {caption(v.stage)}
+          {v.stage === "COMPLETED" &&
+            " · Service date " + (v.serviceDate || "not recorded")}
         </a>
       ))}
     </>
@@ -674,7 +751,7 @@ function ReplaceScope({
     j.provisional
       ? selectData(
           orderDraft(j.provisional),
-          "custom explanation rates overrides policy materials materialNote",
+          "custom explanation rates overrides policy materials materialNote quantities",
         )
       : {},
   );
@@ -797,14 +874,25 @@ function ReplaceScope({
     </details>
   );
 }
-export function Closeout({ id }: { id: string }) {
+export function Closeout({
+  id,
+  restricted = false,
+}: {
+  id: string;
+  restricted?: boolean;
+}) {
   const {
     value: j,
     message,
     save,
     busy,
     dirty,
+    fail,
   } = useRecord<JobInfo>("job", id);
+  useEffect(() => {
+    if (j && window.location.hash === "#closeout")
+      document.getElementById("closeout")?.scrollIntoView({ block: "center" });
+  }, [j]);
   if (!j) return message;
   const open = ["IN_PROGRESS", "OPEN"].includes(j.stage),
     live = j.visits.find((v) => v.stage === "IN_PROGRESS");
@@ -820,6 +908,12 @@ export function Closeout({ id }: { id: string }) {
   const remaining = j.completed.length !== j.items.length;
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
+      form.closest(".tile")?.querySelector('.price-tools[data-editing="true"]')
+    ) {
+      fail("Save or cancel the service change before continuing.");
+      return;
+    }
+    if (
       await save(a, {
         version: String(j.revision),
         ...(Object.fromEntries(new FormData(form)) as Data),
@@ -833,13 +927,19 @@ export function Closeout({ id }: { id: string }) {
   return (
     <section
       className="tile"
-      onChange={() => {
+      onChange={(e) => {
+        if (e.target.closest(".price-tools[data-editing]")) return;
         dirty.current = true;
       }}
     >
       <h2>Job progress</h2>
       <Scope j={j} />
       {j.provisional && <History q={j.provisional} />}
+      {!restricted && j.stage === "COMPLETED" && (
+        <a className="primary" href={root + "dispatch?repeat=" + id}>
+          Book Again
+        </a>
+      )}
       {j.provisional &&
         ["OPEN", "IN_PROGRESS"].includes(j.stage) &&
         !j.visits.some((v) => ["SUBMITTED", "COMPLETED"].includes(v.stage)) && (
@@ -847,6 +947,12 @@ export function Closeout({ id }: { id: string }) {
             key={"edit" + j.revision}
             job={j}
             jobId={j.id}
+            ready={() =>
+              !dirty.current ||
+              confirm(
+                "Saving a price change will discard other unsaved job edits. Continue?",
+              )
+            }
             done={() => {
               dirty.current = false;
               window.location.reload();
@@ -866,7 +972,10 @@ export function Closeout({ id }: { id: string }) {
           ) : x.performedVisit ? (
             <p>
               Performed ·{" "}
-              {j.visits.find((v) => v.id === x.performedVisit)?.stage}
+              {caption(
+                j.visits.find((v) => v.id === x.performedVisit)?.stage ||
+                  "Visit unavailable",
+              )}
             </p>
           ) : (
             open &&
@@ -962,7 +1071,7 @@ export function Closeout({ id }: { id: string }) {
             <button disabled={busy}>Propose work</button>
           </form>
           <hr />
-          <h3>Job closeout</h3>
+          <h3 id="closeout">Job closeout</h3>
           {openVisit ? (
             <p>
               {openVisit.stage === "SUBMITTED"
@@ -989,7 +1098,7 @@ export function Closeout({ id }: { id: string }) {
                 if (
                   confirm(
                     "Change this job to " +
-                      status +
+                      caption(status) +
                       "? No payment will be recorded.",
                   )
                 )
@@ -1044,6 +1153,7 @@ function Contact({
     [time, setTime] = useState(""),
     [outcome, choose] = useState(outcomes[0]);
   const [refusal, decide] = useState("");
+  const linked = useReminders();
   const version = d.view.fields!.version,
     declined = ["Declined service", "Not interested"].includes(outcome),
     lost = declined && refusal === "Final";
@@ -1161,55 +1271,58 @@ function Contact({
           </div>
         </form>
       )}
-      {d.calls.map((c) => (
-        <div className="item" key={c.id}>
-          <b>
-            {c.late && ["Open", "Snoozed"].includes(c.state)
-              ? "Overdue"
-              : c.state}{" "}
-            · {c.due} ET
-          </b>
-          {c.note}
-          {active && ["Open", "Snoozed"].includes(c.state) && (
-            <>
-              <small>For rescheduling, use the date and time above.</small>
-              <div className="actions">
-                {["Snooze", "Reschedule", "Complete", "Cancel"].map((mode) => (
-                  <button
-                    disabled={s.busy}
-                    key={mode}
-                    onClick={() => {
-                      if (
-                        mode === "Cancel" &&
-                        !confirm(
-                          "Cancel the callback for " +
-                            c.due +
-                            " ET? Other callbacks will stay scheduled.",
-                        )
-                      )
-                        return;
-                      void s.save("callback", {
-                        version,
-                        callback: c.id,
-                        revision: String(c.version),
-                        mode,
-                        day,
-                        time,
-                      });
-                    }}
-                  >
-                    {mode === "Snooze"
-                      ? "Snooze 15 min"
-                      : mode === "Cancel"
-                        ? "Cancel callback"
-                        : mode}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      ))}
+      {!linked &&
+        d.calls.map((c) => (
+          <div className="item" key={c.id}>
+            <b>
+              {c.late && ["Open", "Snoozed"].includes(c.state)
+                ? "Overdue"
+                : c.state}{" "}
+              · {c.due} ET
+            </b>
+            {c.note}
+            {active && ["Open", "Snoozed"].includes(c.state) && (
+              <>
+                <small>For rescheduling, use the date and time above.</small>
+                <div className="actions">
+                  {["Snooze", "Reschedule", "Complete", "Cancel"].map(
+                    (mode) => (
+                      <button
+                        disabled={s.busy}
+                        key={mode}
+                        onClick={() => {
+                          if (
+                            mode === "Cancel" &&
+                            !confirm(
+                              "Cancel the callback for " +
+                                c.due +
+                                " ET? Other callbacks will stay scheduled.",
+                            )
+                          )
+                            return;
+                          void s.save("callback", {
+                            version,
+                            callback: c.id,
+                            revision: String(c.version),
+                            mode,
+                            day,
+                            time,
+                          });
+                        }}
+                      >
+                        {mode === "Snooze"
+                          ? "Snooze 15 min"
+                          : mode === "Cancel"
+                            ? "Cancel callback"
+                            : mode}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        ))}
       {d.contacts.map((c) => (
         <div key={c.id} className="item">
           <strong>{c.outcome}</strong>
@@ -1222,9 +1335,32 @@ function Contact({
     </section>
   );
 }
-function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
+function Editor({
+  s,
+  d,
+  book,
+  restricted = true,
+}: {
+  s: Store;
+  d: Detail;
+  book: boolean;
+  restricted?: boolean;
+}) {
   const f = d.view.fields!;
   const submission = useRef<HTMLButtonElement>(null);
+  const submitted = useRef(false);
+  // The rejection message changes the form height. Measure only after React
+  // has committed that message and released the form, including on retries.
+  useLayoutEffect(() => {
+    if (!book || s.busy || !submitted.current || !s.message) return;
+    submitted.current = false;
+    submission.current?.scrollIntoView({ block: "center" });
+  }, [book, s.busy, s.message]);
+  const [decisions, decide] = useState<Decision[]>(() =>
+    d.calls
+      .filter((c) => ["Open", "Snoozed"].includes(c.state))
+      .map(({ id, version }) => ({ id, version, mode: "Keep" })),
+  );
   const [b, set] = useState<Data>(() => ({
     ...selectData(f, details + " assigneeId"),
     phone: mask(f.phone),
@@ -1267,6 +1403,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
       ...old,
       ...resetRates(k, v, old, d.catalog),
       review: "",
+      ...(["day", "time", "duration", "before", "after", "team"].includes(k)
+        ? { outside: "", outsideReason: "" }
+        : {}),
       ...("street unit city state zip".split(" ").includes(k)
         ? {
             confirmed: "",
@@ -1395,19 +1534,14 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
           jump("pricing-issue");
           return;
         }
-        void s
-          .save(book ? "book" : "save", {
-            ...b,
-            version: f.version,
-            total: String(price.total),
-            quote: JSON.stringify(price.lines.map((l) => l.revision)),
-          })
-          .then(() => {
-            if (book)
-              requestAnimationFrame(() =>
-                submission.current?.scrollIntoView({ block: "center" }),
-              );
-          });
+        submitted.current = book;
+        void s.save(book ? "book" : "save", {
+          ...b,
+          version: f.version,
+          ...(book ? { reminders: JSON.stringify(decisions) } : {}),
+          total: String(price.total),
+          quote: JSON.stringify(price.lines.map((l) => l.revision)),
+        });
       }}
     >
       {book && (
@@ -1433,6 +1567,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
       )}
       <section className="tile">
         <h2>{book ? "Customer" : "Working details"}</h2>
+        {book && !restricted && b.customerId && (
+          <Pins customer={b.customerId} property={b.propertyId || ""} />
+        )}
         <details open={!book}>
           <summary>
             {[b.firstName, b.lastName, b.phone || b.email]
@@ -1557,8 +1694,9 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                           ...b,
                           ...selectData(
                             p as Data,
-                            "street unit city state zip sizeSqFt hvac dryer chimney access",
+                            "street unit city state zip sizeSqFt hvac dryer chimney",
                           ),
+                          access: "",
                           propertyId: p.id,
                           siteVersion: p.version,
                           confirmed: "",
@@ -1622,7 +1760,14 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
             "Other",
           ])}
           {input("sizeSqFt", "Area (sq ft)", "number")}
-          {input("hvac", "HVAC systems", "number")}
+          {b.propertyId && b.hvac && !/^[1-9]\d?$/.test(b.hvac) ? (
+            <p>
+              HVAC count unknown · {b.hvac}. Review the property before applying
+              standard HVAC pricing.
+            </p>
+          ) : (
+            input("hvac", "HVAC systems", "number")
+          )}
           {select("dryer", "Dryer vent", ["Standard", "Nonstandard"])}
         </div>
         <details open={codes.includes("chimney") || codes.includes("camera")}>
@@ -1740,6 +1885,13 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
                 </details>
               </>
             )}
+            {!restricted && (
+              <LeadAvailability
+                b={b}
+                own={d.crew.some((t) => t.self && t.id === b.team)}
+                change={change}
+              />
+            )}
           </section>
           <section className="tile">
             <h2 id="review" tabIndex={-1}>
@@ -1765,6 +1917,14 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
               {price.error ? "Review required" : dollars(price.total)}
             </strong>
             <p>No invoice or payment will be created.</p>
+            <ConversionReminders
+              calls={d.calls}
+              decisions={decisions}
+              change={(rows) => {
+                decide(rows);
+                change("review", "");
+              }}
+            />
             <ApprovalMethod value={b.approvalMethod} change={change} />
             {check(
               "review",
@@ -1780,7 +1940,15 @@ function Editor({ s, d, book }: { s: Store; d: Detail; book: boolean }) {
     </form>
   );
 }
-export function Lead({ id, book }: { id: string; book: boolean }) {
+export function Lead({
+  id,
+  book,
+  restricted = false,
+}: {
+  id: string;
+  book: boolean;
+  restricted?: boolean;
+}) {
   const s = useRecord<Detail>("detail", id),
     d = s.value,
     f = d?.view.fields;
@@ -1817,12 +1985,11 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
       <a href={root + "leads" + (book ? "/" + id : "")}>
         ← {book ? "Lead" : "Leads"}
       </a>
-      <div className="eyebrow">
-        {d.view.title} · {f.status}
-      </div>
+      <div className="eyebrow">Lead · {caption(f.status)}</div>
       <h1>{book ? "Book job" : d.view.subtitle}</h1>
+      {!restricted && book && <Pins lead={id} />}
       {book && active ? (
-        <Editor s={s} d={d} book />
+        <Editor s={s} d={d} book restricted={restricted} />
       ) : (
         <>
           <section className="tile">
@@ -1895,6 +2062,7 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
               )
             )}
           </section>
+          {!restricted && <Pins lead={id} notes />}
           <div className="columns">
             <div>
               <section className="tile">
@@ -1903,7 +2071,9 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
                 {d.view.facts?.map(([k, v]) => (
                   <div className="item" key={k}>
                     <b>{k}</b>
-                    {v || "Not provided"}
+                    {v && k === "Notification"
+                      ? caption(v)
+                      : v || "Not provided"}
                   </div>
                 ))}
               </section>
@@ -1911,11 +2081,12 @@ export function Lead({ id, book }: { id: string; book: boolean }) {
             </div>
             <div>
               <Contact s={s} d={d} booking={booking("Continue to booking")} />
+              <ReminderPanel key={f.version} lead={id} />
               <section className="tile">
                 <h2>Activity</h2>
                 {d.view.history?.map((h, i) => (
                   <div className="item" key={i}>
-                    {h.action} · {h.actor}
+                    {caption(h.action)} · {h.actor}
                     <small>{h.time} UTC</small>
                     {h.note}
                   </div>

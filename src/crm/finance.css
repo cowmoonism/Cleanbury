@@ -68,7 +68,7 @@
   overflow: hidden;
   background: #477464;
   margin: 15px 0 9px;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
 }
 .fin .tiles > div,
 .fin .sum {
@@ -109,7 +109,27 @@
   border-radius: 12px;
   margin-bottom: 15px;
 }
-.fin .split > div:last-child button {
+.fin .document-layout {
+  grid-template-areas: "body actions" "body history";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  column-gap: 20px;
+  row-gap: 0;
+}
+.fin .document-body {
+  grid-area: body;
+}
+.fin .document-history {
+  grid-area: history;
+}
+.fin .document-actions {
+  grid-area: actions;
+}
+.fin .document-actions .sum {
+  margin-top: 10px;
+}
+.fin .document-actions > button,
+.fin .document-actions details > button {
   width: 100%;
   margin: 4px 0;
 }
@@ -117,7 +137,7 @@
   align-items: end;
   margin: 20px 0;
   gap: 10px;
-  grid-template-columns: 1.4fr repeat(4, minmax(135px, 1fr)) auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
 }
 .fin .switch {
   gap: 6px;
@@ -139,6 +159,95 @@
 .fin button[aria-pressed="false"] {
   background: #edf3e9;
   color: #174e37;
+}
+.fin .button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.fin .button:not(.quiet) {
+  background: #12523c;
+  color: white;
+}
+.fin .composer .tools {
+  margin: 12px 0;
+  align-items: flex-end;
+}
+.fin .composer fieldset {
+  margin: 16px 0;
+}
+.fin .composer .quantity-price {
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+}
+.fin .tools > * {
+  max-width: 100%;
+  min-width: 0;
+}
+#crm2 .fin .composer .tools button:has(small),
+.fin .composer .tools button:has(small) {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  text-align: left;
+}
+.fin .composer .tools button:has(small) small {
+  color: inherit;
+}
+.fin .document-layout details > summary,
+.fin .composer details > summary {
+  min-height: 44px;
+  padding-block: 11px;
+}
+.fin .composer .review {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+}
+.fin .sticky-total {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border: 1px solid #a3c88b;
+  border-radius: 16px;
+  padding: 10px 18px;
+  background: #e3f7c0;
+  color: #153f37;
+  box-shadow: 0 -4px 20px #13382018;
+}
+.fin .sticky-total .tools,
+.fin .sticky-total .bar {
+  margin: 0;
+}
+.fin .sticky-total strong {
+  font-size: 20px;
+}
+.fin dialog {
+  border: 0;
+  background: white;
+  width: min(100%, 820px);
+  max-height: 100dvh;
+  color: #143d32;
+  border-radius: 16px;
+}
+.fin dialog::backdrop {
+  background: #f3f8f4;
+}
+.fin .customer-document {
+  padding: clamp(4px, 3vw, 36px);
+}
+.fin input,
+.fin select,
+.fin textarea,
+.fin fieldset,
+.fin legend,
+.fin .grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.fin .composer input,
+.fin .composer select,
+.fin .composer textarea {
+  scroll-margin-bottom: 170px;
 }
 .fin .quiet:hover,
 .fin button[aria-pressed="false"]:hover {
@@ -231,9 +340,6 @@
   grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
 }
 @media (max-width: 1090px) {
-  .fin .tiles > div:last-child {
-    grid-column: span 2;
-  }
   .fin.compact .tiles > div:last-child {
     grid-column: auto;
   }
@@ -245,8 +351,29 @@
   }
 }
 @media (max-width: 810px) {
+  .fin .composer .review {
+    position: static;
+  }
+  .fin .composer .tools,
+  .fin .composer .bar {
+    gap: 7px;
+  }
+  .fin .sticky-total {
+    padding: 10px;
+  }
+  .fin .composer button {
+    padding: 10px 12px;
+  }
   .fin .split {
     grid-template-columns: 100%;
+  }
+  .fin .document-layout {
+    grid-template-areas: "actions" "body" "history";
+    grid-template-rows: auto;
+  }
+  .fin .document-actions,
+  .fin .document-history {
+    margin: 0;
   }
   .fin .tiles,
   .fin .filters,
@@ -287,4 +414,77 @@
   .fin .tiles > div {
     padding: 15px 12px;
   }
+}
+
+@media (max-width: 960px) {
+  #crm2 .fin .sticky-total {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  #crm2 .fin .composer :is(input, textarea, select, button) {
+    scroll-margin-bottom: calc(220px + env(safe-area-inset-bottom));
+  }
+}
+
+.fin .entry[id] {
+  scroll-margin-block: 80px;
+}
+.fin .entry:target {
+  scroll-margin-top: 80px;
+  outline: 3px solid #31724a;
+  padding: 12px;
+}
+.fin .document-reference {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.fin .sum[data-payment="REFUNDED IN FULL"] {
+  background: #ffe9dc;
+  color: #73330d;
+  border-left: 6px solid #a74612;
+}
+.fin .sum[data-payment="PARTIALLY REFUNDED"] {
+  background: #fff2c6;
+  color: #643500;
+  border-left: 5px dashed #885109;
+}
+.fin .sum[data-payment="REVERSED"] {
+  background: #eee6ff;
+  color: #513578;
+  border-left: 6px double #513578;
+}
+.fin [data-invoice="VOID"] {
+  background: #f1eef2;
+  color: #4a3949;
+  border: 3px double #704c64;
+  padding: 12px;
+}
+.fin .pdf-controls {
+  width: 100%;
+  min-width: 0;
+}
+.fin .pdf-feedback {
+  scroll-margin-block: 110px 160px;
+  margin: 10px 0;
+  padding: 12px;
+  background: #f0f6ef;
+  border-radius: 10px;
+}
+.fin .pdf-feedback[role="alert"] {
+  background: #ffede6;
+  color: #762509;
+  border-left: 4px solid #ae4726;
+}
+.fin .pdf-feedback:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.fin .pdf-feedback button {
+  margin-left: 6px;
+}
+.fin .pdf-controls .tools {
+  gap: 8px;
 }

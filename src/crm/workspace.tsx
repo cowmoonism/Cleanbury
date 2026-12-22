@@ -1,10 +1,17 @@
 "use client";
 import { Closeout } from "./desk.tsx";
+import { useBookingRefresh } from "./booking-refresh.ts";
+import { Pins } from "./timeline.tsx";
+import { ReminderPanel } from "./reminder-panel.tsx";
+import { Cards, Profile, Related, RecordLink } from "./customer.tsx";
+import { useFinance } from "./release.tsx";
+import { useConnectionNotice, useUnsaved } from "./unsaved.ts";
 import dynamic from "next/dynamic";
 // Both entry points must cross a client boundary for separate browser chunks.
 export const Finance = dynamic(() =>
   import("./financial.tsx").then((m) => m.Finance),
 );
+const JobBill = dynamic(() => import("./financial.tsx").then((m) => m.JobBill));
 const Ledger = dynamic(() => import("./financial.tsx").then((m) => m.Ledger));
 import { access } from "./finance.ts";
 import { BrandImage } from "../brand/image.tsx";
@@ -17,6 +24,8 @@ import {
 } from "react";
 import {
   labels,
+  readable,
+  displayText,
   areas,
   allowed,
   transitions,
@@ -118,9 +127,18 @@ async function request(payload: Data): Promise<View & { id?: string }> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
-  });
-  const result = await r.json();
-  if (!r.ok) throw new Error(result.error || "Service unavailable.");
+  }).catch(() => null);
+  const result = await r?.json().catch(() => null);
+  if (!r || !result)
+    throw new Error(
+      "Connection lost. Check the record in another tab before trying again.",
+    );
+  if (!r.ok)
+    throw new Error(
+      r.status === 403
+        ? "Check your access or sign in again. Your changes are still here."
+        : displayText(result.error || "Service unavailable."),
+    );
   return result;
 }
 function Editor({
@@ -139,6 +157,14 @@ function Editor({
   done: (id: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const connection = useConnectionNotice();
+  const saved = useUnsaved(dirty);
+  function discard() {
+    if (dirty && !confirm("Discard your unsaved changes?")) return;
+    saved();
+    close();
+  }
   const initial = view.fields || {};
   const [options, setOptions] = useState<View>(),
     [error, setError] = useState(""),
@@ -200,6 +226,7 @@ function Editor({
         <input
           type={type}
           name={name}
+          aria-describedby={name === "hvac" ? "system-hint" : undefined}
           required={required}
           defaultValue={initial[name] || ""}
           maxLength={max}
@@ -212,7 +239,10 @@ function Editor({
     if (busy) return;
     const form = new FormData(e.currentTarget);
     const body = Object.fromEntries(form) as Data;
-    if ((area === "leads" || area === "properties") && id)
+    if (
+      (area === "leads" || area === "properties" || area === "customers") &&
+      id
+    )
       body.version = initial.version;
     if (job) {
       const pending = "cleanbury.job.intent";
@@ -227,6 +257,7 @@ function Editor({
     try {
       const r = await request({ ...body, area, action: mode });
       if (job) sessionStorage.removeItem("cleanbury.job.intent");
+      saved();
       done(r.id!);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -239,7 +270,7 @@ function Editor({
       aria-labelledby="editor-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) close();
+        if (!busy) discard();
       }}
     >
       <div className="editor-head">
@@ -254,7 +285,7 @@ function Editor({
           disabled={busy}
           aria-label="Close dialog"
           className="plain"
-          onClick={close}
+          onClick={discard}
         >
           ×
         </button>
@@ -262,11 +293,17 @@ function Editor({
       {!options ? (
         <p role="status">{error || "Loading options…"}</p>
       ) : (
-        <form onSubmit={submit} method="post">
+        <form
+          inert={busy}
+          onSubmit={submit}
+          onChange={() => setDirty(true)}
+          method="post"
+          aria-busy={busy}
+        >
           {(convert || area === "properties" || job) && (
             <>
-              {mode !== "edit" && (
-                <div className="pair">
+              {mode !== "edit" && !initial.customerId && (
+                <div className="pair cb-find">
                   <label>
                     Find existing customer
                     <input
@@ -293,7 +330,7 @@ function Editor({
                   </button>
                 </div>
               )}
-              {mode === "edit" ? (
+              {mode === "edit" || !!initial.customerId ? (
                 <input type="hidden" name="customerId" value={customer} />
               ) : (
                 <Select
@@ -411,6 +448,10 @@ function Editor({
                 <>
                   {input("sizeSqFt", "Size (sq ft)", "number")}
                   {input("hvac", "HVAC details", "text", false, 300)}
+                  <small id="system-hint">
+                    Enter the number of HVAC systems for standard pricing, for
+                    example 1. Other details require an individual quote.
+                  </small>
                   {input("dryer", "Dryer vent", "text", false, 300)}
                   {input(
                     "chimney",
@@ -475,7 +516,13 @@ function Editor({
               </label>
             </>
           )}
+          {dirty && <p role="status">{connection || "Unsaved changes"}</p>}
           {error && <p role="alert">{error}</p>}
+          {(error || (dirty && connection)) && (
+            <a href={link(area, id)} target="_blank" rel="noreferrer">
+              Check saved records in a new tab
+            </a>
+          )}
           {job && error && (
             <button
               type="button"
@@ -486,6 +533,7 @@ function Editor({
                   )
                 ) {
                   sessionStorage.removeItem("cleanbury.job.intent");
+                  saved();
                   close();
                 }
               }}
@@ -507,7 +555,7 @@ function Editor({
               type="button"
               disabled={busy}
               className="plain"
-              onClick={close}
+              onClick={discard}
             >
               Cancel
             </button>
@@ -550,6 +598,16 @@ export function Workspace({
     [busy, setBusy] = useState(false),
     [success, setSuccess] = useState("");
   const dashboard = area === "dashboard";
+  const finance = useFinance() && !restricted;
+  const booking = modern && !restricted && role === "OWNER";
+  const [compose, addNote] = useState(0);
+  const profile = area === "customers" && !restricted && !!id;
+  useBookingRefresh(
+    !busy &&
+      !mode &&
+      ["dashboard", "customers", "jobs", "properties"].includes(area),
+    () => reload((v) => v + 1),
+  );
   useEffect(() => {
     let live = true;
     request({ area, id, action: "read", ...query })
@@ -577,13 +635,20 @@ export function Workspace({
       location.assign(link(area, key));
       return;
     }
-    setView(undefined);
+    if (!id) setView(undefined);
     setMode("");
     setError("");
     setSuccess("Changes saved.");
     reload((v) => v + 1);
   }
   async function act(action: string, data: Data = {}, prompt?: string) {
+    if (
+      action === "archive" &&
+      document.querySelector('.cb-notes[data-dirty="true"]')
+    ) {
+      setError("Save or discard the unfinished note before archiving.");
+      return;
+    }
     if (busy || (prompt && !confirm(prompt))) return;
     setBusy(true);
     setError("");
@@ -615,7 +680,8 @@ export function Workspace({
               {singular[e.area]} · {text(e.action)}
             </a>
             <small>
-              {e.actor} · {e.time.slice(0, 16).replace("T", " ")} UTC
+              {displayText(e.actor)} · {e.time.slice(0, 16).replace("T", " ")}{" "}
+              UTC
             </small>
             {e.note && <p>{e.note}</p>}
           </div>
@@ -642,7 +708,14 @@ export function Workspace({
               <tr key={r.id}>
                 {r.cells.map((c, i) => (
                   <td key={i} data-label={view.columns?.[i]}>
-                    {i === 0 && area !== "catalog" ? (
+                    {area !== "catalog" &&
+                    (i === 0 ||
+                      (i === 1 &&
+                        (dashboard ||
+                          area === "leads" ||
+                          area === "jobs" ||
+                          area === "properties")) ||
+                      (area === "jobs" && i === 3)) ? (
                       <a href={link(dashboard ? "leads" : area, r.id)}>{c}</a>
                     ) : (
                       c
@@ -674,7 +747,7 @@ export function Workspace({
         </a>
         <nav aria-label="CRM">
           <a href="/admin/crm/dispatch">Dispatch Center</a>
-          {!restricted && access(role) && <a href="/admin/finance">Finance</a>}
+          {finance && access(role) && <a href="/admin/finance">Finance</a>}
           {!restricted &&
             ["OWNER", "ADMINISTRATOR", "MANAGER"].includes(role) && (
               <a href="/admin/field">Manager review</a>
@@ -722,9 +795,18 @@ export function Workspace({
           <div className="titlebar">
             <div>
               <span className="kicker">Cleanbury operations</span>
-              <h1>{view?.title || labels[area]}</h1>
+              <h1>
+                {area === "notifications" && id
+                  ? "Delivery details"
+                  : view?.title || labels[area]}
+              </h1>
               {view?.subtitle && <p>{view.subtitle}</p>}
-              {f.status && status(f.status)}
+              {f.status && !profile && status(f.status)}
+              {finance &&
+                role === "OWNER" &&
+                area === "jobs" &&
+                id &&
+                f.status === "COMPLETED" && <JobBill key={id} job={id} />}
               {area === "jobs" &&
                 id &&
                 ["OPEN", "IN_PROGRESS"].includes(f.status) && (
@@ -742,6 +824,10 @@ export function Workspace({
               (dashboard ? (
                 <a className="primary" href={link("leads")}>
                   Open lead inbox →
+                </a>
+              ) : area === "jobs" && booking ? (
+                <a className="primary" href="/admin/crm/dispatch?new=yes">
+                  + Book Job
                 </a>
               ) : (
                 <button onClick={() => setMode("create")}>
@@ -774,7 +860,34 @@ export function Workspace({
           {!view && !error && <p role="status">Loading workspace…</p>}
           {view && (
             <>
-              {modern && area === "jobs" && id && <Closeout id={id} />}
+              {profile && view.summaries?.length && (
+                <Profile
+                  view={view}
+                  role={role}
+                  booking={booking}
+                  onNote={() => addNote((v) => v + 1)}
+                  property={() => setMode("property")}
+                />
+              )}
+              {dashboard && <ReminderPanel />}
+              {id &&
+                ["jobs", "leads", "customers", "properties"].includes(area) && (
+                  <ReminderPanel {...{ [singular[area]]: id }} />
+                )}
+              {!restricted &&
+                id &&
+                ["jobs", "leads", "customers", "properties"].includes(area) && (
+                  <Pins
+                    notes
+                    compose={compose}
+                    onSaved={profile ? () => reload((v) => v + 1) : undefined}
+                    profile={profile ? view : undefined}
+                    {...{ [singular[area]]: id }}
+                  />
+                )}
+              {modern && area === "jobs" && id && (
+                <Closeout id={id} restricted={restricted} />
+              )}
               {dashboard && (
                 <>
                   <div className="metrics">
@@ -825,11 +938,34 @@ export function Workspace({
                         Filter
                         <select name="filter" defaultValue={query.filter}>
                           <option value="">All {area}</option>
+                          {area === "customers" && !restricted && (
+                            <>
+                              <option value="NEW">
+                                No completed service yet
+                              </option>
+                              <option value="UPCOMING_VISITS">
+                                Upcoming visits
+                              </option>
+                              {allowed(role, "jobs") && (
+                                <option value="OPEN_JOBS">Open jobs</option>
+                              )}
+                              {finance && role === "OWNER" && (
+                                <option value="BALANCE_DUE">
+                                  Outstanding balances
+                                </option>
+                              )}
+                              <option value="FOLLOW_UP">
+                                Follow-up required
+                              </option>
+                            </>
+                          )}
                           {filters[area]?.map((s) => (
                             <option key={s} value={s}>
                               {s === "FOLLOW_UP"
                                 ? "Awaiting follow-up"
-                                : s.replaceAll("_", " ")}
+                                : area === "properties"
+                                  ? s
+                                  : readable(s)}
                             </option>
                           ))}
                         </select>
@@ -838,7 +974,11 @@ export function Workspace({
                       <a href={link(area)}>Reset</a>
                     </form>
                   )}
-                  {table}
+                  {view.summaries?.length ? (
+                    <Cards view={view} role={role} />
+                  ) : (
+                    table
+                  )}
                   {view.total !== undefined && (
                     <div className="pages">
                       <span>
@@ -867,13 +1007,21 @@ export function Workspace({
                 </section>
               )}
               {id && (
-                <div className="detail-layout">
-                  {!restricted &&
+                <div className={profile ? "cb-linked" : "detail-layout"}>
+                  {finance &&
+                    !profile &&
                     access(role) &&
                     ["jobs", "customers"].includes(area) && (
                       <div style={{ gridColumn: "1 / -1", minWidth: 0 }}>
                         <Ledger
                           key={id}
+                          initial={
+                            role === "OWNER" &&
+                            area === "jobs" &&
+                            f.status === "COMPLETED"
+                              ? "Invoices"
+                              : ""
+                          }
                           compact
                           role={role}
                           job={area === "jobs" ? id : ""}
@@ -929,52 +1077,83 @@ export function Workspace({
                           )}
                         </Card>
                       )}
-                    <Card
-                      title={
-                        area === "leads"
-                          ? "Original submission"
-                          : "Record details"
-                      }
-                    >
-                      <dl>
-                        {view.facts?.map(([k, v]) => (
-                          <div key={k}>
-                            <dt>{k}</dt>
-                            <dd>{v || "Not provided"}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {view.prices && (
-                        <>
-                          <h3>Service snapshots</h3>
-                          {view.prices.map((p) => (
-                            <p key={p.name}>
-                              {p.name} · {p.price}
-                              <small>Revision {p.version} · USD</small>
-                            </p>
-                          ))}
-                          <small>
-                            Catalog references only. No accepted charge or
-                            payment is recorded.
-                          </small>
-                        </>
-                      )}
-                    </Card>
-                    <Card title="Related records">
-                      {view.related?.length ? (
-                        view.related.map((r) => (
-                          <a
-                            key={r.id}
-                            className="related"
-                            href={link(r.area, r.id)}
-                          >
-                            {singular[r.area]} · {r.label} ↗
-                          </a>
-                        ))
-                      ) : (
-                        <p>No linked records.</p>
-                      )}
-                    </Card>
+                    {!profile && (
+                      <Card
+                        title={
+                          area === "leads"
+                            ? "Original submission"
+                            : "Record details"
+                        }
+                      >
+                        <dl>
+                          {view.facts
+                            ?.filter(
+                              ([k]) =>
+                                area !== "notifications" ||
+                                k !== "Notification",
+                            )
+                            .map(([k, v]) => (
+                              <div key={k}>
+                                <dt>{k}</dt>
+                                <dd>
+                                  {k === "Notification" ||
+                                  k === "Failure category"
+                                    ? readable(v)
+                                    : k === "Event" &&
+                                        v.startsWith("lead.created")
+                                      ? "New website lead"
+                                      : v || "Not provided"}
+                                </dd>
+                              </div>
+                            ))}
+                        </dl>
+                        {view.prices && (
+                          <>
+                            <h3>Service snapshots</h3>
+                            {view.prices.map((p) => (
+                              <p key={p.name}>
+                                {p.name} · {p.price}
+                                <small>Revision {p.version} · USD</small>
+                              </p>
+                            ))}
+                            <small>
+                              Original catalog prices. See the job agreement for
+                              pricing.
+                            </small>
+                          </>
+                        )}
+                      </Card>
+                    )}
+                    {profile ? (
+                      <Related
+                        view={view}
+                        booking={booking && f.status === "ACTIVE"}
+                      />
+                    ) : (
+                      <Card title="Related records">
+                        {view.related?.length ? (
+                          view.related.map((r) =>
+                            area === "properties" && !restricted ? (
+                              <RecordLink
+                                key={r.id}
+                                record={r}
+                                booking={booking && f.status === "ACTIVE"}
+                              />
+                            ) : (
+                              <a
+                                key={r.id}
+                                className="related"
+                                href={link(r.area, r.id)}
+                              >
+                                {singular[r.area]} · {r.label} ↗
+                              </a>
+                            ),
+                          )
+                        ) : (
+                          <p>No linked records.</p>
+                        )}
+                      </Card>
+                    )}
                     {area === "notifications" && f.retry === "yes" && (
                       <Card title="Delivery recovery">
                         <p>
@@ -995,27 +1174,29 @@ export function Workspace({
                         </button>
                       </Card>
                     )}
-                    {area !== "notifications" && f.status !== "ARCHIVED" && (
-                      <Card title="Operational notes">
-                        <form
-                          method="post"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void act("note", {
-                              body: String(
-                                new FormData(e.currentTarget).get("body"),
-                              ),
-                            });
-                          }}
-                        >
-                          <label>
-                            Add a note
-                            <textarea name="body" required maxLength={2000} />
-                          </label>
-                          <button disabled={busy}>Save note</button>
-                        </form>
-                      </Card>
-                    )}
+                    {restricted &&
+                      area !== "notifications" &&
+                      f.status !== "ARCHIVED" && (
+                        <Card title="Operational notes">
+                          <form
+                            method="post"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void act("note", {
+                                body: String(
+                                  new FormData(e.currentTarget).get("body"),
+                                ),
+                              });
+                            }}
+                          >
+                            <label>
+                              Add a note
+                              <textarea name="body" required maxLength={2000} />
+                            </label>
+                            <button disabled={busy}>Save note</button>
+                          </form>
+                        </Card>
+                      )}
                   </div>
                   <div>
                     {!(modern && area === "jobs") &&
@@ -1105,7 +1286,23 @@ export function Workspace({
                           </form>
                         </Card>
                       )}
-                    {history}
+                    {!profile && history}
+                    {profile &&
+                      f.status === "ARCHIVED" &&
+                      ["OWNER", "ADMINISTRATOR"].includes(role) && (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            act(
+                              "restore",
+                              { version: f.version },
+                              "Restore this customer for new work?",
+                            )
+                          }
+                        >
+                          Restore customer
+                        </button>
+                      )}
                     {area === "customers" &&
                       f.status === "ACTIVE" &&
                       ["OWNER", "ADMINISTRATOR"].includes(role) && (
@@ -1128,7 +1325,17 @@ export function Workspace({
               )}
             </>
           )}
-          {mode && view && (
+          {mode === "property" && profile && (
+            <Editor
+              area="properties"
+              id=""
+              mode="create"
+              view={{ title: "Property", fields: { customerId: id } }}
+              close={() => setMode("")}
+              done={() => saved(id)}
+            />
+          )}
+          {mode && mode !== "property" && view && (
             <Editor
               area={area}
               id={id}

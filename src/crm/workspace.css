@@ -353,6 +353,23 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.crm .pair.cb-find {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.crm .cb-find button {
+  justify-content: center;
+}
+.crm .titlebar > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.crm :is(.cb-linked, .cb-profile, .cb-preview) {
+  overflow-wrap: anywhere;
+}
+.crm .work :is(a, button, select, input, textarea) {
+  scroll-margin-block: 88px;
+}
 .crm fieldset {
   border: 1px solid var(--line);
   padding: 12px;
@@ -449,7 +466,8 @@
   }
 }
 @media (max-width: 520px) {
-  .crm .pair {
+  .crm .pair,
+  .crm .pair.cb-find {
     grid-template-columns: 1fr;
   }
   .crm .account {
@@ -466,5 +484,46 @@
   }
   .crm .filters label {
     width: 100%;
+  }
+}
+@media (max-width: 960px) {
+  :is(.crm, #crm2) .scroll[aria-label="Records"] :is(table, tbody, tr) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] tr {
+    padding: 12px 0;
+    border-bottom: 1px solid #aac4b7;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td {
+    display: grid;
+    grid-template-columns: minmax(70px, 34%) minmax(0, 1fr);
+    gap: 6px;
+    padding: 6px 8px;
+    white-space: normal;
+    width: auto;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td:before {
+    content: attr(data-label);
+    color: #476057;
+    font-size: 13px;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  :is(.crm, #crm2) .scroll[aria-label="Records"] td .state {
+    white-space: normal;
   }
 }

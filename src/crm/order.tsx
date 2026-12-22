@@ -1,16 +1,20 @@
 "use client";
+import { local } from "./time.ts";
 import { useRef, useState } from "react";
+import { useUnsaved } from "./unsaved.ts";
 import type { JobInfo } from "../server/crm/operations.ts";
 import {
   approvalMethods,
   preliminary,
+  partialPrice,
+  independentAdditions,
   parseRates,
   dollars,
   selectData,
   type Offer,
   type Quote,
 } from "./operations.ts";
-import type { Data } from "./shared.ts";
+import { displayText, readable, type Data } from "./shared.ts";
 import { discounts } from "./finance.ts";
 import { api } from "./order-api.ts";
 import "./order.css";
@@ -22,7 +26,13 @@ const active = (j: JobInfo) =>
   j.visits.filter((v) => !["CANCELLED", "NO_SHOW"].includes(v.stage));
 function summary(q: Calc) {
   return q.lines
-    .map((x) => x.name + " · " + (x.agreed ? dollars(x.agreed) : "Individual"))
+    .map(
+      (x) =>
+        (x.quantity > 1 ? x.quantity + " × " : "") +
+        x.name +
+        " · " +
+        (x.agreed ? dollars(x.agreed) : "Individual"),
+    )
     .join(" / ");
 }
 export function ApprovalMethod({
@@ -60,6 +70,7 @@ export function Pricing({ b, p, change }: { b: Data; p: Calc; change: Edit }) {
   const duct = codes.some((c) => c === "duct" || c === "residential-duct");
   const suggest =
     duct &&
+    p.lines.every((x) => x.quantity === 1) &&
     codes.includes("dryer") &&
     b.kind === "Residential" &&
     Number(b.sizeSqFt) > 0 &&
@@ -122,7 +133,8 @@ export function Pricing({ b, p, change }: { b: Data; p: Calc; change: Edit }) {
           {["PLUS_PARTS", "PARTS_LABOR"].includes(l.kind)
             ? "Labor"
             : "Individual price"}{" "}
-          (USD){l.cents ? " · from " + dollars(l.cents) : ""}
+          (USD{l.quantity > 1 ? " per unit" : ""})
+          {l.cents ? " · from " + dollars(l.cents) : ""}
           <input
             required
             name={manual.length === 1 ? "custom" : "line-" + l.code}
@@ -246,6 +258,49 @@ function Difference({ q, p, extra }: { q: Calc; p: Calc; extra: number }) {
     </div>
   );
 }
+function PartialSummary({
+  before,
+  proposal,
+  accepted,
+  extra,
+}: {
+  before: Quote;
+  proposal: Calc;
+  accepted: Calc;
+  extra: number;
+}) {
+  const additions = independentAdditions(before, proposal);
+  const chosen = (code: string) => accepted.lines.some((l) => l.code === code);
+  const list = (items: Calc["lines"]) =>
+    items.map((l) => l.name + " · " + dollars(l.agreed)).join(", ");
+  return (
+    <div className="price-summary">
+      <p>
+        Original total <b>{dollars(before.total + extra)}</b>
+      </p>
+      <p>Proposed additional work · {list(additions)}</p>
+      <p>Accepted items · {list(additions.filter((l) => chosen(l.code)))}</p>
+      <p>Declined items · {list(additions.filter((l) => !chosen(l.code)))}</p>
+      <p>
+        Additional amount <b>{dollars(accepted.total - before.total)}</b>
+      </p>
+      <h3>New approved total {dollars(accepted.total + extra)}</h3>
+    </div>
+  );
+}
+function historicalAuthor(record: { actorName?: string; actorRole?: string }) {
+  return record.actorName
+    ? displayText(record.actorName) +
+        (record.actorRole ? " · " + readable(record.actorRole) : "")
+    : "Author not recorded";
+}
+function decisionTime(at?: string) {
+  if (!at) return "";
+  const time = new Date(at);
+  return Number.isFinite(time.getTime())
+    ? local(time) + " ET"
+    : "Time not recorded";
+}
 export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
   return (
     <details className="price-tools">
@@ -259,24 +314,35 @@ export function History({ q }: { q: NonNullable<JobInfo["provisional"]> }) {
       )}
       {q.approved && (
         <p>
-          {q.approved.method} · {q.approved.at} · {q.approved.actor}
+          {q.approved.method} · {decisionTime(q.approved.at)} ·{" "}
+          {historicalAuthor(q.approved)}
         </p>
       )}
       {q.history?.map((h, i) => (
         <details key={i}>
           <summary>
-            {h.decision} · {h.at}
+            {h.decision} · {decisionTime(h.at)}
           </summary>
           <p>
             Previous · {summary(h.before)} · {h.before.explanation}{" "}
             {h.before.materialNote}
           </p>
           <p>
-            {h.before.approved?.at} {h.before.approved?.method}
+            {decisionTime(h.before.approved?.at)} {h.before.approved?.method}
           </p>
-          <Difference q={h.before} p={h.proposed} extra={h.extras} />
+          {h.accepted ? (
+            <PartialSummary
+              before={h.before}
+              proposal={h.proposed}
+              accepted={h.accepted}
+              extra={h.extras}
+            />
+          ) : (
+            <Difference q={h.before} p={h.proposed} extra={h.extras} />
+          )}
           <p>
-            {h.reason} · {h.proposed.explanation} · {h.method} · {h.actor}
+            {h.reason} · {h.proposed.explanation} · {h.method} ·{" "}
+            {historicalAuthor(h)}
           </p>
         </details>
       ))}
@@ -289,12 +355,16 @@ export function orderDraft(q: Quote): Data {
     ...selectData(q.scope, "sizeSqFt hvac dryer chimney kind odor"),
     codes: q.lines.map((x) => x.code).join(","),
     policy: q.policy,
-    custom: manual.length === 1 ? usd(q.custom) : "",
+    quantities: JSON.stringify(
+      Object.fromEntries(q.lines.map((l) => [l.code, String(l.quantity || 1)])),
+    ),
+    custom:
+      manual.length === 1 ? usd(q.custom / (manual[0].quantity || 1)) : "",
     rates: JSON.stringify(
       Object.fromEntries(
         manual
           .filter(() => manual.length > 1)
-          .map((x) => [x.code, usd(x.agreed)]),
+          .map((x) => [x.code, usd(x.agreed / (x.quantity || 1))]),
       ),
     ),
     overrides: manual
@@ -312,7 +382,7 @@ export function resetRates(
   old: Data,
   offers: Offer[],
 ): Data {
-  if (k === "codes" || k === "overrides") {
+  if (k === "codes" || k === "overrides" || k === "quantities") {
     const codes = (k === "codes" ? v : old.codes || "").split(",");
     const overrides = (k === "overrides" ? v : old.overrides || "")
       .split(",")
@@ -333,6 +403,17 @@ export function resetRates(
     );
     return {
       overrides,
+      ...(old.quantities
+        ? {
+            quantities: JSON.stringify(
+              Object.fromEntries(
+                Object.entries(
+                  parseRates(k === "quantities" ? v : old.quantities),
+                ).filter(([key]) => codes.includes(key)),
+              ),
+            ),
+          }
+        : {}),
       custom: after.length === 1 ? retained[after[0].code] || "" : "",
       rates: after.length > 1 ? JSON.stringify(retained) : "",
       explanation: after.some((x) => before.some((l) => l.code === x.code))
@@ -352,10 +433,12 @@ function OrderEditor({
   j,
   q,
   done,
+  changed,
 }: {
   j: JobInfo;
   q: Quote;
   done: () => void;
+  changed: () => void;
 }) {
   const [b, set] = useState(() => orderDraft(q)),
     [error, fail] = useState(""),
@@ -365,16 +448,22 @@ function OrderEditor({
     intent = useRef("");
   const p = preliminary(j.choices, b),
     codes = b.codes.split(",").filter(Boolean);
+  const additions = independentAdditions(q, p);
+  const partial = b.decision === "Partial";
+  const declined = b.declinedCodes?.split(",").filter(Boolean) || [];
+  const chosen = partial ? partialPrice(j.choices, b, q, p) : undefined;
   const extra = j.additions
     .filter((x) => x.decision === "Approved" && !x.withdrawal)
     .reduce((n, x) => n + x.cents, 0);
   function change(k: string, v: string) {
+    changed();
     fail("");
     show(false);
     set((old) => ({
       ...old,
       ...resetRates(k, v, old, j.choices),
       decision: "",
+      declinedCodes: "",
       consent: "",
       approvalMethod: "",
       [k]: v,
@@ -389,17 +478,23 @@ function OrderEditor({
       ).join(","),
     );
   async function save() {
-    if (busy) return;
+    if (busy || (partial && !chosen)) return;
     const payload = {
       ...selectData(
         b,
-        "sizeSqFt hvac dryer chimney codes rates custom overrides materials materialNote explanation odor policy reason approvalMethod consent decision",
+        "sizeSqFt hvac dryer chimney codes rates custom overrides materials materialNote explanation odor policy reason approvalMethod consent decision quantities",
       ),
       id: j.id,
       version: String(j.revision),
       siteVersion: String(j.property.version),
       slots: JSON.stringify(active(j).map((v) => [v.id, v.version])),
       total: String(p.total),
+      ...(chosen
+        ? {
+            declinedCodes: b.declinedCodes,
+            approvedTotal: String(chosen.total + extra),
+          }
+        : {}),
       quote: JSON.stringify(p.lines.map((l) => l.revision)),
     };
     if (!intent.current) intent.current = crypto.randomUUID();
@@ -415,10 +510,11 @@ function OrderEditor({
     }
   }
   return (
-    <div className="price-tools">
+    <div className="price-tools" inert={busy} aria-busy={busy}>
       <h3>Edit Pricing</h3>
       {p.lines.map((l) => (
         <div key={l.code}>
+          {l.quantity > 1 ? l.quantity + " × " : ""}
           {l.name} · {l.agreed ? dollars(l.agreed) : "Quote needed"}{" "}
           <button
             type="button"
@@ -520,8 +616,12 @@ function OrderEditor({
       )}
       {review && (
         <>
-          <Difference q={q} p={p} extra={extra} />
-          <button type="button" onClick={() => display.current?.showModal()}>
+          {!partial && <Difference q={q} p={p} extra={extra} />}
+          <button
+            type="button"
+            disabled={partial && !chosen}
+            onClick={() => display.current?.showModal()}
+          >
             Show customer summary
           </button>
           <dialog
@@ -530,7 +630,16 @@ function OrderEditor({
             aria-label="Customer summary"
           >
             <h2>Cleanbury · Service estimate</h2>
-            <Difference q={q} p={p} extra={extra} />
+            {chosen ? (
+              <PartialSummary
+                before={q}
+                proposal={p}
+                accepted={chosen}
+                extra={extra}
+              />
+            ) : (
+              <Difference q={q} p={p} extra={extra} />
+            )}
             <button type="button" onClick={() => display.current?.close()}>
               Return to Owner
             </button>
@@ -540,21 +649,86 @@ function OrderEditor({
             <select
               value={b.decision || ""}
               onChange={(e) =>
-                set({ ...b, decision: e.target.value, consent: "" })
+                set({
+                  ...b,
+                  decision: e.target.value,
+                  consent: "",
+                  declinedCodes: "",
+                })
               }
             >
               <option value="">Select decision</option>
               <option>Approved</option>
+              {additions.length > 1 && (
+                <option value="Partial">Approve some additions</option>
+              )}
               <option>Declined</option>
             </select>
           </label>
+          {partial && (
+            <fieldset>
+              <legend>Select the additions the customer declined</legend>
+              <p>
+                All other services stay in the order. Review the new total
+                together.
+              </p>
+              {additions.map((l) => (
+                <label key={l.code} className="tick">
+                  <input
+                    type="checkbox"
+                    checked={declined.includes(l.code)}
+                    onChange={(e) =>
+                      set({
+                        ...b,
+                        consent: "",
+                        declinedCodes: (e.target.checked
+                          ? [...declined, l.code]
+                          : declined.filter((code) => code !== l.code)
+                        ).join(","),
+                      })
+                    }
+                  />
+                  Decline {l.name} · {dollars(l.agreed)}
+                </label>
+              ))}
+              {chosen ? (
+                <PartialSummary
+                  before={q}
+                  proposal={p}
+                  accepted={chosen}
+                  extra={extra}
+                />
+              ) : (
+                <p role="status">
+                  Decline at least one addition and keep at least one, or change
+                  the customer decision.
+                </p>
+              )}
+            </fieldset>
+          )}
           <ApprovalMethod
             value={b.approvalMethod}
             change={(k, v) => set({ ...b, [k]: v, consent: "" })}
           />
+          {!partial && (
+            <p className="decision-total" role="status">
+              {b.decision === "Declined" ? (
+                <>
+                  Keep original total{" "}
+                  <strong>{dollars(q.total + extra)}</strong>
+                </>
+              ) : (
+                <>
+                  Updated total for approval{" "}
+                  <strong>{dollars(p.total + extra)}</strong>
+                </>
+              )}
+            </p>
+          )}
           <label>
             <input
               type="checkbox"
+              disabled={partial && !chosen}
               checked={b.consent === "yes"}
               onChange={(e) =>
                 set({ ...b, consent: e.target.checked ? "yes" : "" })
@@ -565,13 +739,19 @@ function OrderEditor({
           <button
             type="button"
             disabled={
-              busy || !b.approvalMethod || !b.decision || b.consent !== "yes"
+              busy ||
+              (partial && !chosen) ||
+              !b.approvalMethod ||
+              !b.decision ||
+              b.consent !== "yes"
             }
             onClick={() => void save()}
           >
-            {b.decision === "Declined"
-              ? "Record refusal · keep original"
-              : "Record Customer Approval"}
+            {partial
+              ? "Record Partial Approval"
+              : b.decision === "Declined"
+                ? "Record refusal · keep original"
+                : "Record Customer Approval"}
           </button>
         </>
       )}
@@ -593,12 +773,24 @@ export function OrderChanges({
   const [current, set] = useState<JobInfo>(),
     [saved, confirmSave] = useState(false),
     [error, fail] = useState("");
+  const [dirty, mark] = useState(false);
+  const savedChanges = useUnsaved(dirty);
   return (
-    <div className="price-tools">
+    <div
+      className="price-tools"
+      data-editing={!!current?.provisional}
+      data-dirty={dirty}
+      onChange={() => {
+        mark(true);
+      }}
+    >
       <button
         type="button"
         onClick={async () => {
           if (current) {
+            if (dirty && !confirm("Discard this unsaved change to the job?"))
+              return;
+            mark(false);
             set(undefined);
             return;
           }
@@ -606,6 +798,7 @@ export function OrderChanges({
           try {
             fail("");
             confirmSave(false);
+            mark(false);
             set(job ?? (await api<JobInfo>("job", { id: jobId })));
           } catch (e) {
             fail((e as Error).message);
@@ -615,6 +808,7 @@ export function OrderChanges({
         {current ? "Cancel change" : "+ Add Service / Edit Pricing"}
       </button>
       {error && <p role="alert">{error}</p>}
+      {dirty && <p role="status">Unsaved service changes</p>}
       {saved && (
         <p role="status">
           Decision saved. Check agreed scope and change history.
@@ -622,9 +816,12 @@ export function OrderChanges({
       )}
       {current?.provisional && (
         <OrderEditor
+          changed={() => mark(true)}
           j={current}
           q={current.provisional}
           done={() => {
+            savedChanges();
+            mark(false);
             set(undefined);
             confirmSave(true);
             done();

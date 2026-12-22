@@ -66,7 +66,7 @@ export async function dispatchCounts(tx: Tx) {
     ],
   ] as [string, number][];
 }
-const work = {
+export const work = {
   provisional: true,
   id: true,
   reference: true,
@@ -123,7 +123,7 @@ type Work = {
     preferredEnd: number | null;
   } | null;
 };
-function workInfo(j: Work, field: boolean, owner = false, extra = 0) {
+export function workInfo(j: Work, field: boolean, owner = false, extra = 0) {
   const p = j.property,
     c = p.customer,
     l = j.lead;
@@ -244,7 +244,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
       arrived: true,
       finished: true,
       cancelled: true,
-      job: { select: work },
+      job: { select: { ...work, stage: true } },
       assignments: {
         where: { released: null, ...(field ? { technician: mine } : {}) },
         select: {
@@ -306,7 +306,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
             }
           : { entity: "technicians" },
         select: {
-          actor: true,
+          actorName: true,
           target: true,
           action: true,
           createdAt: true,
@@ -314,12 +314,6 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
         },
         take: 100,
         orderBy: { createdAt: "desc" },
-      });
-  const actors = field
-    ? []
-    : await tx.user.findMany({
-        where: { id: { in: [...new Set(events.map((e) => e.actor))] } },
-        select: { id: true, name: true },
       });
   const services = field
     ? []
@@ -391,14 +385,15 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
     limited: visits.length > 500,
     events: events.map((e) => ({
       target: e.target,
-      actor: actors.find((a) => a.id === e.actor)?.name || "Demo import",
+      actor: e.actorName || "Author not recorded",
       action: e.action,
       at: local(e.createdAt),
       body:
         e.action === "crew_changed"
           ? e.note?.body.replace(
               /[0-9a-f-]{36}/g,
-              (key) => team.find((t) => t.id === key)?.name ?? key,
+              (key) =>
+                team.find((t) => t.id === key)?.name ?? "Previous crew member",
             )
           : e.note?.body,
     })),
@@ -437,6 +432,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
         amounts.find((a) => a.jobId === v.job.id)?._sum.cents || 0,
       ),
       ...(v.closedSite ? { address: v.closedSite } : {}),
+      canCloseJob: operator && ["OPEN", "IN_PROGRESS"].includes(v.job.stage),
       own:
         operator &&
         v.assignments.length === 1 &&

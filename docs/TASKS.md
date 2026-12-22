@@ -1,5 +1,21 @@
 # Actionable tasks
 
+## Operations release
+
+Reconcile the 21-migration baseline with the actual ledger, prove recovery and review scoped privileges before merging. Verify a single delivery and the one-hour window before tagging. Follow [the operating procedure](CRM_OPERATIONS_V220.md).
+
+## RC3 handoff
+
+Reconcile active reminders and site links on a protected restore. Verify the [profile and rollback sequence](OPERATIONS_RC3.md) with the actual restricted grants before an approved rollout. Recheck device usability and measure first document latency separately from sustained traffic.
+
+## RC2 acceptance
+
+Rehearse both profiles and archived document continuity per [the runbook](OPERATIONS_RC2.md). Keep hosted migration, issuance and delivery blocked.
+
+## Operations v2.2
+
+Run the [owner walkthrough](OWNER_OPERATIONS.md) on a narrow phone with a first-time operator and verify booking recovery, partial payment and re-opening a saved draft. Collect B-04 and B-06 decisions per [release boundaries](FINANCE_DEPLOYMENT.md). Keep marketing analytics in its own review.
+
 ## Website 2.0 candidate
 
 Resolve TD-043 before claiming all public inquiries can be booked under their original codes. Keep the current inquiry-only model pending approval.

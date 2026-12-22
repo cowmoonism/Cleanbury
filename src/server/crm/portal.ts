@@ -299,10 +299,6 @@ export async function portal(
       at: local(p.at),
       ticket: ticket(p.id, expires),
     }));
-    const people = await tx.user.findMany({
-      where: { id: { in: [...new Set(entries.map((e) => e.actor))] } },
-      select: { name: true, id: true },
-    });
     const revisions: Revision[] = entries
       .filter((e) => e.action === "submit")
       .map((e) => {
@@ -346,7 +342,7 @@ export async function portal(
         version: e.version,
         time: local(e.at),
         stage: e.stage,
-        actor: people.find((p) => p.id === e.actor)?.name || "Dispatch",
+        actor: e.actorName || "Author not recorded",
         action: e.action,
         reason:
           canRead && ["changes", "reject", "approve"].includes(e.action)

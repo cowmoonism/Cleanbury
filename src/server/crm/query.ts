@@ -1,12 +1,17 @@
+import { expandedDesk } from "../release.ts";
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
+import { customers } from "./customers.ts";
+
 import { campaignValue } from "../../../assets/website-attribution.js";
 import { siteFields, complete, verified } from "./site.ts";
-import { today } from "../../crm/time.ts";
+import { today, local } from "../../crm/time.ts";
 import { serviceFilter } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import {
   allowed,
+  readable,
+  displayText,
   labels,
   pageSize,
   priceText,
@@ -43,6 +48,7 @@ const lead = {
 } as const;
 const time = (d: Date | null | undefined) =>
   d?.toISOString().slice(0, 10) || "";
+const created = (d: Date) => local(d) + " ET";
 const clock = (n: number | null) =>
   n === null
     ? ""
@@ -62,6 +68,7 @@ const leadRows = (
   r: {
     id: string;
     reference: string;
+    createdAt: Date;
     firstName: string;
     lastName: string | null;
     requested: { name: string };
@@ -76,7 +83,7 @@ const leadRows = (
   r.map((l) => ({
     id: l.id,
     cells: [
-      l.reference,
+      !expandedDesk() ? l.reference : created(l.createdAt),
       l.work?.working
         ? name(l.work.working as { firstName: string; lastName: string | null })
         : name(l),
@@ -94,8 +101,8 @@ const leadRows = (
     ],
     status: l.status,
   }));
-const headers = [
-  "Reference",
+const headers = () => [
+  !expandedDesk() ? "Reference" : "Received",
   "Contact",
   "Requested service",
   "Assigned to",
@@ -153,6 +160,7 @@ async function history(tx: Tx, role: string, area?: Entity, key?: string) {
     take: key ? 100 : 7,
     select: {
       actor: true,
+      actorName: true,
       createdAt: true,
       action: true,
       target: true,
@@ -160,20 +168,18 @@ async function history(tx: Tx, role: string, area?: Entity, key?: string) {
       ...(key ? { note: { select: { body: true } } } : {}),
     },
   });
-  const people = await tx.user.findMany({
-    where: { id: { in: events.map((e) => e.actor) } },
-    select: { id: true, name: true },
-  });
   return events.map((e) => ({
     actor:
       e.actor === "demo-seed"
         ? "Demo import"
-        : people.find((u) => u.id === e.actor)?.name || "Former staff",
+        : e.actorName
+          ? displayText(e.actorName)
+          : "Author not recorded",
     action: e.action,
     time: e.createdAt.toISOString(),
     area: e.entity as Area,
     id: e.target,
-    note: e.note?.body,
+    note: e.note ? displayText(e.note.body) : undefined,
   }));
 }
 export async function read(
@@ -233,7 +239,7 @@ export async function read(
       title,
       metrics,
       schedule: await dispatchCounts(tx),
-      columns: headers,
+      columns: headers(),
       rows: leadRows(
         await tx.lead.findMany({
           orderBy: { createdAt: "desc" },
@@ -296,12 +302,16 @@ export async function read(
         take: 100,
         select: {
           ...person,
+          email: true,
+          phone: true,
           properties: { where: { archivedAt: null }, select: address },
         },
       });
       v.people = people.map((c) => ({
         id: c.id,
-        label: name(c) + " · " + c.id.slice(0, 6),
+        label: [name(c), c.phone || c.email, c.properties[0]?.street]
+          .filter(Boolean)
+          .join(" · "),
       }));
       v.places = people.flatMap((c) =>
         c.properties.map((p) => ({ owner: c.id, id: p.id, label: place(p) })),
@@ -325,6 +335,21 @@ export async function read(
     orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
   };
   const contact = [
+    ...((b.q || "").trim().includes(" ")
+      ? [
+          {
+            AND: (b.q || "")
+              .trim()
+              .split(/\s+/)
+              .map((contains) => ({
+                OR: [
+                  { firstName: { ...search, contains } },
+                  { lastName: { ...search, contains } },
+                ],
+              })),
+          },
+        ]
+      : []),
     { firstName: search },
     { lastName: search },
     { phone: search },
@@ -377,12 +402,13 @@ export async function read(
     };
     return {
       title,
-      columns: headers,
+      columns: headers(),
       total: await tx.lead.count({ where }),
       rows: leadRows(await tx.lead.findMany({ ...by, where, select: lead })),
     };
   }
   if (area === "customers") {
+    if (expandedDesk()) return customers(tx, role, b.q || "", filter, page);
     check(["", "ACTIVE", "ARCHIVED"].includes(filter));
     const where = {
       OR: contact,
@@ -472,6 +498,7 @@ export async function read(
       id: true,
       reference: true,
       stage: true,
+      createdAt: true,
       closedSite: true,
       property: { select: { ...address, customer: { select: person } } },
       provisional: true,
@@ -480,12 +507,17 @@ export async function read(
   });
   return {
     title,
-    columns: ["Job", "Customer", "Address", "Requested services"],
+    columns: [
+      !expandedDesk() ? "Job" : "Job created",
+      "Customer",
+      "Address",
+      "Requested services",
+    ],
     total: await tx.job.count({ where }),
     rows: data.map((j) => ({
       id: j.id,
       cells: [
-        j.reference,
+        !expandedDesk() ? j.reference : created(j.createdAt),
         name(j.property.customer),
         j.closedSite || place(j.property),
         agreedItems(j)
@@ -535,7 +567,7 @@ async function detail(
         ...(canJobs ? { job: { select: { id: true, reference: true } } } : {}),
       },
     });
-    v.title = l.reference;
+    v.title = !expandedDesk() ? l.reference : "Lead · " + created(l.createdAt);
     v.subtitle = name(l);
     v.fields = {
       status: l.status,
@@ -676,7 +708,11 @@ async function detail(
         label: "Service property",
       });
     if (canJobs && l.job)
-      related.push({ area: "jobs", id: l.job.id, label: l.job.reference });
+      related.push({
+        area: "jobs",
+        id: l.job.id,
+        label: !expandedDesk() ? l.job.reference : "Linked job",
+      });
     v.team = (
       await tx.user.findMany({
         where: {
@@ -703,7 +739,7 @@ async function detail(
         },
       },
     });
-    v.title = j.reference;
+    v.title = !expandedDesk() ? j.reference : "Job · " + created(j.createdAt);
     v.fields = { status: j.stage };
     v.subtitle = name(j.property.customer);
     v.facts = [
@@ -729,7 +765,11 @@ async function detail(
       },
     );
     if (j.lead)
-      related.push({ area: "leads", id: j.lead.id, label: j.lead.reference });
+      related.push({
+        area: "leads",
+        id: j.lead.id,
+        label: !expandedDesk() ? j.lead.reference : "Original inquiry",
+      });
   } else {
     if (area === "customers") {
       const c = await tx.customer.findUniqueOrThrow({
@@ -737,12 +777,17 @@ async function detail(
         select: {
           ...contact,
           archivedAt: true,
-          properties: { select: address },
+          updatedAt: true,
+          properties: {
+            select: { ...address, archivedAt: true },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          },
         },
       });
       v.title = name(c);
       v.fields = {
         status: c.archivedAt ? "ARCHIVED" : "ACTIVE",
+        version: c.updatedAt.toISOString(),
         firstName: c.firstName,
         lastName: c.lastName || "",
         email: c.email || "",
@@ -753,13 +798,54 @@ async function detail(
         ["Email", c.email || ""],
       ];
       for (const p of c.properties)
-        related.push({ area: "properties", id: p.id, label: place(p) });
+        related.push({
+          area: "properties",
+          id: p.id,
+          label: place(p),
+          archived: !!p.archivedAt,
+        });
+      if (expandedDesk()) {
+        v.summaries = (await customers(tx, role, "", "", 1, key)).summaries;
+        v.visits = (
+          await tx.visit.findMany({
+            where: { job: { customerId: key } },
+            orderBy: [{ start: "desc" }, { id: "desc" }],
+            select: {
+              id: true,
+              start: true,
+              stage: true,
+              closedSite: true,
+              version: true,
+              entries: {
+                where: { action: "submit" },
+                orderBy: { version: "desc" },
+                take: 1,
+                select: { version: true, payload: true },
+              },
+              ...(canJobs ? { jobId: true } : {}),
+              job: { select: { property: { select: address } } },
+            },
+          })
+        ).map((a) => ({
+          id: a.id,
+          start: a.start.toISOString(),
+          stage: a.stage,
+          serviceDate:
+            a.stage === "COMPLETED" && a.entries[0]?.version === a.version - 1
+              ? (a.entries[0].payload as { report?: { serviceDate?: string } })
+                  .report?.serviceDate
+              : undefined,
+          address: a.closedSite || place(a.job.property),
+          ...(canJobs ? { jobId: a.jobId } : {}),
+        }));
+      }
     } else {
       const p = await tx.property.findUniqueOrThrow({
         where,
         select: {
           ...address,
           customer: { select: { ...person, archivedAt: true } },
+          archivedAt: true,
           sizeSqFt: true,
           hvac: true,
           dryer: true,
@@ -776,7 +862,7 @@ async function detail(
           : complete(p)
             ? "Address provided"
             : "Address incomplete",
-        status: p.customer.archivedAt ? "ARCHIVED" : "ACTIVE",
+        status: p.customer.archivedAt || p.archivedAt ? "ARCHIVED" : "ACTIVE",
         customerId: p.customer.id,
         street: p.street,
         unit: p.unit || "",
@@ -816,16 +902,61 @@ async function detail(
       area === "customers" ? { customerId: key } : { propertyId: key };
     for (const l of await tx.lead.findMany({
       where: linked,
-      select: { id: true, reference: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true,
+        reference: true,
+        status: true,
+        createdAt: true,
+        requested: { select: { name: true } },
+      },
     }))
-      related.push({ area: "leads", id: l.id, label: l.reference });
+      related.push({
+        area: "leads",
+        id: l.id,
+        label: !expandedDesk()
+          ? l.reference
+          : [l.requested.name, readable(l.status), created(l.createdAt)].join(
+              " · ",
+            ),
+      });
     if (canJobs)
       for (const j of await tx.job.findMany({
         where: linked,
-        select: { id: true, reference: true },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          reference: true,
+          stage: true,
+          createdAt: true,
+          closedSite: true,
+          property: { select: { ...address, archivedAt: true } },
+          provisional: true,
+          items: { select: { name: true, serviceCode: true } },
+        },
       }))
-        related.push({ area: "jobs", id: j.id, label: j.reference });
+        related.push({
+          area: "jobs",
+          id: j.id,
+          stage: j.stage,
+          propertyId: j.property.id,
+          archived: !!j.property.archivedAt,
+          service: agreedItems(j)
+            .map((i) => i.name)
+            .join(", "),
+          label: !expandedDesk()
+            ? j.reference
+            : [
+                agreedItems(j)
+                  .map((i) => i.name)
+                  .join(", "),
+                j.closedSite || place(j.property),
+                readable(j.stage),
+                created(j.createdAt),
+              ].join(" · "),
+        });
   }
-  v.history = await history(tx, role, area, key);
+  if (area !== "customers" || !expandedDesk())
+    v.history = await history(tx, role, area, key);
   return v;
 }

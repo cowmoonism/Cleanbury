@@ -1,9 +1,15 @@
 "use client";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { BrandImage } from "../brand/image.tsx";
 import {
   access,
+  type Payment,
+  contactLabel,
   usd,
+  refundable,
+  receiptState,
+  serviceLabel,
+  lineDates,
   methods,
   discounts,
   critical,
@@ -12,7 +18,13 @@ import {
   type DocumentView,
 } from "./finance.ts";
 import { type Data, priceText } from "./shared.ts";
-import { local } from "./time.ts";
+import { local, add, today, period } from "./time.ts";
+import { Composer } from "./finance-compose.tsx";
+import { ShareDocument, PdfFailure } from "./share-document.tsx";
+import { ItemCatalog } from "./item-catalog.tsx";
+import { dollars } from "./finance-lines.ts";
+import { money as cents } from "./operations.ts";
+import { useUnsaved } from "./unsaved.ts";
 import "./finance.css";
 
 const home = "/admin/finance";
@@ -21,18 +33,47 @@ async function request(action: string, data: Data) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ area: "finance", action, ...data }),
+  }).catch(() => {
+    if (action === "pdf") throw new PdfFailure(0);
+    throw Error("Connection lost. Check the record before retrying.");
   });
+  if (action === "pdf" && !r.ok)
+    throw new PdfFailure(r.status, r.headers.get("retry-after"));
+  if (r.status === 409)
+    throw Error(
+      "Information has changed since you opened this record. Review the updated information before continuing.",
+    );
+  if (r.status === 401 || r.status === 403)
+    throw Error(
+      "Check access and your password. If your session expired, sign in again in another tab.",
+    );
+  if (r.status >= 500)
+    throw Error("Service unavailable. Check the record before retrying.");
   if (!r.ok)
-    throw Error((await r.json()).error || "Refresh this record and try again.");
+    throw Error(
+      (await r.json().catch(() => null))?.error ||
+        "Check this record and try again.",
+    );
   return r;
 }
 async function api(action: string, data: Data) {
-  return (await request(action, data)).json();
+  return (await request(action, data)).json().catch(() => {
+    throw Error("Response interrupted. Check the record before retrying.");
+  });
 }
+const options = (b: Data) => api("options", b);
+const lookup = (b: Data) => api("list", b);
 const link = (id: string) => home + "?item=" + id;
 const pick = (form: HTMLFormElement) =>
   Object.fromEntries(new FormData(form)) as Data;
-const tabs = ["Estimates", "Invoices", "Payments", "Receivables"];
+const tabs = [
+  "Estimates",
+  "Invoices",
+  "Payments",
+  "Receivables",
+  "Receipts",
+  "Overview",
+];
 const filters = [
   [
     "DRAFT",
@@ -45,23 +86,96 @@ const filters = [
     "CANCELLED",
     "CONVERTED",
   ],
-  ["DRAFT", "ISSUED", "PARTIALLY PAID", "PAID", "OVERDUE", "VOID"],
+  [
+    "DRAFT",
+    "ISSUED",
+    "UNPAID",
+    "PARTIALLY PAID",
+    "PAID",
+    "OVERDUE",
+    "PARTIALLY REFUNDED",
+    "REFUNDED",
+    "VOID",
+  ],
   ["PAYMENT", "REFUND", "REVERSAL"],
   ["ISSUED", "PARTIALLY PAID", "OVERDUE"],
+  ["PAYMENT"],
+  [
+    "DRAFT",
+    "ISSUED",
+    "UNPAID",
+    "PARTIALLY PAID",
+    "PAID",
+    "OVERDUE",
+    "PARTIALLY REFUNDED",
+    "REFUNDED",
+    "VOID",
+  ],
 ];
 const title = (s: string) => s[0] + s.slice(1).toLowerCase();
-function dates() {
+function dates(b: Data) {
   return (
     <>
       <label>
         From
-        <input type="date" name="from" />
+        <input type="date" name="from" defaultValue={b.from} />
       </label>
       <label>
         Through
-        <input type="date" name="to" />
+        <input type="date" name="to" defaultValue={b.to} />
       </label>
     </>
+  );
+}
+
+export function JobBill({ job }: { job: string }) {
+  const [result, show] = useState<{ id?: string; label: string }>();
+  useEffect(() => {
+    let active = true;
+    api("list", { job, tab: "Invoices" })
+      .then((report: Report) => {
+        const bill =
+          report.rows.find((r) => r.status !== "VOID") ?? report.rows[0];
+        if (active)
+          show(
+            bill
+              ? {
+                  id: bill.id,
+                  label:
+                    "Open invoice · " +
+                    bill.number +
+                    " · " +
+                    title(bill.status) +
+                    (bill.balance === null
+                      ? ""
+                      : " · Balance " + usd(bill.balance)),
+                }
+              : report.jobAction?.accepted
+                ? {
+                    label: "Review accepted estimate",
+                    id: report.jobAction.accepted,
+                  }
+                : report.jobAction?.estimate
+                  ? { label: "Start with an estimate below", id: "" }
+                  : { label: "Create invoice" },
+          );
+      })
+      .catch(() => {
+        if (active) show({ label: "Refresh to check invoice history", id: "" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [job]);
+  if (!result || result.id === "")
+    return <p>{result?.label || "Checking invoices…"}</p>;
+  return (
+    <a
+      className="primary"
+      href={result.id ? link(result.id) : home + "?job=" + job + "&new=invoice"}
+    >
+      {result.label}
+    </a>
   );
 }
 
@@ -79,7 +193,12 @@ export function Ledger({
   initial?: string;
 }) {
   const [b, set] = useState<Data>({
-    tab: tabs.includes(initial) && role !== "MANAGER" ? initial : tabs[0],
+    tab:
+      tabs.includes(initial) && role !== "MANAGER"
+        ? initial
+        : role === "OWNER" && !compact
+          ? "Overview"
+          : tabs[0],
     page: "1",
   });
   const [report, show] = useState<Report>(),
@@ -105,20 +224,55 @@ export function Ledger({
     set({ ...b, page: "1", ...next });
   };
   if (!access(role)) return null;
+  function range(which: string) {
+    const now = report?.today || today();
+    const prev = which === "Last month";
+    const result = period(
+      prev ? add(now.slice(0, 8) + "01", -1) : now,
+      which === "Today" ? "day" : which === "This week" ? "week" : "month",
+    );
+    change(
+      which === "All dates"
+        ? { from: "", to: "" }
+        : { from: result.start, to: add(result.end, -1) },
+    );
+  }
   return (
     <div className={"fin " + (compact ? "compact" : "")}>
       {compact && <h2>Financial history</h2>}
-      {job && role !== "ACCOUNTANT" && (
+      {job && report?.jobAction?.estimate && (
         <a className="button" href={home + "?job=" + job}>
           New estimate
         </a>
+      )}
+      {!compact && (
+        <div className="tools">
+          {["Today", "This week", "This month", "Last month", "All dates"].map(
+            (t) => (
+              <button
+                type="button"
+                className="quiet"
+                key={t}
+                onClick={() => range(t)}
+              >
+                {t}
+              </button>
+            ),
+          )}
+        </div>
       )}
       {role !== "MANAGER" && report && (
         <>
           <div className="tiles">
             {Object.entries(report.metrics).map(([k, v]) => (
               <div key={k}>
-                <span>{k}</span>
+                <span>
+                  {k === "Received"
+                    ? "Payments received"
+                    : k === "Outstanding"
+                      ? "Outstanding balance"
+                      : k}
+                </span>
                 <strong>{usd(v)}</strong>
               </div>
             ))}
@@ -126,14 +280,45 @@ export function Ledger({
           {!compact && (
             <p className="hint">
               USD · Invoices by issue date, payments by transaction date.
-              Balances reflect current activity. All dates Eastern.
+              Balances reflect current activity. All dates Eastern. Search,
+              status, method and amount filter records only.
             </p>
+          )}
+          {report.partial !== undefined && (
+            <details className="paper">
+              <summary>
+                {report.partial} partially paid invoices · View breakdown
+              </summary>
+              <div className="grid">
+                {[
+                  {
+                    label: "Top services before discounts",
+                    data: report.services,
+                  },
+                  { label: "Gross payments by method", data: report.byMethod },
+                ].map((group) => (
+                  <div key={group.label}>
+                    <h3>{group.label}</h3>
+                    {group.data?.map((row) => (
+                      <div className="bar" key={row.name}>
+                        <span>{row.name}</span>
+                        <b>{usd(row.amount)}</b>
+                      </div>
+                    ))}
+                    {!group.data?.length && <p>No activity for this period.</p>}
+                  </div>
+                ))}
+              </div>
+            </details>
           )}
         </>
       )}
       <div className="paper">
         <div className="switch">
-          {tabs
+          {(role === "OWNER"
+            ? ["Overview", ...tabs.slice(0, -1)]
+            : tabs.slice(0, 4)
+          )
             .filter((t) => role !== "MANAGER" || t === "Estimates")
             .map((tab) => (
               <button
@@ -141,11 +326,22 @@ export function Ledger({
                 aria-pressed={b.tab === tab}
                 onClick={() => change({ tab, filter: "" })}
               >
-                {tab === "Receivables" ? "Accounts receivable" : tab}
+                {tab === "Receivables" ? "Outstanding" : tab}
               </button>
             ))}
+          {role === "OWNER" && !compact && (
+            <>
+              <a className="button quiet" href={home + "?tab=catalog"}>
+                Item catalog
+              </a>
+              <a className="button quiet" href={home + "?tab=settings"}>
+                Settings
+              </a>
+            </>
+          )}
         </div>
         <form
+          key={[b.from, b.to, b.tab].join("-")}
           className="filters"
           onSubmit={(e) => {
             e.preventDefault();
@@ -154,21 +350,49 @@ export function Ledger({
         >
           <label>
             Search
-            <input name="q" type="search" placeholder="Name, job or number" />
+            <input
+              name="q"
+              defaultValue={b.q}
+              type="search"
+              placeholder="Customer, job, address or number"
+            />
           </label>
           <label>
             Status
-            <select key={b.tab} name="filter">
+            <select key={b.tab} name="filter" defaultValue={b.filter}>
               <option value="">All statuses</option>
               {filters[tabs.indexOf(b.tab)].map((f) => (
-                <option key={f}>{f}</option>
+                <option key={f} value={f}>
+                  {title(f)}
+                </option>
               ))}
             </select>
           </label>
-          {!compact && dates()}
+          {!compact && dates(b)}
+          {!compact && role === "OWNER" && (
+            <>
+              <label>
+                Method
+                <select name="method" defaultValue={b.method}>
+                  <option value="">All methods</option>
+                  {methods.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Minimum (USD)
+                <input inputMode="decimal" name="min" defaultValue={b.min} />
+              </label>
+              <label>
+                Maximum (USD)
+                <input inputMode="decimal" name="max" defaultValue={b.max} />
+              </label>
+            </>
+          )}
           <label>
             Sort
-            <select name="sort">
+            <select name="sort" defaultValue={b.sort}>
               <option>Latest</option>
               <option>Oldest</option>
               <option>Amount</option>
@@ -188,26 +412,70 @@ export function Ledger({
               <span>Date</span>
               <span>Status</span>
               <span>Amount</span>
-              <span>Balance</span>
+              <span>
+                {b.tab === "Receipts"
+                  ? "Balance at receipt"
+                  : b.tab === "Payments"
+                    ? "Balance after entry"
+                    : "Balance"}
+              </span>
             </div>
             {report.rows.map((r) => (
-              <a href={link(r.id)} className="record" key={r.number}>
-                <strong>{r.number}</strong>
+              <a
+                href={link(r.id) + (r.method ? "#" + r.number : "")}
+                className="record"
+                key={r.number}
+              >
+                <strong>
+                  {r.number}
+                  {r.method && <small>Invoice {r.parent}</small>}
+                  {r.receipt && <small>Receipt {r.receipt}</small>}
+                </strong>
                 <span>
                   {r.name}
-                  <small>{r.job}</small>
+                  <small>{[r.job, r.method].filter(Boolean).join(" · ")}</small>
+                  {r.actor ? (
+                    <small>Recorded by {r.actor}</small>
+                  ) : (
+                    <small>{r.address}</small>
+                  )}
                 </span>
-                <span>{r.day}</span>
+                <span>
+                  {r.method ? (
+                    r.day
+                  ) : (
+                    <>
+                      {r.issued ? "Issued " : "Created "}
+                      {r.day}
+                      <small>
+                        {b.tab === "Estimates" ? "Valid through" : "Due"}{" "}
+                        {r.due}
+                      </small>
+                    </>
+                  )}
+                </span>
                 <span>
                   <em data-state={r.status}>{title(r.status)}</em>
+                  {r.paymentState && r.paymentState !== r.status && (
+                    <small>{title(r.paymentState)}</small>
+                  )}
                 </span>
-                <b>{usd(r.amount)}</b>
+                <b>
+                  {usd(r.amount)}
+                  {!r.method && r.issued && <small>Paid {usd(r.paid)}</small>}
+                </b>
                 <span>{r.balance === null ? "—" : usd(r.balance)}</span>
               </a>
             ))}
             {!report.rows.length && (
               <p className="empty">
-                No matching {b.tab.toLowerCase()}.{" "}
+                No matching{" "}
+                {b.tab === "Overview"
+                  ? "invoices"
+                  : b.tab === "Receivables"
+                    ? "outstanding invoices"
+                    : b.tab.toLowerCase()}
+                .{" "}
                 {b.tab === "Estimates" && role !== "ACCOUNTANT" && (
                   <>
                     Start from a <a href="/admin/crm/jobs">job record</a>.
@@ -237,6 +505,13 @@ export function Ledger({
   );
 }
 const actions: Data = {
+  invoice: "New invoice",
+  estimate: "New estimate",
+  sale: "Quick sale",
+  editLines: "Edit items",
+  compose: "Save draft",
+  duplicate: "Duplicate as new draft",
+  issuePay: "Issue invoice & record payment",
   create: "Create estimate",
   revise: "Save revision",
   amend: "Edit billing details",
@@ -267,6 +542,31 @@ function Editor({
   job: string;
   close: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [dirty, mark] = useState(false);
+  const saved = useUnsaved(dirty);
+  const [originalId, chooseOriginal] = useState("");
+  const payable = action === "pay" || action === "issuePay";
+  const eligible =
+    d?.payments.filter(
+      (p) => p.kind === "PAYMENT" && refundable(d.payments, p) > 0,
+    ) ?? [];
+  const original = payable
+    ? undefined
+    : (eligible.find((p) => p.id === originalId) ?? eligible[0]);
+  const limit = d
+    ? original
+      ? refundable(d.payments, original)
+      : d.total - d.paid
+    : 0;
+  const [amount, setAmount] = useState(
+    d && (payable || action === "reverse") ? dollars(limit) : "",
+  );
+  const [method, setMethod] = useState(methods[0]);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [action]);
   const [opts, load] = useState<Scope>(),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
@@ -274,7 +574,7 @@ function Editor({
     s = d?.snapshot;
   const quote = ["create", "revise"].includes(action),
     invoice = ["convert", "correct", "amend"].includes(action),
-    money = ["pay", "refund", "reverse"].includes(action);
+    money = ["pay", "issuePay", "refund", "reverse"].includes(action);
   const [lines, update] = useState(
     s?.lines.map((l) => ({
       code: l.code,
@@ -292,6 +592,7 @@ function Editor({
   }, [job, quote]);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     const form = e.currentTarget,
       data = pick(form);
     const secret = form.querySelector<HTMLInputElement>("[name=password]");
@@ -302,9 +603,15 @@ function Editor({
         ...data,
         requestKey: key,
         ...(d ? { id: d.id, version: String(d.version) } : {}),
-        ...(quote ? { lines: JSON.stringify(lines) } : {}),
+        ...(quote
+          ? { lines: JSON.stringify(lines), scopeStamp: opts?.scopeStamp || "" }
+          : {}),
+        ...(["issue", "issuePay"].includes(action)
+          ? { reviewStamp: d?.review?.stamp || "" }
+          : {}),
         ...(action === "create" ? { job } : {}),
       });
+      saved();
       location.assign(action === "tax" ? home : link(result.id));
     } catch (e) {
       warn((e as Error).message);
@@ -312,8 +619,65 @@ function Editor({
     }
   }
   return (
-    <form className="paper" onSubmit={save}>
-      <h2>{actions[action]}</h2>
+    <form
+      className="paper"
+      onSubmit={save}
+      inert={busy}
+      onChange={(e) => {
+        mark(true);
+        if (
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLSelectElement
+        ) {
+          if (!["confirm", "password"].includes(e.target.name)) {
+            const box =
+              e.currentTarget.querySelector<HTMLInputElement>(
+                '[name="confirm"]',
+              );
+            if (box) box.checked = false;
+          }
+        }
+      }}
+    >
+      <h2 tabIndex={-1} style={{ scrollMarginTop: 80 }} ref={heading}>
+        {actions[action]}
+      </h2>
+      {d && ["issue", "issuePay"].includes(action) && (
+        <div className="entry">
+          <b>{d.snapshot.name}</b> · {contactLabel(d.snapshot.contact)}
+          <br />
+          Service · {d.snapshot.address}
+          <br />
+          Billing · {d.snapshot.billing}
+          <p>{serviceLabel(d.snapshot)}</p>
+          {d.snapshot.lines.map((l) => (
+            <div className="bar" key={l.code}>
+              <span>
+                {l.qty} × {l.name}
+              </span>
+              <b>{usd(l.amount)}</b>
+            </div>
+          ))}
+          {d.review?.changed && (
+            <>
+              <p role="alert">
+                The customer record has changed. Current details ·{" "}
+                {d.review.current}
+              </p>
+              <label className="confirm">
+                <input
+                  name="retainSnapshot"
+                  type="checkbox"
+                  required
+                  value="yes"
+                />
+                I checked the changes and want to issue with the original draft
+                details.
+              </label>
+            </>
+          )}
+        </div>
+      )}
       {quote && opts && (
         <>
           <b>
@@ -399,7 +763,10 @@ function Editor({
                 <button
                   type="button"
                   className="quiet"
-                  onClick={() => update(lines.filter((_, n) => i !== n))}
+                  onClick={() => {
+                    mark(true);
+                    update(lines.filter((_, n) => i !== n));
+                  }}
                 >
                   Remove service
                 </button>
@@ -409,7 +776,8 @@ function Editor({
           <button
             type="button"
             disabled={lines.length >= 12}
-            onClick={() =>
+            onClick={() => {
+              mark(true);
               update([
                 ...lines,
                 {
@@ -419,8 +787,8 @@ function Editor({
                   description: "",
                   recommendation: "",
                 },
-              ])
-            }
+              ]);
+            }}
           >
             + Add service
           </button>
@@ -502,11 +870,30 @@ function Editor({
       )}
       {money && (
         <>
+          {d && (
+            <p>
+              <b>
+                {s?.name} · {d.number}
+              </b>
+              <br />
+              Balance {usd(d.total - d.paid)} of {usd(d.total)}
+            </p>
+          )}
+          <small>
+            {payable
+              ? "Record each amount actually received separately. Card payments are external. No charge is made here."
+              : action === "reverse"
+                ? "Correct a recording error by reversing the remaining payment. The original stays in history."
+                : "Record the amount already returned against this payment. The invoice balance will increase."}
+          </small>
           <div className="grid">
-            {action === "pay" ? (
+            {action === "pay" || action === "issuePay" ? (
               <label>
                 Method
-                <select name="method">
+                <select
+                  name="method"
+                  onChange={(e) => setMethod(e.target.value)}
+                >
                   {methods.map((m) => (
                     <option key={m}>{m}</option>
                   ))}
@@ -515,12 +902,27 @@ function Editor({
             ) : (
               <label>
                 Original payment
-                <select required name="original">
-                  {d?.payments
-                    .filter((p) => p.kind === "PAYMENT")
-                    .map((p) => (
+                <select
+                  required
+                  name="original"
+                  value={original?.id}
+                  onChange={(e) => {
+                    const selected = eligible.find(
+                      (p) => p.id === e.target.value,
+                    );
+                    chooseOriginal(e.target.value);
+                    setAmount(
+                      action === "reverse" && selected && d
+                        ? dollars(refundable(d.payments, selected))
+                        : "",
+                    );
+                  }}
+                >
+                  {d &&
+                    eligible.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.number} · {usd(p.amount)}
+                        {p.number} · {p.method} ·{" "}
+                        {usd(refundable(d.payments, p))} remaining
                       </option>
                     ))}
                 </select>
@@ -528,20 +930,29 @@ function Editor({
             )}
             <label>
               Amount (USD)
-              <input inputMode="decimal" name="amount" required />
+              <input
+                inputMode="decimal"
+                name="amount"
+                onChange={(e) => setAmount(e.target.value)}
+                value={amount}
+                readOnly={action === "reverse"}
+                required
+              />
             </label>
             <label>
               Transaction date
-              <input type="date" name="day" required />
+              <input
+                type="date"
+                name="day"
+                min={original?.day || d?.issued || today()}
+                max={today()}
+                defaultValue={today()}
+                required
+              />
             </label>
             <label>
-              Unique reference
-              <input
-                name="reference"
-                required
-                placeholder="TEST-ABC"
-                maxLength={40}
-              />
+              Unique reference (optional)
+              <input name="reference" placeholder="TEST-ABC" maxLength={40} />
             </label>
           </div>
           <label>
@@ -566,12 +977,31 @@ function Editor({
           </label>
         </>
       )}
+      {d && !money && (
+        <p>
+          <b>
+            {d.number} · {s?.name} · {usd(d.total)}
+          </b>{" "}
+          {d.kind === "INVOICE" && " · Balance " + usd(d.total - d.paid)}
+        </p>
+      )}
       <p>
         Synthetic records only. Never enter card, bank or customer credentials.
       </p>
       <label>
         Reason or evidence
-        <input name="reason" required maxLength={500} />
+        <input
+          name="reason"
+          required
+          maxLength={500}
+          defaultValue={
+            payable
+              ? "Manual payment record"
+              : action === "issue"
+                ? "Reviewed draft for issue"
+                : ""
+          }
+        />
       </label>
       {critical.includes(action) && (
         <>
@@ -584,24 +1014,359 @@ function Editor({
               required
             />
           </label>
+          {money && (
+            <p aria-live="polite">
+              <strong>
+                {actions[action]} · {cents(amount) ? usd(cents(amount)) : "—"}{" "}
+                {original?.method || method} · {d?.number}
+              </strong>
+              {original && <> · Against {original.number}</>}
+              <br />
+              {d && cents(amount) > 0 && cents(amount) <= limit
+                ? "Balance after entry " +
+                  usd(d.total - d.paid + (payable ? -1 : 1) * cents(amount))
+                : "Enter an amount above zero and up to " + usd(limit) + "."}
+            </p>
+          )}
           <label className="confirm">
             <input type="checkbox" name="confirm" value="yes" required />I
             confirm this internal record. No message or funds will be sent.
           </label>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <a target="_blank" rel="noopener" href={d ? link(d.id) : home}>
+            Check history in a new tab
+          </a>
+        </p>
+      )}
       <div className="bar">
-        <button disabled={busy || (quote && !lines.length)}>
-          {actions[action]}
+        <button
+          disabled={
+            busy ||
+            (quote && !lines.length) ||
+            (money && (!cents(amount) || cents(amount) > limit))
+          }
+        >
+          {busy ? "Saving…" : actions[action]}
         </button>
-        <button type="button" className="quiet" onClick={close}>
+        <button
+          type="button"
+          disabled={busy}
+          className="quiet"
+          onClick={() => {
+            if (!dirty || confirm("Discard unsaved changes?")) {
+              saved();
+              close();
+            }
+          }}
+        >
           Back
         </button>
       </div>
     </form>
   );
 }
+function Simulate({
+  d,
+  payment = "",
+  number = d.number,
+}: {
+  d: DocumentView;
+  payment?: string;
+  number?: string;
+}) {
+  const [key] = useState(() => crypto.randomUUID()),
+    [error, warn] = useState(""),
+    [busy, set] = useState(false),
+    [checked, review] = useState(false);
+  const commands = d.deliveries.filter(
+    (x) => x.document === number && x.version === d.version,
+  );
+  const latest = commands[0],
+    current = latest?.attempts[0]?.state;
+  const pending = current === "QUEUED" || current === "RETRY";
+  const recipient = d.recipient;
+  async function cancel() {
+    if (!pending || busy) return;
+    set(true);
+    try {
+      await api("cancelMock", { requestKey: latest.requestKey });
+      location.reload();
+    } catch {
+      warn("Check delivery history before trying again.");
+      set(false);
+    }
+  }
+  async function send() {
+    if (busy || (!pending && !checked)) return;
+    set(true);
+    warn("");
+    try {
+      const requestKey = pending ? latest.requestKey : key;
+      if (!pending)
+        await api(commands.length ? "resend" : "mock", {
+          requestKey,
+          reason: "Owner reviewed the sample email",
+          previous: String(commands.length),
+          version: String(d.version),
+          id: d.id,
+          payment,
+          recipient: recipient || "",
+          recipientReviewed: "yes",
+          recipientStamp: d.recipientStamp || "",
+        });
+      for (let n = 0; n < 3; n++) {
+        const r = await api("processMock", { requestKey });
+        if (r.state !== "RETRY") break;
+        await new Promise((resolve) => setTimeout(resolve, 500 * (n + 1)));
+      }
+      location.reload();
+    } catch {
+      warn(
+        "Check the delivery history before trying again. No external email is enabled.",
+      );
+      set(false);
+    }
+  }
+  return (
+    <details>
+      <summary>
+        {pending ? "Resume email simulation" : "Preview test email"}
+      </summary>
+      <p>Test only · No email will leave Cleanbury.</p>
+      <p role="status">
+        {busy
+          ? "Preparing"
+          : pending
+            ? "Queued"
+            : current === "SIMULATED"
+              ? "Simulated"
+              : current === "FAILED"
+                ? "Failed"
+                : current === "CANCELLED"
+                  ? "Cancelled"
+                  : "Not sent"}
+      </p>
+      {pending && (
+        <button type="button" disabled={busy} onClick={cancel}>
+          Cancel simulation
+        </button>
+      )}
+      {recipient ? (
+        <>
+          <p>
+            To · {recipient}
+            {!d.snapshot.contact.split(" · ").includes(recipient) && (
+              <strong>
+                {" "}
+                · The customer email has changed. Verify this address before
+                continuing.
+              </strong>
+            )}
+            <br />
+            Subject · Cleanbury {number}
+          </p>
+          <p>
+            Thank you for choosing Cleanbury. Please review your{" "}
+            {payment
+              ? "receipt"
+              : d.kind === "ESTIMATE"
+                ? "estimate"
+                : "invoice"}{" "}
+            {number}.
+          </p>
+          <p>
+            Sample PDF · {number} · Version {d.version}
+          </p>
+          {!pending && (
+            <label>
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => review(e.target.checked)}
+              />
+              I reviewed the address and{" "}
+              {commands.length ? "want another simulation" : "document"}.
+            </label>
+          )}
+          <button
+            type="button"
+            disabled={busy || (!pending && !checked)}
+            onClick={send}
+          >
+            {busy
+              ? "Processing…"
+              : pending
+                ? "Resume simulation"
+                : commands.length
+                  ? "Repeat mock delivery"
+                  : "Simulate email"}
+          </button>
+        </>
+      ) : (
+        <p>No active customer email is available.</p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </details>
+  );
+}
+function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const payment = receipt && receiptState(d, receipt);
+  const s = d.snapshot;
+  return (
+    <>
+      <button
+        type="button"
+        className="quiet"
+        onClick={() => dialog.current?.showModal()}
+      >
+        {receipt ? "View receipt" : "Customer view"}
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label={receipt ? "Customer receipt" : "Customer document"}
+      >
+        <div className="customer-document">
+          <div className="bar">
+            <strong>{s.company?.name || "Cleanbury"}</strong>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => dialog.current?.close()}
+            >
+              Close
+            </button>
+          </div>
+          {receipt && payment ? (
+            <>
+              <h2>Sample receipt · {receipt.number}</h2>
+              <p>
+                {s.name}
+                <br />
+                Invoice {d.number} · Current status · {title(d.status)}
+              </p>
+              <p>
+                {receipt.day} · {receipt.method}
+              </p>
+              <div className="sum" data-payment={payment.status}>
+                Current payment status<strong>{payment.status}</strong>
+                Original payment {usd(receipt.amount)}
+                <br />
+                Refunded {usd(payment.refunded)}
+                <br />
+                {!!payment.reversed && (
+                  <>
+                    Reversed {usd(payment.reversed)}
+                    <br />
+                  </>
+                )}
+                Net payment {usd(payment.net)}
+              </div>
+              <div className="entry" data-invoice={d.state}>
+                <b>Current invoice status · {d.status}</b>
+                <br />
+                Current balance {usd(payment.balance)}
+              </div>
+              <p>{serviceLabel(s)}</p>
+              <h3>Payment at time of receipt</h3>
+              <p>
+                Invoice total {usd(s.total)}
+                <br />
+                Previously paid {usd(payment.paid - receipt.amount)}
+                <br />
+                Original payment {usd(receipt.amount)}
+                <br />
+                Balance at receipt {usd(s.total - payment.paid)}
+              </p>
+              {!!payment.changes.length && (
+                <>
+                  <h3>Subsequent adjustments and payments on this invoice</h3>
+                  {payment.changes.map((text, i) => (
+                    <p key={i}>{text}</p>
+                  ))}
+                </>
+              )}
+              <ShareDocument
+                number={receipt.number}
+                file={async () =>
+                  (
+                    await request("pdf", { id: d.id, payment: receipt.id })
+                  ).blob()
+                }
+              />
+              <p>{s.company?.thanks}</p>
+            </>
+          ) : (
+            <>
+              <p>
+                Sample · {title(d.kind)} · {d.number} · {title(d.status)}
+              </p>
+              <h2>{s.name}</h2>
+              <p>
+                Billing · {s.billing}
+                <br />
+                Service · {s.address}
+                {serviceLabel(s) && (
+                  <>
+                    <br />
+                    {serviceLabel(s)}
+                  </>
+                )}
+              </p>
+              <p>
+                {d.kind === "ESTIMATE" ? "Valid through" : "Due"} {d.due}
+              </p>
+              {s.lines.map((l, i) => (
+                <div className="entry" key={i}>
+                  <div className="bar">
+                    <b>{l.name}</b>
+                    <b>{usd(l.amount)}</b>
+                  </div>
+                  {l.qty} × {usd(l.unit)}
+                  {lineDates(s, l.code) && (
+                    <small>{lineDates(s, l.code)}</small>
+                  )}
+                  <p>{l.description}</p>
+                </div>
+              ))}
+              <div className="bar">
+                Subtotal <b>{usd(s.subtotal)}</b>
+              </div>
+              <div className="bar">
+                Discount <b>{usd(s.discount)}</b>
+              </div>
+              {!!s.fees && (
+                <div className="bar">
+                  {s.feeNote}
+                  <b>{usd(s.fees)}</b>
+                </div>
+              )}
+              <div className="bar">
+                Tax <b>{s.bps === null ? "Pending" : usd(s.tax)}</b>
+              </div>
+              <div className="sum" data-invoice={d.state}>
+                Total USD<strong>{usd(s.total)}</strong>
+                {d.state === "VOID" && "Void · No balance due"}
+                {d.state === "ISSUED" && (
+                  <>
+                    Paid {usd(d.paid)} · Balance {usd(s.total - d.paid)}
+                  </>
+                )}
+              </div>
+              <p>{s.terms}</p>
+              <p>{s.notes}</p>
+            </>
+          )}
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 function Document({
   d,
   role,
@@ -611,15 +1376,22 @@ function Document({
   role: string;
   edit: (s: string) => void;
 }) {
-  const [error, warn] = useState("");
   const s = d.snapshot,
     owner = role === "OWNER",
     est = d.kind === "ESTIMATE",
     state = d.state;
+  useEffect(() => {
+    const target = d.payments.find((p) => "#" + p.number === location.hash);
+    if (target) {
+      const node = document.getElementById(target.number);
+      node?.focus({ preventScroll: true });
+      node?.scrollIntoView({ block: "start" });
+    }
+  }, [d]);
   const choices: string[] = [];
   if (est) {
     if (role !== "ACCOUNTANT") {
-      if (state === "DRAFT") choices.push("revise");
+      if (state === "DRAFT") choices.push(d.ownerOnly ? "editLines" : "revise");
       if (["PENDING", "APPROVED", "SENT"].includes(state))
         choices.push("reopen");
       if (d.status !== "EXPIRED") {
@@ -639,48 +1411,40 @@ function Document({
     }
     if (state === "ACCEPTED" && role !== "MANAGER") choices.push("convert");
   } else {
-    if (state === "DRAFT") choices.push("issue", "amend");
+    if (state === "DRAFT") {
+      if (!s.reviewRequired && d.review?.active && !d.review.changedItems) {
+        choices.push("issue");
+        if (owner) choices.unshift("issuePay");
+      }
+      choices.push(
+        d.ownerOnly && !d.jobId && !d.source ? "editLines" : "amend",
+      );
+    }
     if (state === "ISSUED") {
       if (d.total > d.paid) choices.push("pay");
       if (owner) choices.push(...(d.paid ? ["refund", "reverse"] : ["void"]));
     }
+    if (owner) choices.push("duplicate");
     if (owner && state === "VOID" && !d.derived) choices.push("correct");
   }
-  async function print(download: boolean, payment = "", number = d.number) {
-    const w = download ? null : window.open("about:blank", "_blank");
-    if (w) w.opener = null;
-    try {
-      const pdf = await request("pdf", { id: d.id, payment });
-      const url = URL.createObjectURL(await pdf.blob());
-      if (w) w.location.href = url;
-      else {
-        const a = document.createElement("a");
-        a.download = number + ".pdf";
-        a.href = url;
-        a.click();
-      }
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (e) {
-      w?.close();
-      warn((e as Error).message);
-    }
-  }
+  const file = async (payment = "") =>
+    (await request("pdf", { id: d.id, payment })).blob();
+  const refunds = d.payments
+    .filter((p) => p.kind === "REFUND")
+    .reduce((sum, p) => sum + p.amount, 0);
+  const paymentStatus =
+    d.paid === d.total ? "Paid" : d.paid ? "Partially paid" : "Unpaid";
+  const latest = d.payments.at(-1);
   return (
     <>
       <div className="bar">
         <a href={home + "?tab=" + (est ? "Estimates" : "Invoices")}>
           ← All {est ? "estimates" : "invoices"}
         </a>
-        <div className="tools">
-          <button className="quiet" onClick={() => print(false)}>
-            View PDF
-          </button>
-          <button onClick={() => print(true)}>Download PDF</button>
-        </div>
+        <CustomerView d={d} />
       </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="split">
-        <div>
+      <div className="split document-layout">
+        <div className="document-body">
           <section className="paper">
             <div className="bar">
               <b>
@@ -689,12 +1453,29 @@ function Document({
               <em data-state={d.status}>{title(d.status)}</em>
             </div>
             <h2>{s.name}</h2>
+            <div className="tools">
+              <ShareDocument number={d.number} file={() => file()} />
+              {owner &&
+                [
+                  "APPROVED",
+                  "SENT",
+                  "ACCEPTED",
+                  "ISSUED",
+                  "CONVERTED",
+                ].includes(state) && <Simulate d={d} />}
+            </div>
             <p>
-              {s.contact}
+              {contactLabel(s.contact)}
               <br />
               Billing · {s.billing}
               <br />
               Service · {s.address}
+              {serviceLabel(s) && (
+                <>
+                  <br />
+                  {serviceLabel(s)}
+                </>
+              )}
             </p>
             <p>
               {d.issued
@@ -708,7 +1489,14 @@ function Document({
                   <a href={"/admin/crm/customers/" + d.customerId}>
                     Customer profile
                   </a>
-                  <a href={"/admin/crm/jobs/" + d.jobId}>{s.job}</a>
+                  {d.jobId && (
+                    <a href={"/admin/crm/jobs/" + d.jobId}>{s.job}</a>
+                  )}
+                  {d.propertyId && (
+                    <a href={"/admin/crm/properties/" + d.propertyId}>
+                      Property
+                    </a>
+                  )}
                 </>
               ) : (
                 s.job
@@ -730,6 +1518,11 @@ function Document({
                 </div>
                 {l.qty} × {usd(l.unit)}
                 {l.recommendation ? " · Reviewed change" : ""}
+                {lineDates(s, l.code) && <small>{lineDates(s, l.code)}</small>}
+                {!!l.lineDiscount && (
+                  <small>Discount {usd(l.lineDiscount)}</small>
+                )}
+                {!!l.lineTax && <small>Tax {usd(l.lineTax)}</small>}
                 {l.description && (
                   <details>
                     <summary>Description</summary>
@@ -747,7 +1540,7 @@ function Document({
                   s.bps === null
                     ? "Tax policy pending"
                     : "Test tax · " + s.bps + " bps",
-                  usd(s.tax),
+                  s.bps === null ? "Pending" : usd(s.tax),
                 ],
                 ["Total USD", usd(s.total)],
               ].map(([k, v]) => (
@@ -770,15 +1563,31 @@ function Document({
             <section className="paper">
               <h2>Payment history</h2>
               {d.payments.map((p) => (
-                <div className="entry" key={p.id}>
+                <div className="entry" id={p.number} tabIndex={-1} key={p.id}>
                   <div className="bar">
                     <b>
                       {title(p.kind)} · {usd(p.amount)}
                     </b>
                     {p.day}
                   </div>
-                  {p.method} · {p.reference} · {p.number}
-                  <small>Recorded by {p.actor}</small>
+                  {p.method} · {p.number}
+                  {p.kind === "PAYMENT" && (
+                    <small>{receiptState(d, p).status}</small>
+                  )}
+                  {!p.reference.startsWith("AUTO-") && (
+                    <small>Reference {p.reference}</small>
+                  )}
+                  <small>
+                    Recorded by {p.actor} · {local(new Date(p.at))} ET
+                  </small>
+                  {p.totalPaid != null && (
+                    <p>
+                      {p.original
+                        ? "Balance after entry"
+                        : "Balance at receipt"}{" "}
+                      · {usd(d.total - p.totalPaid)}
+                    </p>
+                  )}
                   {p.note}
                   {p.original ? (
                     <p>
@@ -787,15 +1596,14 @@ function Document({
                     </p>
                   ) : (
                     <div className="tools">
-                      <button
-                        className="quiet"
-                        onClick={() => print(false, p.id)}
-                      >
-                        View receipt
-                      </button>
-                      <button onClick={() => print(true, p.id, p.number)}>
-                        Download receipt
-                      </button>
+                      <CustomerView d={d} receipt={p} />
+                      <ShareDocument
+                        number={p.number}
+                        file={() => file(p.id)}
+                      />
+                      {owner && d.state === "ISSUED" && (
+                        <Simulate d={d} payment={p.id} number={p.number} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -803,16 +1611,80 @@ function Document({
             </section>
           )}
         </div>
-        <div>
-          <section className="paper">
-            <div className="sum">
-              {est || state === "DRAFT"
-                ? "Document total"
-                : "Outstanding balance"}
-              <strong>{usd(state === "VOID" ? 0 : d.total - d.paid)}</strong>
-              {!est && "Net payments " + usd(d.paid)}
+        <section className="paper document-actions">
+          <b>
+            {s.name} · {d.number}
+          </b>
+          <div>{s.address}</div>
+          <div className="sum" data-invoice={d.state}>
+            {state === "VOID" && <strong>VOID</strong>}
+            {est || state === "DRAFT"
+              ? "Document total"
+              : "Outstanding balance"}
+            <strong>{usd(state === "VOID" ? 0 : d.total - d.paid)}</strong>
+            {!est &&
+              state === "ISSUED" &&
+              "Paid " + usd(d.paid) + " of " + usd(d.total)}
+          </div>
+          {state === "ISSUED" && (
+            <p>
+              Issued · {paymentStatus}
+              {d.status === "OVERDUE" ? " · Overdue" : ""}
+              {!!refunds && (
+                <>
+                  <br />
+                  Refunds recorded · {usd(refunds)}
+                </>
+              )}
+            </p>
+          )}
+          {state === "VOID" && !!refunds && (
+            <p>Total refunded · {usd(refunds)}</p>
+          )}
+          {latest && (
+            <div className="entry">
+              <strong>
+                Latest payment activity · {title(latest.kind)} recorded ·{" "}
+                {usd(latest.amount)} · {latest.method}
+              </strong>
+              <div className="tools">
+                {latest.kind === "PAYMENT" && (
+                  <CustomerView d={d} receipt={latest} />
+                )}
+                <a href={"#" + latest.number}>Payment history</a>
+              </div>
             </div>
-            {choices.map((a) => (
+          )}
+          {state === "DRAFT" && (
+            <p>
+              Draft saved.{" "}
+              {est
+                ? "Review before submitting."
+                : "Issue only after reviewing the amounts."}
+            </p>
+          )}
+          {d.review && !d.review.active && (
+            <p role="alert">
+              Check the customer, property and job status before issuing.
+            </p>
+          )}
+          {d.review?.changedItems && (
+            <p role="alert">
+              An item changed. Edit the draft and review the latest catalog
+              prices before issuing.
+            </p>
+          )}
+          {s.reviewRequired && (
+            <p>
+              Review copied items, prices, tax and discount eligibility. Save
+              the new draft before issuing.
+            </p>
+          )}
+          {choices
+            .filter(
+              (a) => !["duplicate", "refund", "reverse", "void"].includes(a),
+            )
+            .map((a) => (
               <button
                 className={
                   ["void", "cancel", "reverse", "decline"].includes(a)
@@ -825,22 +1697,97 @@ function Document({
                 {actions[a]}
               </button>
             ))}
-            {state === "PENDING" && !choices.includes("approve") && (
-              <p>Owner approval required.</p>
-            )}
-          </section>
-          <section className="paper">
-            <h2>History</h2>
-            {d.entries.map((e) => (
+          {choices.includes("duplicate") && (
+            <details>
+              <summary>Corrections &amp; repeat sales</summary>
+              {d.jobId && (
+                <p>
+                  Closed job prices, quantities and materials are locked. Stop
+                  if any work is missing or incorrect. Review the agreement with
+                  the customer and accounting before billing. Do not duplicate
+                  the job to change its scope.
+                </p>
+              )}
+              {state === "ISSUED" && (
+                <p>
+                  Refund only money already returned. Reverse an incorrect entry
+                  to record a replacement. Voiding requires zero net payments.
+                </p>
+              )}
+              {state === "VOID" && (
+                <p>
+                  A linked correction keeps the original items and prices. Only
+                  billing details, due date, terms and notes may change.
+                </p>
+              )}
+              <p>Duplicate only for new work.</p>
+              {choices
+                .filter((a) =>
+                  ["duplicate", "refund", "reverse", "void"].includes(a),
+                )
+                .map((a) => (
+                  <button key={a} className="quiet" onClick={() => edit(a)}>
+                    {actions[a]}
+                  </button>
+                ))}
+            </details>
+          )}
+          {state === "PENDING" && !choices.includes("approve") && (
+            <p>Owner approval required.</p>
+          )}
+        </section>
+        <section className="paper document-history">
+          {d.deliveries.length > 0 && (
+            <>
+              <h2>Mock delivery</h2>
+              {d.deliveries.map((x) => (
+                <p key={[x.version, x.document, x.at, x.attempt].join("-")}>
+                  {x.document} · v{x.version} · Test {x.attempt}
+                  <small>
+                    {x.attempts.length
+                      ? x.attempts
+                          .map(
+                            (a) =>
+                              ({
+                                QUEUED: "Queued",
+                                SIMULATED: "Simulation complete",
+                                RETRY: "Provider unavailable · Retry",
+                                FAILED: "Test failed",
+                                SUPERSEDED: "Document or contact changed",
+                                CANCELLED: "Cancelled",
+                              })[a.state] || "Unknown",
+                          )
+                          .reverse()
+                          .join(" → ")
+                      : "Previous simulation"}
+                  </small>
+                  <small>{local(new Date(x.at))}</small>
+                </p>
+              ))}
+            </>
+          )}
+          <h2>History</h2>
+          {d.entries.map((e) => {
+            const p = e.transaction;
+            return (
               <details className="entry" key={e.version}>
                 <summary>
-                  v{e.version} · {actions[e.operation] || title(e.operation)}
-                  <small>{local(new Date(e.at))}</small>
+                  v{e.version} ·{" "}
+                  {p
+                    ? [title(p.kind), usd(p.amount), p.method].join(" · ")
+                    : actions[e.operation] || "Document updated"}
+                  <small>
+                    {local(new Date(e.at))} ET · {e.actor}
+                  </small>
                 </summary>
                 {e.reason}
-                <small>{e.actor}</small>
+                {p && (
+                  <p>
+                    <a href={"#" + p.number}>{p.number}</a>
+                  </p>
+                )}
                 <p>
-                  {e.snapshot.state} · {usd(e.snapshot.snapshot.total)} ·{" "}
+                  {title(e.snapshot.state)} · {usd(e.snapshot.snapshot.total)} ·{" "}
                   {e.snapshot.due}
                 </p>
                 {e.snapshot.snapshot.lines.map((l) => (
@@ -848,11 +1795,13 @@ function Document({
                     {l.name} · {l.qty} × {usd(l.unit)}
                   </p>
                 ))}
+                {serviceLabel(e.snapshot.snapshot)}
+                <br />
                 {e.snapshot.snapshot.terms}
               </details>
-            ))}
-          </section>
-        </div>
+            );
+          })}
+        </section>
       </div>
     </>
   );
@@ -863,15 +1812,37 @@ export function Finance({
   job,
   item,
   tab,
+  customer = "",
+  newDocument = "",
+  embedded = false,
 }: {
   role: string;
   job: string;
   item: string;
   tab: string;
+  customer?: string;
+  newDocument?: string;
+  embedded?: boolean;
 }) {
   const [d, load] = useState<DocumentView>(),
     [error, warn] = useState(""),
-    [action, edit] = useState(job ? "create" : "");
+    [action, edit] = useState(
+      role === "OWNER" && ["invoice", "estimate", "sale"].includes(newDocument)
+        ? newDocument
+        : job
+          ? "create"
+          : role === "OWNER" && tab === "settings"
+            ? "tax"
+            : "",
+    );
+  const Main = embedded ? "div" : "main";
+  const close = () =>
+    job
+      ? location.assign("/admin/crm/jobs/" + job)
+      : !item
+        ? location.assign(home + (customer ? "?customer=" + customer : ""))
+        : edit("");
+  const catalog = tab === "catalog" && role === "OWNER";
   useEffect(() => {
     if (item)
       api("detail", { id: item })
@@ -880,15 +1851,17 @@ export function Finance({
   }, [item]);
   return (
     <div className="fin">
-      <div className="mast">
-        <a href="/admin">
-          <BrandImage />
-        </a>
-        <a href={home}>Finance</a>
-        {role !== "ACCOUNTANT" && <a href="/admin/crm/dashboard">CRM</a>}
-        <a href="/admin">My workspace</a>
-      </div>
-      <main>
+      {!embedded && (
+        <div className="mast">
+          <a href="/admin">
+            <BrandImage />
+          </a>
+          <a href={home}>Finance</a>
+          {role !== "ACCOUNTANT" && <a href="/admin/crm/dashboard">CRM</a>}
+          <a href="/admin">My workspace</a>
+        </div>
+      )}
+      <Main className="finance-page">
         <div className="bar">
           <div>
             <small>Internal review · {title(role)}</small>
@@ -897,17 +1870,49 @@ export function Finance({
                 ? title(d.kind)
                 : action
                   ? actions[action]
-                  : "Financial overview"}
+                  : catalog
+                    ? "Item catalog"
+                    : "Financial overview"}
             </h1>
           </div>
-          {!action && !item && (
+          {(catalog || action || item) && <a href={home}>All finances</a>}
+          {!catalog && !action && !item && (
             <div className="tools">
               {role === "OWNER" && (
-                <button className="quiet" onClick={() => edit("tax")}>
-                  Tax settings
-                </button>
+                <>
+                  <a
+                    className="button"
+                    href={home + "?new=invoice&customer=" + customer}
+                  >
+                    + New invoice
+                  </a>
+                  <a
+                    className="button quiet"
+                    href={home + "?new=estimate&customer=" + customer}
+                  >
+                    + New estimate
+                  </a>
+                  <a
+                    className="button quiet"
+                    href={home + "?new=sale&customer=" + customer}
+                  >
+                    Quick sale
+                  </a>
+                  <a
+                    className="button quiet"
+                    href={home + "?tab=Receivables&customer=" + customer}
+                  >
+                    Record payment
+                  </a>
+                  <a
+                    className="button quiet"
+                    href={home + "?tab=catalog&new=item"}
+                  >
+                    + New catalog item
+                  </a>
+                </>
               )}
-              {role !== "ACCOUNTANT" && (
+              {role === "MANAGER" && (
                 <a className="button" href="/admin/crm/jobs">
                   Select a job to estimate →
                 </a>
@@ -917,15 +1922,21 @@ export function Finance({
         </div>
         {error ? (
           <p role="alert">{error}</p>
-        ) : action ? (
-          <Editor
-            job={d?.jobId || job}
-            action={action}
-            d={d}
-            close={() =>
-              job ? location.assign("/admin/crm/jobs/" + job) : edit("")
-            }
+        ) : catalog ? (
+          <ItemCatalog create={newDocument === "item"} />
+        ) : ["invoice", "sale", "estimate", "editLines"].includes(action) ? (
+          <Composer
+            job={job}
+            customer={customer}
+            mode={action}
+            doc={d}
+            options={options}
+            lookup={lookup}
+            save={(b) => api(d ? "editLines" : "compose", b)}
+            close={close}
           />
+        ) : action ? (
+          <Editor job={d?.jobId || job} action={action} d={d} close={close} />
         ) : item ? (
           d ? (
             <Document d={d} role={role} edit={edit} />
@@ -933,9 +1944,9 @@ export function Finance({
             <p role="status">Loading record…</p>
           )
         ) : (
-          <Ledger role={role} initial={tab} />
+          <Ledger role={role} customer={customer} initial={tab} />
         )}
-      </main>
+      </Main>
     </div>
   );
 }

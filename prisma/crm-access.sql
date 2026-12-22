@@ -29,7 +29,11 @@ GRANT INSERT (version,"addressVersion","confirmedVersion","confirmedBy","confirm
 GRANT INSERT ("createdBy","requestKey",digest) ON "Job" TO cb_crm;
 GRANT SELECT, INSERT ON "ReturnInquiry","ContactLog","CrmIntent","Callback" TO cb_crm;
 GRANT SELECT, INSERT ("jobId",actor,body,cents,decision,"createdAt") ON "WorkAddition" TO cb_crm;
-GRANT UPDATE (actor,due,note,version,state,operation) ON "Callback" TO cb_crm;
+GRANT SELECT ON "CallbackRevision" TO cb_crm;
+GRANT SELECT (operation) ON "OutboxEvent" TO cb_crm;
+GRANT UPDATE (actor,due,version,state,operation,assignee,"jobId","visitId") ON "Callback" TO cb_crm;
 GRANT UPDATE(decision,evidence,withdrawal,"performedVisit","performedBy","performedAt") ON "WorkAddition" TO cb_crm;
 GRANT INSERT(revision), UPDATE(provisional,revision) ON "Job" TO cb_crm;
+GRANT SELECT,INSERT ON "TeamNote","TeamNoteRevision","FinanceDelivery","InvoiceItemRevision" TO cb_crm;
+GRANT SELECT,INSERT ON "DocumentNumber","DocumentAttempt" TO cb_crm;
 COMMIT;

@@ -229,6 +229,7 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
     templates: JSON.stringify(forms.map((f) => f.version)),
   };
   const report = {
+    serviceDate: day,
     services: ["chimney"],
     notes: "Verified sample work",
     problems: "",
@@ -260,7 +261,8 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
   for (const el of await dialog.locator('select[name^="result"]').all())
     await el.selectOption("Done");
   await dialog.locator('[name="notes"]').fill(report.notes);
-  await dialog.getByRole("button", { name: "Complete Field Work" }).click();
+  await dialog.locator('[name="serviceDate"]').fill(day);
+  await dialog.getByRole("button", { name: "Submit Report" }).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal((await read()).stage, "SUBMITTED");
   await d("approveMyWork", { ...(await version()), confirm: "no" }, 403);

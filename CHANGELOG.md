@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.2.0] - 2026-12-21
+
+**CRM Operations · single Owner release scope**
+
+- Customer profiles now show a unified timeline, internal notes, reminders and the address of the next appointment across properties.
+- Direct Calendar booking and Book Again use current availability, scope, pricing and explicit confirmation. Lead conversion preserves promised follow-ups.
+- Keep the booking confirmation clear of the mobile navigation after a rejected submission, including repeated attempts.
+- Validate server-linked record identifiers separately from user prose. A numeric UUID segment can no longer block recording approved work as performed.
+- The Owner-Operator can review additional work, record partial decisions and actual service dates, submit a report and approve completed work. Scheduling checks reject stale decisions.
+- Separate operational permissions, a read-only recovery profile and on-demand document loading keep billing outside the hosted workflow.
+- Commercial Finance, payment processing, invoices, receipts, financial email and external follow-up automation remain disabled. See [release gates](docs/OPERATIONS_RELEASE_RECORD.md) for deployment status.
+
+### Candidate history · RC3
+
+- Keep promised callbacks on conversion, link reminders and preserve staff attribution.
+- Resolve the visit site, require current scheduling context and clarify field actions and partial approvals.
+- Separate [Operations](docs/OPERATIONS_RC3.md) from synthetic billing. Reconcile refund history, work dates, billing stamps and PDF feedback.
+
+### Candidate history · RC2
+
+- Reprice repeat bookings, simplify customer actions and retain active visit context.
+- Separate operations and finance rehearsals. Improve checkout, sample numbering, receipt balances and isolated PDF generation. Record mock delivery retries.
+
+### Candidate history · local candidate
+
+- Separate customer availability, service state and balances. Connect scoped notes to customer history, retain revisions and suppress stale site instructions.
+- Add direct calendar booking, availability suggestions, explicit owner exceptions and searchable existing jobs.
+- Extend local estimates, approved job billing, standalone sales, catalog revisions, receipts and private PDFs. Preserve the restricted hosted profile. See [acceptance](docs/FINANCE_TESTING.md).
+
 ## [2.1.0] - 2026-12-18
 
 **Website 2.0 and Owner commercial workflow**

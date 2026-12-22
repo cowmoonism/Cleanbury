@@ -1,11 +1,89 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyReport, type Template } from "../../src/crm/field.ts";
+import {
+  emptyReport,
+  outstandingTasks,
+  type Template,
+} from "../../src/crm/field.ts";
 import {
   validateItems,
   validateReport,
 } from "../../src/server/crm/checklist.ts";
-import { openStages, nextStages } from "../../src/crm/time.ts";
+import { openStages, nextStages, today, add } from "../../src/crm/time.ts";
+import {
+  partialPrice,
+  preliminary,
+  independentAdditions,
+} from "../../src/crm/operations.ts";
+
+test("partial consent keeps the existing lines and never reprices a replacement or splits shared materials", () => {
+  const offers = [
+    ["duct", 22000],
+    ["chimney", 11900],
+    ["camera", 9900],
+  ].map(([name, cents]) => ({
+    code: String(name),
+    name: String(name),
+    cents: Number(cents),
+    kind: "STARTING",
+    revision: "fixture",
+  }));
+  const scope = {
+    codes: "duct",
+    kind: "Residential",
+    hvac: "1",
+    sizeSqFt: "950",
+    chimney: "One wood-burning",
+  };
+  const original = { ...preliminary(offers, scope), scope };
+  const data = {
+    ...scope,
+    codes: "duct,chimney,camera",
+    declinedCodes: "camera",
+  };
+  const proposal = preliminary(offers, data);
+  assert.equal(proposal.total, 43800);
+  const chosen = partialPrice(offers, data, original, proposal);
+  assert.equal(chosen?.total, 33900);
+  assert.deepEqual(
+    chosen?.lines.map((l) => l.code),
+    ["duct", "chimney"],
+  );
+  assert.equal(original.total, 22000);
+  for (const declinedCodes of [
+    "",
+    "duct",
+    "chimney,chimney",
+    "chimney,camera",
+    "other",
+  ])
+    assert.equal(
+      partialPrice(offers, { ...data, declinedCodes }, original, proposal),
+      undefined,
+    );
+  assert.deepEqual(
+    independentAdditions(original, { ...proposal, materials: 4000 }),
+    [],
+  );
+  assert.deepEqual(
+    independentAdditions(original, { ...proposal, manual: true }),
+    [],
+  );
+  assert.deepEqual(
+    independentAdditions(original, {
+      ...proposal,
+      lines: proposal.lines.slice(1),
+    }),
+    [],
+  );
+  assert.deepEqual(
+    independentAdditions(original, {
+      ...proposal,
+      lines: proposal.lines.map((l) => ({ ...l, revision: "changed" })),
+    }),
+    [],
+  );
+});
 
 test("review is open work and no generic transition can bypass approval", () => {
   for (const list of Object.values(nextStages)) {
@@ -25,14 +103,28 @@ test("draft, required responses, evidence, omissions and unauthorized billing ke
   const check = (final = true) => validateReport(r, [t], ["own"], final);
   check(false);
   assert.throws(check);
+  assert.equal(outstandingTasks([t], r).length, 1);
+  r.serviceDate = today();
   r.services.push(t.code);
   r.results[0].result = "Done";
   assert.throws(check);
   r.results[0].photo = "foreign";
   assert.throws(() => check(false));
   r.results[0].photo = "own";
+  assert.equal(outstandingTasks([t], r).length, 0);
   check();
+  delete r.serviceDate;
+  assert.throws(check);
+  r.serviceDate = "2025-02-29";
+  assert.throws(check);
+  r.serviceDate = add(today(), 1);
+  assert.throws(check);
+  for (const day of [add(today(), -1), "2025-03-09", "2025-11-02"]) {
+    r.serviceDate = day;
+    check();
+  }
   r.results[0].result = "Not applicable";
+  assert.equal(outstandingTasks([t], r).length, 1);
   assert.throws(check);
   r.results[0].comment = "Out of scope";
   check();

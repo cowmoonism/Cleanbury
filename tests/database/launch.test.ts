@@ -14,6 +14,15 @@ import {
   serviceFilter,
   staffActions,
 } from "../../src/server/launch.ts";
+import {
+  financeEnabled,
+  operationsProfile,
+  recoveryOnly,
+  expandedDesk,
+  restrictedCRM,
+  recoveryRead,
+} from "../../src/server/release.ts";
+import { production } from "../../src/server/origins.ts";
 import { telegram } from "../../src/server/delivery.ts";
 import { requestBudget } from "../../src/server/request-budget.ts";
 import { databaseUrl } from "../../prisma/settings.ts";
@@ -307,4 +316,56 @@ test("Owner desk is opt-in and cannot unlock any other hosted module", () => {
     "settings/users",
   ])
     assert.equal(portalAllowed(path, true), false);
+});
+
+test("hosted operations never widens identity, billing or recovery writes", () => {
+  const base = {
+    ...env,
+    WEBSITE_BASE_URL: production.website,
+    CRM_BASE_URL: production.website,
+    AUTH_BASE_URL: production.website,
+    LAUNCH_MODE: "public",
+    CRM_V2: "enabled",
+    OWNER_OPERATOR: "enabled",
+    OWNER_DESK_SCOPE: "manual",
+    OWNER_CRM: "enabled",
+    OWNER_EMAIL: "owner@example.org",
+  };
+  assert.ok(!expandedDesk(base));
+  const ops = { ...base, CRM_RELEASE_PROFILE: "operations" };
+  assert.ok(
+    operationsProfile(ops) &&
+      expandedDesk(ops) &&
+      restrictedCRM(ops) &&
+      !recoveryOnly(ops),
+  );
+  for (const patch of [
+    { OWNER_EMAIL: "" },
+    { OWNER_CRM: "" },
+    { OWNER_OPERATOR: "" },
+    { OWNER_DESK_SCOPE: "" },
+    { RENDER: "false" },
+    { CRM_V2: "" },
+    { LAUNCH_MODE: "verify" },
+    { CRM_RELEASE_PROFILE: "finance-test" },
+    { CRM_RELEASE_PROFILE: "commercial-finance" },
+    { CRM_RELEASE_PROFILE: "" },
+  ]) {
+    const e = { ...ops, ...patch };
+    assert.ok(!expandedDesk(e) && !financeEnabled(e) && recoveryOnly(e));
+  }
+  assert.ok(recoveryOnly({ ...ops, CRM_RELEASE_PROFILE: "recovery" }));
+  for (const [a, b] of [
+    ["operations", "book"],
+    ["operations", "remind"],
+    ["items", "read"],
+    ["finance", "read"],
+    ["notifications", "retry"],
+    ["timeline", "edit"],
+    ["dispatch", "book"],
+  ])
+    assert.ok(!recoveryRead(a, b));
+  assert.ok(
+    recoveryRead("operations", "overview") && recoveryRead("timeline", "pins"),
+  );
 });

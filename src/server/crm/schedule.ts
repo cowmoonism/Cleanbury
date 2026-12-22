@@ -1,12 +1,8 @@
+import { expandedDesk } from "../release.ts";
+import { restrictedCRM } from "../release.ts";
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
-import {
-  v2,
-  operatorEnabled,
-  ownerSubmission,
-  ownerWork,
-  restrictedCRM,
-} from "./operator.ts";
+import { v2, operatorEnabled, ownerSubmission, ownerWork } from "./operator.ts";
 import { verified, siteFields, complete } from "./site.ts";
 import { templates } from "./checklist.ts";
 import { record } from "./field-log.ts";
@@ -26,6 +22,7 @@ import {
   hours,
 } from "../../crm/time.ts";
 import { check, fields, id, Conflict } from "./mutations.ts";
+import { noteText } from "./note-text.ts";
 
 export { Conflict };
 function requireFree(ok: unknown, message: string): asserts ok {
@@ -89,23 +86,21 @@ const buffered = (s: Slot) => [
   +s.start - s.before * 60000,
   +s.end + s.after * 60000,
 ];
-function within(s: Slot, list: ReturnType<typeof civil>[]) {
+function within(s: Slot, list: ReturnType<typeof civil>[], outside = false) {
   const [a, b] = buffered(s);
   const day = local(s.start).slice(0, 10);
   const { shift, blocks } = hours(list, day);
-  if (!shift) return false;
   const left = local(new Date(a)),
     right = local(new Date(b));
   if (!left.startsWith(day) || !right.startsWith(day)) return false;
   const lo = minute(left.slice(11)),
     hi = minute(right.slice(11));
   return (
-    lo >= shift.start &&
-    hi <= shift.end &&
+    (outside || !!(shift && lo >= shift.start && hi <= shift.end)) &&
     !blocks.some((x) => x.start < hi && lo < x.end)
   );
 }
-function slot(b: Data) {
+export function slot(b: Data) {
   const start = instant(b.day, b.time);
   check(start, "Choose a valid, unambiguous Eastern date and time.");
   const duration = int(b.duration, 1439, 1);
@@ -123,6 +118,8 @@ function slot(b: Data) {
     "Visit and buffers must fit one Eastern date without a clock change.",
   );
   check((b.notes || "").length <= 500 && (b.instructions || "").length <= 500);
+  if (b.notes) noteText(b.notes);
+  if (b.instructions) noteText(b.instructions);
   return {
     start,
     end,
@@ -142,6 +139,7 @@ async function available(
   crew: string[],
   jobId: string,
   except?: string,
+  outsideActor?: string,
 ) {
   const [a, b] = buffered(s);
   const team = await tx.technician.findMany({
@@ -152,9 +150,11 @@ async function available(
     team.length === crew.length,
     "Choose active technicians with valid staff access.",
   );
+  if (outsideActor)
+    authorize(team.length === 1 && team[0].userId === outsideActor);
   for (const t of team)
     requireSlot(
-      within(s, t.hours.map(civil)),
+      within(s, t.hours.map(civil), !!outsideActor),
       t.name +
         " is outside working hours or unavailable. Check breaks and travel buffers.",
     );
@@ -182,6 +182,15 @@ async function available(
     );
   }
 }
+export function visitStamp(
+  visits: { id: string; version: number }[],
+  job: { property: { addressVersion: number }; provisional: unknown },
+) {
+  return createHash("sha256")
+    .update(JSON.stringify([job.property.addressVersion, job.provisional]))
+    .update(JSON.stringify(visits.map((v) => v.id + ":" + v.version).sort()))
+    .digest("hex");
+}
 export async function writeSchedule(
   tx: Tx,
   actor: string,
@@ -189,6 +198,7 @@ export async function writeSchedule(
   action: string,
   b: Data,
   correlationId: string,
+  newJobInTransaction = false,
 ) {
   // All writers hold the same transaction lock as staff revocation and job changes.
   const field = role === "TECHNICIAN";
@@ -379,6 +389,12 @@ export async function writeSchedule(
                 end: true,
                 before: true,
                 after: true,
+                entries: {
+                  where: { action: { in: ["book", "move"] } },
+                  orderBy: { version: "desc" },
+                  take: 1,
+                  select: { actor: true, payload: true },
+                },
                 job: { select: { reference: true } },
               },
             },
@@ -386,10 +402,18 @@ export async function writeSchedule(
         },
       },
     });
-    const affected = changed.assignments.filter(
-      ({ visit }) =>
-        !changed.active || !within(visit, changed.hours.map(civil)),
-    );
+    const affected = changed.assignments.filter(({ visit }) => {
+      // An approved exception follows only the same assignment and latest slot.
+      // A subsequent block or deactivation must still force a review.
+      const entry = visit.entries[0];
+      const exception =
+        entry?.actor === changed.userId &&
+        (entry?.payload as { outsideConfirmed?: boolean } | null)
+          ?.outsideConfirmed === true;
+      return (
+        !changed.active || !within(visit, changed.hours.map(civil), exception)
+      );
+    });
     requireFree(
       !affected.length,
       "Resolve " +
@@ -412,11 +436,12 @@ export async function writeSchedule(
   const create = action === "book";
   const transition = action === "transition";
   check(create || action === "move" || transition);
-  const visitFields = "day time duration before after notes instructions team";
+  const visitFields =
+    "day time duration before after notes instructions team outside outsideReason";
   fields(
     b,
     create
-      ? "jobId requestKey " + visitFields
+      ? "jobId requestKey expected additional " + visitFields
       : transition
         ? "id version status reason"
         : "id version reason " + visitFields,
@@ -445,12 +470,32 @@ export async function writeSchedule(
   // The actor has live planner access to all jobs. A retry returns the original
   // receipt even if the slot or job has since changed.
   const crew = b.team ? b.team.split(",").map(id).sort() : [];
+  if (b.outside)
+    authorize(
+      b.outside === "yes" &&
+        operatorEnabled() &&
+        role === "OWNER" &&
+        v2() &&
+        expandedDesk(),
+    );
+  const outsideReason = b.outsideReason?.trim() || "";
   const booking = create
     ? {
         actor,
         requestKey: id(b.requestKey),
         digest: createHash("sha256")
-          .update(JSON.stringify(["book", jobId, slot(b), crew]))
+          .update(
+            JSON.stringify([
+              "book",
+              jobId,
+              slot(b),
+              crew,
+              ...(b.outside || b.expected || b.additional
+                ? [b.outside || "", b.expected || "", b.additional || ""]
+                : []),
+              ...(outsideReason ? [outsideReason] : []),
+            ]),
+          )
           .digest("hex"),
       }
     : null;
@@ -466,6 +511,11 @@ export async function writeSchedule(
       return receipt.visitId;
     }
   }
+  check(
+    b.outside ? outsideReason && outsideReason.length <= 240 : !outsideReason,
+    "Give a reason for working outside your shift.",
+  );
+  if (outsideReason) noteText(outsideReason);
   const job = await tx.job.findFirstOrThrow({
     where: { id: jobId },
     select: {
@@ -614,8 +664,25 @@ export async function writeSchedule(
   );
   const s = slot(b);
   if (v2())
-    check(s.start > new Date(), "Choose a future visit time in Eastern time.");
-  await available(tx, s, crew, jobId, old?.id);
+    check(
+      +s.start - s.before * 60000 > Date.now(),
+      "Choose a future visit time with room for preparation in Eastern time.",
+    );
+  await available(tx, s, crew, jobId, old?.id, b.outside ? actor : undefined);
+  if (create && (b.expected || v2())) {
+    const existing = await tx.visit.findMany({
+      where: { jobId, ...active },
+      select: { id: true, version: true },
+    });
+    requireFree(
+      (!existing.length &&
+        !b.expected &&
+        (newJobInTransaction || !v2() || !expandedDesk())) ||
+        (b.expected === visitStamp(existing, job) &&
+          (!existing.length || b.additional === "yes")),
+      "Visit, address or scope changed. Review the current schedule and explicitly choose Add Additional Visit if needed.",
+    );
+  }
   const changed = !old || +s.start !== +old.start || +s.end !== +old.end;
   const visit = old
     ? await tx.visit.update({
@@ -645,6 +712,7 @@ export async function writeSchedule(
       data: added.map((technicianId) => ({ technicianId, visitId: visit.id })),
     });
   await record(tx, visit, actor, action, {
+    ...(b.outside ? { outsideConfirmed: true, outsideReason } : {}),
     assigned: added.length > 0,
     moved: !!old && changed,
     removed,
@@ -664,9 +732,18 @@ export async function writeSchedule(
     "jobs",
     jobId,
     create ? "visit_created" : "visit_moved",
-    [visit.id, old ? describe(old) + " to " : "", describe(visit), reason].join(
-      " ",
-    ),
+    [
+      visit.id,
+      old ? describe(old) + " to " : "",
+      describe(visit),
+      reason,
+      ...(b.outside
+        ? [
+            "Owner confirmed an exception to personal working hours.",
+            outsideReason,
+          ]
+        : []),
+    ].join(" "),
   );
   if (removed.length || added.length)
     await audit(

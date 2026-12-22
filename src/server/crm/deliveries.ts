@@ -78,6 +78,12 @@ export async function notifications(
       },
     });
     const state = status(event);
+    const operators = event.retries.length
+      ? await tx.user.findMany({
+          where: { id: { in: event.retries.map((r) => r.actor) } },
+          select: { id: true, name: true },
+        })
+      : [];
     return {
       title: event.lead!.reference,
       subtitle: "Telegram · " + event.lead!.website?.destination,
@@ -118,7 +124,6 @@ export async function notifications(
           note: [
             a.reason,
             a.finished && "Finished " + stamp(a.finished),
-            a.messageId && "Message " + a.messageId,
             a.nextAt && "Retry " + stamp(a.nextAt),
           ]
             .filter(Boolean)
@@ -128,7 +133,9 @@ export async function notifications(
           area: "notifications" as const,
           id: event.id,
           time: a.createdAt.toISOString(),
-          actor: "Owner " + a.actor,
+          actor:
+            (operators.find((u) => u.id === a.actor && u.name !== u.id)?.name ||
+              "Name unavailable") + " · Owner",
           action: "manual retry",
           note: "After attempt " + a.afterAttempt,
         })),
@@ -204,15 +211,14 @@ export async function notifications(
       retries +
       " · Oldest pending · " +
       stamp(oldest?.createdAt ?? null),
-    columns: ["Lead", "Destination", "Attempts", "Received", "Status"],
+    columns: ["Received", "Destination", "Attempts", "Status"],
     total: await tx.outboxEvent.count({ where }),
     rows: rows.map((e) => ({
       id: e.id,
       cells: [
-        e.lead!.reference,
+        stamp(e.createdAt),
         "Telegram · " + e.lead!.website?.destination,
         String(e.attempts),
-        stamp(e.createdAt),
       ],
       status: status(e),
     })),

@@ -1,3 +1,10 @@
+import { reviewPolicy } from "../../../server/crm/finance-policy.ts";
+import { FinanceScope } from "../../../crm/release.tsx";
+import {
+  expandedDesk,
+  recoveryOnly,
+  financeEnabled,
+} from "../../../server/release.ts";
 import { Shell, Home, Lead } from "../../../crm/desk.tsx";
 import { v2 } from "../../../server/crm/operator.ts";
 import { access } from "../../../crm/finance.ts";
@@ -43,6 +50,10 @@ export default async function Screen({
 }: {
   searchParams: Promise<{
     day?: string;
+    new?: string;
+    customer?: string;
+    property?: string;
+    repeat?: string;
     visit?: string;
     job?: string;
     filter?: string;
@@ -100,12 +111,15 @@ export default async function Screen({
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
   if (restricted && user.role !== "OWNER") notFound();
+  const finance = financeEnabled() && access(user.role);
+  if (path === "finance" && !finance) notFound();
+  const limited = !expandedDesk();
   const modern = v2() && user.role === "OWNER";
   if (modern) {
     const [, section, id, extra] = path.split("/");
     let content;
     if (path === "crm/day" || path === "crm" || path === "crm/dashboard")
-      content = <Home day={section === "day"} />;
+      content = <Home restricted={limited} day={section === "day"} />;
     else if (
       path.startsWith("crm/") &&
       !extra &&
@@ -113,27 +127,71 @@ export default async function Screen({
       id &&
       /^[a-f0-9-]{36}$/.test(id)
     )
-      content = <Lead id={id} book={section === "booking"} />;
+      content = (
+        <Lead restricted={limited} id={id} book={section === "booking"} />
+      );
     else content = await modulePage();
     return (
-      <Shell path={path} restricted={restricted}>
-        {content}
-      </Shell>
+      <FinanceScope
+        value={finance}
+        reminders={v2() && !limited && allowed(user.role, "customers")}
+      >
+        <Shell path={path} restricted={restricted}>
+          {recoveryOnly() && (
+            <p role="status">Read-only recovery. Changes are paused.</p>
+          )}
+          {content}
+        </Shell>
+      </FinanceScope>
     );
   }
-  return modulePage();
+  return (
+    <FinanceScope
+      value={finance}
+      reminders={v2() && !limited && allowed(user.role, "customers")}
+    >
+      {await modulePage()}
+    </FinanceScope>
+  );
   async function modulePage() {
     if (path === "finance" && access(user.role)) {
-      const { item, job, tab } = await searchParams;
+      const { item, job, tab, customer, new: compose } = await searchParams;
       const valid = (s: unknown) =>
         typeof s === "string" && /^[0-9a-f-]{36}$/.test(s) ? s : "";
       return (
-        <Finance
-          role={user.role}
-          item={valid(item)}
-          job={user.role === "ACCOUNTANT" || item ? "" : valid(job)}
-          tab={typeof tab === "string" ? tab : ""}
-        />
+        <>
+          {user.role === "OWNER" && tab === "settings" && (
+            <details className="card">
+              <summary>Commercial readiness · Live billing disabled</summary>
+              <p>
+                Configured values are samples. Approval requires an owner
+                decision on record. Missing tax policy does not mean zero tax.
+              </p>
+              <dl>
+                {reviewPolicy().map(({ label, state, sample }) => (
+                  <div key={label}>
+                    <dt>
+                      <strong>{label}</strong>
+                    </dt>
+                    <dd>
+                      {state}
+                      {sample && " · " + sample}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+          <Finance
+            embedded={modern}
+            role={user.role}
+            item={valid(item)}
+            customer={valid(customer)}
+            newDocument={typeof compose === "string" ? compose : ""}
+            job={user.role === "ACCOUNTANT" || item ? "" : valid(job)}
+            tab={typeof tab === "string" ? tab : ""}
+          />
+        </>
       );
     }
     if (
@@ -168,19 +226,52 @@ export default async function Screen({
         ((plans(user.role) && ["dispatch", "technicians"].includes(area)) ||
           (area === "schedule" && user.role === "TECHNICIAN"))
       ) {
-        const { filter, tech, day, visit } = await searchParams;
+        const {
+          filter,
+          tech,
+          day,
+          visit,
+          customer,
+          property,
+          repeat,
+          new: fresh,
+        } = await searchParams;
         return (
           <Dispatch
-            modern={modern}
-            initialDay={modern && typeof day === "string" ? day : ""}
-            selected={
+            fresh={modern && !limited && fresh === "yes"}
+            repeat={
               modern &&
+              !limited &&
+              typeof repeat === "string" &&
+              /^[a-f0-9-]{36}$/.test(repeat)
+                ? repeat
+                : ""
+            }
+            customer={
+              typeof customer === "string" && /^[a-f0-9-]{36}$/.test(customer)
+                ? customer
+                : ""
+            }
+            property={
+              typeof property === "string" && /^[a-f0-9-]{36}$/.test(property)
+                ? property
+                : ""
+            }
+            modern={modern}
+            initialDay={
+              (modern || (!restricted && plans(user.role))) &&
+              typeof day === "string"
+                ? day
+                : ""
+            }
+            selected={
+              (modern || (!restricted && plans(user.role))) &&
               typeof visit === "string" &&
               /^[a-f0-9-]{36}$/.test(visit)
                 ? visit
                 : ""
             }
-            restricted={restricted}
+            restricted={limited}
             techId={
               typeof tech === "string" && /^[0-9a-f-]{36}$/.test(tech)
                 ? tech
@@ -208,7 +299,7 @@ export default async function Screen({
       return (
         <Workspace
           modern={modern}
-          restricted={restricted}
+          restricted={limited}
           area={area}
           id={id}
           user={user.name}
@@ -276,9 +367,7 @@ export default async function Screen({
           <Brand />
           <nav>
             <a href={href}>Overview</a>
-            {!restricted && access(user.role) && (
-              <a href="/admin/finance">Finance</a>
-            )}
+            {!restricted && finance && <a href="/admin/finance">Finance</a>}
             {user.role === "TECHNICIAN" && (
               <a href="/admin/crm/schedule">My schedule</a>
             )}

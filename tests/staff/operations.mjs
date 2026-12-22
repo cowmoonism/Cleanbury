@@ -13,6 +13,7 @@ import { probeOperations } from "../../scripts/operations-load.mjs";
 import { mock, processOne } from "../../src/server/delivery.ts";
 import pg from "pg";
 export async function operationsSuite({
+  password,
   origin,
   page,
   owner,
@@ -67,11 +68,19 @@ export async function operationsSuite({
   const input = (name, p = page) => p.locator('[name="' + name + '"]');
   // The save renders its result before Closeout reloads the job document.
   const closeJob = async (name) => {
-    const [frame] = await Promise.all([
-      page.waitForEvent("framenavigated", (f) => f === page.mainFrame()),
+    // The #closeout fragment can emit a same-document navigation before the reload.
+    const [write] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url() === origin + "/api/crm" &&
+          r.request().method() === "POST" &&
+          r.request().postDataJSON()?.action === "close",
+      ),
+      page.waitForEvent("load"),
       btn(name).click(),
     ]);
-    await frame.waitForLoadState();
+    assert.equal(write.status(), 200);
+    await input("amount").waitFor({ state: "detached" });
     await page.getByRole("heading", { name: "Job progress" }).waitFor();
     assert.equal(await input("amount").count(), 0);
   };
@@ -102,7 +111,12 @@ export async function operationsSuite({
   const layoutId = await create("Morgan", "fresh-home");
   page.on("dialog", (d) => d.accept());
   await page.setViewportSize({ width: 390, height: 844 });
-  await goto("leads/" + layoutId);
+  await goto("leads");
+  await page
+    .locator('td a[href="/admin/crm/leads/' + layoutId + '"]')
+    .filter({ hasText: "Morgan" })
+    .click();
+  await page.getByRole("heading", { name: "Contact history" }).waitFor();
   await contact("No answer", true);
   await contactReview(page, false);
   const follow = await one(
@@ -117,7 +131,9 @@ export async function operationsSuite({
     .waitFor();
   const worker = new pg.Pool({
     connectionString:
-      "postgresql://cb_worker@127.0.0.1:55432/cleanbury_domain_test",
+      "postgresql://cb_worker@127.0.0.1:" +
+      (process.env.CB_TEST_PORT === "15432" ? "15432" : "55432") +
+      "/cleanbury_domain_test",
   });
   try {
     process.env.CRM_V2 = "enabled";
@@ -175,7 +191,7 @@ export async function operationsSuite({
     .waitFor();
   await originalSubmission
     .locator(".item")
-    .filter({ hasText: "DELIVERED" })
+    .filter({ hasText: "Delivered" })
     .waitFor();
   await contact();
   await page.getByRole("link", { name: "Book job" }).click();
@@ -278,7 +294,20 @@ export async function operationsSuite({
     if (label === "Cancel visit")
       await input("reason", dialog).fill("Customer requested a new slot");
     await btn("Confirm status", dialog).click();
-    await dialog.waitFor({ state: "hidden" });
+    if (label === "Cancel visit") await dialog.waitFor({ state: "hidden" });
+    else {
+      await dialog.getByText("Visit updated.", { exact: true }).waitFor();
+      await dialog
+        .locator(
+          ".state." +
+            {
+              "On my way": "EN_ROUTE",
+              Arrived: "ARRIVED",
+              "Start work": "IN_PROGRESS",
+            }[label],
+        )
+        .waitFor();
+    }
   };
   const current = async () =>
     (await one('SELECT stage FROM "Visit" WHERE id=$1', visitId)).stage;
@@ -292,9 +321,10 @@ export async function operationsSuite({
     await dialog.waitFor();
   };
   await visit();
+  await status("On my way");
   await status("Arrived");
-  await visit();
-  await status("Start Visit");
+  await status("Start work");
+  assert.equal(await btn("+ Add Service / Edit Pricing", dialog).count(), 1);
   assert.equal(await current(), "IN_PROGRESS");
   await goto("jobs/" + jobId);
   await input("body", page.locator(".actions")).fill("Extra cleaning pass");
@@ -342,7 +372,7 @@ export async function operationsSuite({
     400,
   );
   await btn("Record performed work").click();
-  await page.getByText(/Performed · IN_PROGRESS/).waitFor();
+  await page.getByText(/Performed · In progress/).waitFor();
 
   await query(
     `UPDATE "Visit" SET start=start-interval '1 day',"end"="end"-interval '1 day' WHERE id=$1`,
@@ -358,10 +388,11 @@ export async function operationsSuite({
   for (const sel of await dialog.locator("select[name^=result]").all())
     await sel.selectOption("Done");
   await input("notes", dialog).fill("Synthetic work complete");
+  await input("serviceDate", dialog).fill(today());
   await snap("checklist-390");
   await dialogReview(page);
-  await btn("Complete Field Work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
+  await btn("Submit Report", dialog).click();
+  await btn("Approve My Work", dialog).waitFor();
   assert.equal(await current(), "SUBMITTED");
   const submission = await api("field", "detail", { id: visitId });
   assert.equal(submission.ownSubmission, true);
@@ -392,20 +423,22 @@ export async function operationsSuite({
   await dialog.getByText("Correct my report before approval").click();
   await input("reason", dialog).fill("Add missing details");
   await btn("Return to field work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
+  await btn("Submit Report", dialog).waitFor();
+  assert.equal(
+    await input("serviceDate", dialog).inputValue(),
+    submission.report.serviceDate,
+  );
   assert.equal(await current(), "IN_PROGRESS");
-  await btn("Reopen visit").click();
   assert.equal(
     await input("notes", dialog).inputValue(),
     "Synthetic work complete",
   );
   await input("notes", dialog).fill("Synthetic work complete with corrections");
-  await btn("Complete Field Work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
-  await btn("Reopen visit").click();
+  await btn("Submit Report", dialog).click();
+  await btn("Approve My Work", dialog).waitFor();
   await dialog.getByRole("checkbox").check();
   await btn("Approve My Work", dialog).click();
-  await dialog.waitFor({ state: "hidden" });
+  await dialog.getByRole("link", { name: "Review & close job" }).waitFor();
   assert.equal(await current(), "COMPLETED");
   const revised = await api("field", "detail", { id: visitId });
   assert.deepEqual(revised.templates, submission.templates);
@@ -424,7 +457,7 @@ export async function operationsSuite({
   console.log(
     "PASS manager path routes own report to explicit correction, history and separate approval",
   );
-  await goto("jobs/" + jobId);
+  await dialog.getByRole("link", { name: "Review & close job" }).click();
   await closeJob("Complete job");
   assert.equal(
     (await api("dispatch", "read", { id: visitId })).visits[0].amount,
@@ -432,6 +465,19 @@ export async function operationsSuite({
   );
   const info = await op("job", { id: jobId });
   assert.equal(info.stage, "COMPLETED");
+  await page.getByRole("link", { name: "Book Again", exact: true }).click();
+  await dialog.getByText("Book Again · New job").waitFor();
+  assert.equal(await input("duration", dialog).inputValue(), "90");
+  assert.equal(await input("review", dialog).isChecked(), false);
+  assert.equal(await input("confirmed", dialog).isChecked(), false);
+  assert.equal(await input("approvalMethod", dialog).inputValue(), "");
+  assert.equal(await input("access", dialog).inputValue(), "");
+  assert.equal(await input("notes", dialog).inputValue(), "");
+  await dialog.getByText(/Fresh Home Bundle · \$279/).waitFor();
+  await btn("Close", dialog).click();
+  console.log(
+    "PASS completed job repeat uses approved service and duration without reusing approval, notes or additions",
+  );
   const finalLead = await op("detail", { id });
   assert.equal(finalLead.view.fields.status, "CONVERTED");
   assert.equal(finalLead.job.id, jobId);
@@ -529,7 +575,11 @@ export async function operationsSuite({
   );
   const schedule = async (time) => {
     await goto("dispatch?filter=" + second);
-    await btn("Schedule").first().click();
+    await dialog.waitFor();
+    assert.equal(
+      await btn("Existing Job", dialog).getAttribute("aria-pressed"),
+      "true",
+    );
     await input("day", dialog).fill(day);
     await input("time", dialog).fill(time);
     await input("duration", dialog).fill("45");
@@ -545,7 +595,9 @@ export async function operationsSuite({
   };
   const newVisit = await schedule("15:30");
   await goto("dispatch?filter=" + second);
-  await btn("Schedule").first().click();
+  await btn("View Visit", dialog).waitFor();
+  await btn("Reschedule", dialog).waitFor();
+  await btn("Add Additional Visit", dialog).click();
   await input("day", dialog).fill(day);
   await input("time", dialog).fill("15:35");
   await input("duration", dialog).fill("45");
@@ -575,7 +627,18 @@ export async function operationsSuite({
   await input("amount").fill("45");
   await btn("Propose work").click();
   await input("evidence").fill("Customer agreed by phone");
-  await btn("Approve addition").click();
+  const decision = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.action === "decide",
+  );
+  await input("evidence").blur();
+  assert.equal(
+    await input("evidence").inputValue(),
+    "Customer agreed by phone",
+  );
+  await btn("Approve addition").press("Enter");
+  assert.equal((await decision).status(), 200);
   await page.getByText("Customer withdrew approval").click();
   await page
     .getByLabel("Withdrawal reason")
@@ -590,7 +653,13 @@ export async function operationsSuite({
   );
 
   await goto("leads/" + another);
-  await btn("Return to qualification").click();
+  const returned = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.action === "return",
+  );
+  await btn("Return to qualification").press("Enter");
+  assert.equal((await returned).status(), 200);
   await page.waitForURL(
     (url) =>
       url.pathname.includes("/leads/") && !url.pathname.endsWith(another),
@@ -640,7 +709,58 @@ export async function operationsSuite({
     note: "Review scope",
     nextStep: "Book",
   });
-  const initial = await op("book", {
+  const addReminder = (scope, time) => ({
+    mode: "Add",
+    ...scope,
+    reason: "Confirm access",
+    day: add(today(), 3),
+    time,
+    requestKey: randomUUID(),
+  });
+  const promises = [];
+  for (const [i, mode] of [
+    "Keep",
+    "Complete",
+    "Cancel",
+    "Reschedule",
+  ].entries()) {
+    const b = addReminder({ lead: revisionLead }, "10:0" + i);
+    const { id } = await op("remind", b);
+    assert.equal((await op("remind", b)).id, id);
+    if (i === 0) {
+      const scope = { lead: revisionLead };
+      const before = await op("reminders", scope);
+      await op(
+        "remind",
+        {
+          id,
+          mode: "Reassign",
+          version: "1",
+          assignee: before.staff.find((s) => s.self).id,
+          requestKey: randomUUID(),
+        },
+        400,
+      );
+      assert.deepEqual(await op("reminders", scope), before);
+    }
+    promises.push({
+      id,
+      version: 1,
+      mode,
+      ...(mode === "Reschedule" ? { day: add(today(), 7), time: "14:30" } : {}),
+    });
+  }
+  await goto("booking/" + revisionLead);
+  const controls = page.locator(".reminder-review select");
+  await controls.first().waitFor();
+  assert.equal(await controls.count(), 4);
+  for (const c of await controls.all())
+    assert.equal(await c.inputValue(), "Keep");
+  await controls.nth(3).selectOption("Reschedule");
+  await page.getByLabel("Reminder date").fill(add(today(), 7));
+  await page.getByLabel("Reminder time (ET)").fill("14:30");
+  await snap("conversion-reminders-390");
+  const newBooking = {
     ...duplicate,
     id: revisionLead,
     version: await identify(),
@@ -650,7 +770,63 @@ export async function operationsSuite({
     time: "14:00",
     requestKey: randomUUID(),
     reviewed: "yes",
+    reminders: JSON.stringify(promises),
+  };
+  await op("remind", {
+    mode: "Snooze",
+    id: promises[0].id,
+    version: "1",
+    requestKey: randomUUID(),
   });
+  await op("book", newBooking, 409);
+  promises[0].version = 2;
+  newBooking.reminders = JSON.stringify(promises);
+  await op("book", { ...newBooking, day: add(today(), -2) }, 400);
+  assert.equal((await op("reminders", { lead: revisionLead })).rows.length, 4);
+  const initial = await op("book", newBooking);
+  assert.deepEqual(await op("book", newBooking), initial);
+  const pendingReminders = await op("reminders", { job: initial.jobId });
+  assert.equal(pendingReminders.rows.length, 2);
+  const [keep, moved] = pendingReminders.rows;
+  assert.equal(keep.id, promises[0].id);
+  assert.equal(keep.state, "Snoozed");
+  assert.equal(keep.originalDue, add(today(), 3) + " 10:00");
+  assert.equal(keep.due, add(today(), 3) + " 10:15");
+  assert.equal(keep.visitId, initial.visitId);
+  assert.equal(keep.leadId, revisionLead);
+  assert.equal(moved.id, promises[3].id);
+  assert.equal(moved.due, add(today(), 7) + " 14:30");
+  for (const scope of [
+    { customer: keep.customerId },
+    { property: keep.propertyId },
+    { visit: initial.visitId },
+    { lead: revisionLead },
+  ]) {
+    const visible = (await op("reminders", scope)).rows;
+    assert.ok(visible.some((r) => r.id === keep.id));
+    assert.ok(visible.some((r) => r.id === moved.id));
+  }
+  for (const [index, bucket] of [
+    [1, "Completed"],
+    [2, "Cancelled"],
+  ]) {
+    const closed = (await op("reminders", { job: initial.jobId, bucket })).rows;
+    assert.equal(closed.length, 1);
+    assert.equal(closed[0].id, promises[index].id);
+    assert.equal(closed[0].history[0].action, bucket);
+  }
+  assert.equal(
+    (
+      await one(
+        `SELECT count(*)::int n FROM "OutboxEvent" WHERE "leadId"=$1 AND type='lead.followup'`,
+        revisionLead,
+      )
+    ).n,
+    6,
+  );
+  console.log(
+    "PASS reviewed reminders, stale conversion rejected, late rollback, idempotent booking, preserved snooze and separate completion, reschedule and cancellation",
+  );
   const original = await op("job", { id: initial.jobId });
   const offer = (code) => original.choices.find((x) => x.code === code);
   const revision = {
@@ -695,7 +871,21 @@ export async function operationsSuite({
   await changes.locator('[name="approvalMethod"]').selectOption("Text message");
   await changes.getByLabel(/Customer approved the revised/).check();
   await snap("revision-390");
-  await btn("Replace job").click();
+  const replace = btn("Replace job", changes);
+  await replace.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  assert.ok(await replace.evaluate((el) => el.form.checkValidity()));
+  const [replacement] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url() === origin + "/api/crm" &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON()?.action === "revise",
+    ),
+    replace.click(),
+  ]);
+  assert.equal(replacement.status(), 200);
   await page.waitForURL(
     (u) => u.pathname.includes("/jobs/") && !u.pathname.endsWith(initial.jobId),
   );
@@ -710,6 +900,55 @@ export async function operationsSuite({
   assert.equal(prior.provisional.total, 27900);
   assert.equal(prior.stage, "CANCELLED");
   assert.equal(prior.canReturn, false);
+  assert.equal((await op("reminders", { job: initial.jobId })).rows.length, 2);
+  const note = await api("timeline", "add", {
+    customer: keep.customerId,
+    visibility: "Office Only",
+    category: "General",
+    body: "Confirm access after service.",
+    requestKey: randomUUID(),
+  });
+  const privateNote = await api("timeline", "add", {
+    customer: keep.customerId,
+    visibility: "Owner Only",
+    category: "General",
+    body: "Owner review.",
+    requestKey: randomUUID(),
+  });
+  await op("remind", addReminder({ teamNote: privateNote.id }, "11:00"), 403);
+  await op(
+    "remind",
+    addReminder({ job: jobId, property: keep.propertyId }, "11:00"),
+    400,
+  );
+  for (const scope of [
+    { teamNote: note.id },
+    { customer: keep.customerId },
+    { property: keep.propertyId },
+    { job: jobId },
+    { visit: visitId },
+  ]) {
+    const task = await op("remind", addReminder(scope, "11:00"));
+    const target = scope.teamNote ? { customer: keep.customerId } : scope;
+    const originalTask = (await op("reminders", target)).rows.find(
+      (r) => r.id === task.id,
+    );
+    assert.ok(originalTask);
+    await op("remind", {
+      id: task.id,
+      mode: "Complete",
+      version: "1",
+      requestKey: randomUUID(),
+    });
+    await op(
+      "remind",
+      { id: task.id, mode: "Cancel", version: "1", requestKey: randomUUID() },
+      409,
+    );
+  }
+  console.log(
+    "PASS cancelled and completed job reminders, customer, property, visit, office note, stale save and private note denial",
+  );
   assert.equal(prior.visits[0].stage, "CANCELLED");
   await op(
     "return",
@@ -718,6 +957,29 @@ export async function operationsSuite({
   );
   await op("revise", revision, 409);
   const agreed = await changeOrders(op, updated.id, query);
+  await goto("jobs/" + updated.id);
+  await btn("+ Add Service / Edit Pricing").click();
+  const editor = page.locator('.price-tools[data-editing="true"]');
+  const addService = editor.getByRole("combobox", { name: "+ Add Service" });
+  await addService.selectOption("chimney");
+  await addService.selectOption("camera");
+  await editor
+    .getByLabel("Reason for change")
+    .fill("Synthetic review of new work");
+  await editor.getByRole("button", { name: /Review Updated Total/ }).click();
+  await editor.getByLabel("Customer decision").selectOption("Partial");
+  await editor.getByLabel(/Decline .*Camera/i).check();
+  await btn("Show customer summary", editor).click();
+  const summary = page.getByRole("dialog", { name: "Customer summary" });
+  await summary.getByText("New approved total $438.00").waitFor();
+  assert.doesNotMatch(
+    await summary.innerText(),
+    /Synthetic review|[0-9a-f-]{36}/i,
+  );
+  await snap("partial-approval");
+  await btn("Return to Owner", summary).click();
+  await btn("Cancel change", editor).click();
+  assert.equal((await op("job", { id: updated.id })).revision, agreed.revision);
   await api("dispatch", "transition", {
     id: agreed.visits[0].id,
     version: String(agreed.visits[0].version),
@@ -813,6 +1075,9 @@ export async function operationsSuite({
     "PASS inquiry-only booking explains the restriction and keeps the service selection empty",
   );
   await checkLayout(page, layoutId);
+  await (
+    await import("./settlement.mjs")
+  ).settlement({ owner, origin, job: jobId, password, page });
   const samples = await probeOperations(owner, pid);
   assert.ok(samples.every((x) => x.errors === 0));
 }

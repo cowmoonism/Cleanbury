@@ -89,6 +89,8 @@ export async function scheduling({
     403,
   );
   await op(tech, "move", {}, 403);
+  await op(tech, "suggest", {}, 403);
+  await op(tech, "jobLookup", {}, 403);
   await op(tech, "read", { tech: b.id }, 400);
   await op(
     tech,
@@ -373,6 +375,12 @@ async function races({
   const books = await employee("ACCOUNTANT", "accounts");
   await op(books, "book", form, 403);
   await op(books, "read", {}, 403);
+  await op(books, "jobLookup", {}, 403);
+  await op(dispatch, "book", { ...form, outside: "yes" }, 403);
+  const lookup = await op(dispatch, "jobLookup", { jobId: form.jobId });
+  assert.equal(lookup.jobs.length, 1);
+  assert.ok(!("amount" in lookup.jobs[0]));
+  assert.ok(!("provisional" in lookup.jobs[0]));
   await op(dispatch, "profile", { name: "Unknown", active: "yes" }, 403);
   const extra = await op(manager, "profile", {
     name: "Relief · Demo",

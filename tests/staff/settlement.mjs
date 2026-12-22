@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { today, add } from "../../src/crm/time.ts";
+
+// Continue the real local website journey. Closing the work alone must not bill anyone.
+export async function settlement({ owner, origin, job, password, page }) {
+  assert.ok(password, "Missing test step-up fixture");
+  assert.equal(origin, "http://127.0.0.1:17848");
+  async function send(area, action, data, expected = 200) {
+    const r = await owner.post(origin + "/api/crm", {
+      headers: { origin },
+      data: { area, action, ...data },
+    });
+    if (r.status() !== expected)
+      assert.fail(
+        action +
+          " " +
+          r.status() +
+          " " +
+          ((await r.json()).error || "Unexpected response"),
+      );
+    if (action === "pdf") return r.body();
+    return r.json();
+  }
+  const fin = (action, data, status) => send("finance", action, data, status);
+  const item = (action, data, status) => send("items", action, data, status);
+  const reason = "Synthetic settlement";
+  const options = (await fin("options", { mode: "compose", job })).job;
+  const draft = {
+    revision: String(options.revision),
+    customerStamp: options.customerStamp,
+    propertyStamp: options.propertyStamp,
+    jobStamp: options.jobStamp,
+    serviceDays: JSON.stringify(options.serviceDays.map((v) => v.reported)),
+    kind: "INVOICE",
+    job,
+    due: add(today(), 14),
+    reason,
+    terms: "Test only. Do not pay.",
+    requestKey: randomUUID(),
+  };
+  for (const key of ["revision", "customerStamp", "propertyStamp", "jobStamp"])
+    await fin("compose", { ...draft, [key]: "" }, 409);
+  await fin("compose", { ...draft, serviceDays: "[]" }, 400);
+  assert.ok(options.serviceDays.length);
+  const manual = options.serviceDays.map((v) => add(v.reported, -1));
+  await fin("compose", { ...draft, serviceDays: JSON.stringify(manual) }, 400);
+  await fin(
+    "compose",
+    {
+      ...draft,
+      serviceDays: JSON.stringify(
+        options.serviceDays.map(() => add(today(), 1)),
+      ),
+      dateReason: "Future day",
+    },
+    400,
+  );
+  const [first, second] = await Promise.all([
+    fin("compose", draft),
+    fin("compose", draft),
+  ]);
+  assert.deepEqual(first, second);
+  await fin("compose", { ...draft, requestKey: randomUUID() }, 400);
+  const d = await fin("detail", first);
+  assert.deepEqual(
+    d.snapshot.serviceDays.map((v) => v.date),
+    options.serviceDays.map((v) => v.reported),
+  );
+  assert.equal(
+    d.snapshot.serviceDate,
+    options.serviceDays
+      .map((v) => v.reported)
+      .sort()
+      .at(-1),
+  );
+  assert.match(d.snapshot.serviceDate, /^\d{4}-\d\d-\d\d$/);
+  assert.equal(
+    (await fin("list", { tab: "Invoices", job })).jobAction.invoice,
+    d.id,
+  );
+  await fin(
+    "editLines",
+    {
+      ...first,
+      reason,
+      version: String(d.version),
+      requestKey: randomUUID(),
+      lines: "[]",
+    },
+    403,
+  );
+  assert.equal(d.total, 31400);
+  assert.equal(d.paid, 0);
+  assert.equal(
+    d.snapshot.lines.filter((l) => l.code === "fresh-home").length,
+    1,
+  );
+  const step = {
+    ...first,
+    version: String(d.version),
+    confirm: "yes",
+    reviewStamp: d.review.stamp,
+    password,
+    reason,
+    requestKey: randomUUID(),
+    day: today(),
+    method: "Cash",
+    amount: "314.00",
+  };
+  await fin("issuePay", { ...step, reviewStamp: "stale" }, 409);
+  await fin("issuePay", step);
+  await fin("issuePay", step);
+  const paid = await fin("detail", first);
+  assert.equal(paid.payments.length, 1);
+  assert.equal(paid.paid, 31400);
+  assert.match(paid.payments[0].actor, / · Owner$/);
+  assert.ok(
+    (await fin("options", { mode: "compose" })).recentCustomerIds.includes(
+      d.customerId,
+    ),
+  );
+  const receipt = { ...first, payment: paid.payments[0].id };
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (await fin("pdf", receipt)).subarray(0, 5).toString(),
+      "%PDF-",
+    );
+  assert.deepEqual((await fin("detail", first)).payments, paid.payments);
+  console.log(
+    "PASS Website 2.0 to Owner approval, Fresh Home, performed extra, invoice, one observed payment and two private receipt downloads",
+  );
+  const catalog = await item("list", {});
+  const form = {
+    name: "Sample clamp",
+    type: "Material",
+    category: "Parts",
+    unit: "each",
+    description: "Vent clamp",
+    sku: "QA-CLAMP",
+    price: "3.99",
+    cost: "1.00",
+    kind: "FIXED",
+    requestKey: randomUUID(),
+  };
+  await item("save", { ...form, name: "EnviroCON" }, 400);
+  const created = await item("save", form);
+  assert.deepEqual(await item("save", form), created);
+  const sale = {
+    kind: "INVOICE",
+    customer: d.customerId,
+    customerStamp: options.customerStamp,
+    due: d.due,
+    reason,
+    terms: d.snapshot.terms,
+    requestKey: randomUUID(),
+    region: "CT",
+    address: "Sample site",
+    lines: JSON.stringify([
+      { item: created.id, version: "1", price: "3.99", qty: "1.5" },
+    ]),
+  };
+  const labor = await item("save", {
+    ...form,
+    requestKey: randomUUID(),
+    name: "Sample fitting labor",
+    sku: "QA-LABOR",
+    type: "Service",
+    kind: "PLUS_PARTS",
+  });
+  await fin(
+    "compose",
+    {
+      ...sale,
+      requestKey: randomUUID(),
+      lines: JSON.stringify([
+        { item: labor.id, version: "1", price: "3.99", qty: "1" },
+      ]),
+    },
+    400,
+  );
+  const saved = await fin("compose", sale);
+  const edit = {
+    ...form,
+    id: created.id,
+    version: "1",
+    requestKey: randomUUID(),
+    price: "5.00",
+    description: "Updated clamp description",
+    category: "Vent hardware",
+  };
+  await item("save", edit);
+  await item("save", { ...edit, requestKey: randomUUID() }, 409);
+  await item("archive", {
+    id: created.id,
+    version: "2",
+    requestKey: randomUUID(),
+  });
+  await fin("compose", { ...sale, requestKey: randomUUID() }, 400);
+  assert.equal((await fin("detail", saved)).total, 599);
+  await item("restore", {
+    id: created.id,
+    version: "3",
+    requestKey: randomUUID(),
+  });
+  const changes = (await item("history", { id: created.id })).history;
+  assert.equal(changes.length, 4);
+  assert.equal(changes[0].category, "Vent hardware");
+  assert.equal(changes[0].description, edit.description);
+  assert.equal(changes[3].description, form.description);
+  const product = await item("save", {
+    ...form,
+    type: "Product",
+    name: "Sample connector",
+    sku: "QA-PRODUCT",
+    requestKey: randomUUID(),
+  });
+  const copy = await item("save", {
+    ...form,
+    type: "Product",
+    name: "Sample connector copy",
+    sku: "QA-COPY",
+    requestKey: randomUUID(),
+  });
+  assert.notEqual(product.id, copy.id);
+  const custom = {
+    type: "Material",
+    name: "Custom test washer",
+    qty: "2",
+    price: "3.25",
+    description: "Sample washer for invoice",
+  };
+  const oneOff = {
+    ...sale,
+    requestKey: randomUUID(),
+    lines: JSON.stringify([custom]),
+  };
+  const standalone = await fin("compose", oneOff);
+  assert.equal((await fin("detail", standalone)).total, 650);
+  assert.ok(
+    !(await item("list", {})).records.some((i) => i.name === custom.name),
+  );
+  const remember = {
+    ...oneOff,
+    requestKey: randomUUID(),
+    lines: JSON.stringify([{ ...custom, save: "yes" }]),
+  };
+  const savedCustom = await fin("compose", remember);
+  assert.deepEqual(await fin("compose", remember), savedCustom);
+  assert.equal(
+    (await item("list", {})).records.filter(
+      (i) => i.name === custom.name && i.cents === 325,
+    ).length,
+    1,
+  );
+  assert.equal(
+    (await fin("detail", saved)).snapshot.lines[0].description,
+    form.description,
+  );
+  assert.deepEqual((await item("list", {})).base, catalog.base);
+  console.log(
+    "PASS item replay, stale revision, archive, restore, immutable pricing and unchanged service catalog",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    origin + "/admin/finance?new=invoice&customer=" + d.customerId,
+  );
+  const button = page.getByRole("button", { name: "Save draft & preview" });
+  await button.waitFor();
+  assert.ok(
+    await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(
+        document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+      );
+    }),
+    "Invoice action is covered on mobile",
+  );
+}

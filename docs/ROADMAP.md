@@ -1,5 +1,21 @@
 # Development roadmap
 
+## Operations milestone
+
+The Owner authorized the gated Operations rollout. Track its status in [the release record](OPERATIONS_RELEASE_RECORD.md). Keep Finance and marketing analytics separate.
+
+## RC3 release sequence
+
+Evaluate [Operations 2.2](OPERATIONS_RC3.md) for a separate Owner decision. Keep commercial Finance 2.3 isolated until the accounting, delivery, performance and recovery gates are cleared.
+
+## RC2 decision sequence
+
+Review Operations A independently. Keep the internal catalog, payments and documents together for a later Finance B decision. Require a separate provider approval for email.
+
+## Local operations and finance candidate
+
+Validate [v2.2](FINANCE_TESTING.md) with independent owner field trials. Resolve accounting, permission, jurisdiction and device decisions before considering a separate restricted rollout. Hosted finance, sending, vouchers and merchant processing remain deferred.
+
 ## Website 2.0
 
 A future decision on inquiry-only booking belongs to the catalog and operations scope. Website hardening preserves these boundaries.

@@ -70,6 +70,7 @@ model ServicePrice {
 }
 
 model Customer {
+  teamNotes TeamNote[]
   id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   firstName  String     @db.VarChar(80)
   lastName   String?    @db.VarChar(80)
@@ -83,6 +84,7 @@ model Customer {
 }
 
 model Property {
+  teamNotes TeamNote[]
   version Int @default(1)
   addressVersion Int @default(1)
   confirmedVersion Int?
@@ -120,6 +122,7 @@ enum LeadStatus {
 
 // Database-owned defaults keep status, event fields and creation times outside runtime grants.
 model Lead {
+  teamNotes TeamNote[]
   website        WebsiteSubmission?
   work           LeadWork?
   job            Job?
@@ -355,8 +358,11 @@ model FinanceDoc {
   id       String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   number   String         @unique
   kind     String
-  jobId    String         @db.Uuid
-  job      Job            @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  jobId    String?        @db.Uuid
+  job      Job?           @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId String @db.Uuid
+  propertyId String? @db.Uuid
+  ownerOnly Boolean @default(false)
   sourceId String?        @unique @db.Uuid
   source   FinanceDoc?    @relation("Source", fields: [sourceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   derived  FinanceDoc?    @relation("Source")
@@ -372,9 +378,12 @@ model FinanceDoc {
   payments PaymentEntry[]
 
   @@index([jobId, kind])
+  @@index([customerId, kind])
 }
 
 model FinanceEvent {
+  actorName String?
+  actorRole String?
   id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   docId      String     @db.Uuid
   doc        FinanceDoc @relation(fields: [docId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -392,6 +401,8 @@ model FinanceEvent {
 }
 
 model PaymentEntry {
+  actorName String?
+  actorRole String?
   id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   number    String     @unique
   docId     String     @db.Uuid
@@ -399,6 +410,7 @@ model PaymentEntry {
   actor     String
   day       String
   amount    Int
+  totalPaid Int?
   kind      String
   method    String
   reference String     @unique
@@ -407,6 +419,42 @@ model PaymentEntry {
   at        DateTime   @default(now()) @db.Timestamptz(3)
 
   @@index([docId, at])
+}
+
+model DocumentNumber {
+  series String
+  year Int
+  ordinal Int
+
+  @@id([series, year, ordinal])
+}
+
+model DocumentAttempt {
+  deliveryId String @db.Uuid
+  attempt Int
+  state String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  delivery FinanceDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([deliveryId, attempt])
+}
+
+model FinanceDelivery {
+  recipientStamp String?
+  attempts DocumentAttempt[]
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  docId String @db.Uuid
+  version Int
+  document String
+  attempt Int
+  actor String
+  requestKey String @unique @db.Uuid
+  digest String
+  reason String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  outcome String @default("MOCK")
+
+  @@unique([docId, version, document, attempt])
 }
 
 model ServiceReservation {
@@ -430,6 +478,7 @@ model FinanceTax {
 }
 
 model Job {
+  teamNotes TeamNote[]
   revision Int @default(1)
   provisional Json?
   closedSite String?
@@ -471,6 +520,8 @@ model JobLine {
 }
 
 model Activity {
+  actorName String?
+  actorRole String?
   id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   actor         String
   entity        String      @db.VarChar(16)
@@ -634,6 +685,8 @@ model BookingReceipt {
 }
 
 model FieldEntry {
+  actorName String?
+  actorRole String?
   visitId    String   @db.Uuid
   visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   version    Int
@@ -672,6 +725,7 @@ model FieldTemplate {
 }
 
 model Visit {
+  teamNotes TeamNote[]
   closedSite String?
   entries      FieldEntry[]
   photos       FieldPhoto[]
@@ -719,6 +773,8 @@ model RunningCrew {
  @@index([visitId])
 }
 model ContactLog {
+  actorName String?
+  actorRole String?
  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
  leadId String @db.Uuid
  actor String
@@ -730,7 +786,17 @@ model ContactLog {
 }
 model Callback {
  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
- leadId String @db.Uuid
+ leadId String? @db.Uuid
+ customerId String? @db.Uuid
+ propertyId String? @db.Uuid
+ jobId String? @db.Uuid
+ visitId String? @db.Uuid
+ teamNoteId String? @db.Uuid
+ creator String?
+ assignee String?
+ originalDue DateTime? @db.Timestamptz(3)
+ reason String @default(dbgenerated("'Customer requested a callback'::text"))
+ revisions CallbackRevision[]
  actor String
  due DateTime @db.Timestamptz(3)
  note String
@@ -739,6 +805,31 @@ model Callback {
  operation String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
  @@index([state,due])
  @@index([leadId])
+ @@index([customerId])
+ @@index([jobId])
+ @@index([visitId])
+ @@index([propertyId])
+ @@index([teamNoteId])
+}
+model CallbackRevision {
+ callbackId String @db.Uuid
+ callback Callback @relation(fields:[callbackId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+ version Int
+ actor String?
+ actorName String?
+ actorRole String?
+ assignee String?
+ assignedName String?
+ at DateTime @default(now()) @db.Timestamptz(3)
+ due DateTime @db.Timestamptz(3)
+ state String
+ operation String @db.Uuid
+ action String
+ customerId String? @db.Uuid
+ propertyId String? @db.Uuid
+ jobId String? @db.Uuid
+ visitId String? @db.Uuid
+ @@id([callbackId,version])
 }
 model CrmIntent {
  actor String
@@ -748,6 +839,8 @@ model CrmIntent {
  @@id([actor,key])
 }
 model WorkAddition {
+ actorName String?
+ actorRole String?
  withdrawal String?
  performedVisit String? @db.Uuid
  performedBy String?
@@ -766,4 +859,60 @@ model WorkAddition {
 model ReturnInquiry {
  previous String @id @db.Uuid
  successor String @unique @db.Uuid
+}
+
+model TeamNote {
+  addressVersion Int?
+  siteLabel String?
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId String? @db.Uuid
+  customer Customer? @relation(fields:[customerId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  propertyId String? @db.Uuid
+  property Property? @relation(fields:[propertyId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  leadId String? @db.Uuid
+  lead Lead? @relation(fields:[leadId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  jobId String? @db.Uuid
+  job Job? @relation(fields:[jobId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  visitId String? @db.Uuid
+  visit Visit? @relation(fields:[visitId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  visibility String
+  category String
+  revisions TeamNoteRevision[]
+
+  @@index([customerId])
+  @@index([propertyId])
+  @@index([leadId])
+  @@index([jobId])
+  @@index([visitId])
+}
+
+model TeamNoteRevision {
+  noteId String @db.Uuid
+  note TeamNote @relation(fields:[noteId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  version Int
+  actor String
+  author String
+  role String
+  action String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  body String? @db.VarChar(2000)
+  pinned Boolean
+  requestKey String @db.Uuid
+  digest String
+  correlation String @db.Uuid
+
+  @@id([noteId,version])
+  @@unique([actor,requestKey])
+}
+
+model InvoiceItemRevision {
+  id          String   @db.Uuid
+  version     Int
+  operation   String   @unique @db.Uuid
+  actor       String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  serviceCode String?
+  archived    Boolean
+  item        Json
+  @@id([id,version])
 }

@@ -401,6 +401,10 @@
     box-shadow: 0 -3px 14px #123b3012;
     border-top: 1px solid var(--edge);
   }
+  #crm2 .bottom {
+    grid-template-columns: 1fr 1fr minmax(64px, 1.2fr) 1fr 1fr;
+    column-gap: 2px;
+  }
   #crm2 .bottom :is(a, button) {
     display: flex;
     flex-direction: column;
@@ -436,6 +440,18 @@
   }
   #crm2 .flash {
     bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  #crm2:has(
+      .canvas :is(input:not([type="checkbox"], [type="radio"]), textarea):focus
+    )
+    .bottom {
+    visibility: hidden;
+  }
+  #crm2:has(:is(input, textarea, select):focus) .flash {
+    position: static;
+  }
+  #crm2 .canvas :is(textarea, select, button, a, [role="alert"]) {
+    scroll-margin-bottom: calc(90px + env(safe-area-inset-bottom));
   }
   #crm2 .canvas > .bar {
     padding: 3px 14px;
@@ -483,47 +499,6 @@
   }
   #crm2 input {
     scroll-margin-block: 80px;
-  }
-}
-@media (max-width: 960px) {
-  #crm2 .scroll :is(table, tbody, tr) {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-  #crm2 .scroll thead {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-  #crm2 .scroll tr {
-    padding: 12px 0;
-    border-bottom: 1px solid #aac4b7;
-  }
-  #crm2 .scroll td {
-    display: grid;
-    grid-template-columns: minmax(70px, 34%) minmax(0, 1fr);
-    gap: 6px;
-    padding: 6px 8px;
-    white-space: normal;
-    width: auto;
-    border: none;
-    overflow-wrap: anywhere;
-  }
-  #crm2 .scroll td:before {
-    content: attr(data-label);
-    color: #476057;
-    font-size: 13px;
-  }
-  #crm2 .scroll td a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  #crm2 .scroll td .state {
-    white-space: normal;
   }
 }
 #crm2 #queue {

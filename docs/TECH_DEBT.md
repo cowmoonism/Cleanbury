@@ -1,5 +1,29 @@
 # Technical debt register
 
+## Operations 2.2 residual risks
+
+The Owner accepts emulation for this narrow release. Physical phones, native app handoffs and user timings still require field validation. Review historical cancellations manually. Unknown authors and actual dates stay unknown. Keep billing disabled pending the separate business and technical gates. Local export and external surveillance depend on the workstation being available.
+
+## RC3 remaining gates
+
+- P1 · Legacy cancellations and missing author snapshots require manual evidence. Do not infer historical intent or identities.
+- P1 · Hosted grants, Owner-only rollout, current restore and recovery cutover need an authorized environment. Enforce application note visibility even when tables are shared.
+- P1 · Finance remains isolated. Approve commercial policies and numbering recovery before any real document.
+- P2 · Validate cold PDF latency, physical printing and native sharing separately. Agent walkthroughs cannot establish human task time.
+
+## RC2 release gates
+
+- P1 · Hosted Operations requires scoped grants, a restricted route projection and a separately verified rollback. Existing hosted restrictions remain active.
+- P1 · Finance stays synthetic until legal, tax, numbering and restoration high-water decisions are approved. No independent document transport or delivery acknowledgements exist.
+- P2 · Verify physical printing, device share and human task times before accepting field ergonomics. Track cold browser and database contention independently.
+
+## Local operations and finance
+
+- TD-047 P1 before issuance. Agree tax basis, business identity, credit/refund handling, numbering and retention. Do not enable commercial documents with the sample policy. The local direct invoice now checks agreement and performance for TD-045.
+- TD-048 P1 before hosted use. Rehearse scoped hosted roles, sandboxed PDF workers, memory pressure, recovery and existing payment reconciliation. Confirm independent audit and operational access before expanding grants.
+- TD-049 P2. Test touch targets, soft keyboard, print, device sharing, screen reader navigation and interrupted draft recovery with real operators. Confirm the one-minute goal on physical hardware. Retain the server draft and avoid sensitive local storage.
+- TD-050 P2. Review older comments with no captured role or site version. Show known historical facts only. Unversioned property notes need a new confirmed pin before operational reuse. Monitor timeline and item history costs on larger synthetic datasets.
+
 ## CRM 2.0 operations
 
 - Operations must preserve the live Web command prefix during any approved infrastructure reconciliation. Blind sync could silently revert the interface. The [rollback command](DISASTER_RECOVERY.md#crm-20-application-rollback) intentionally removes it.

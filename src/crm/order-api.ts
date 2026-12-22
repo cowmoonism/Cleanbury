@@ -1,12 +1,16 @@
 import type { Data } from "./shared.ts";
 export class InvalidInput extends Error {}
-export async function api<T>(action: string, b: Data = {}): Promise<T> {
+export async function api<T>(
+  action: string,
+  b: Data = {},
+  area = "operations",
+): Promise<T> {
   let res, r;
   try {
     res = await fetch("/api/crm", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ area: "operations", action, ...b }),
+      body: JSON.stringify({ area, action, ...b }),
     });
     r = await res.json();
   } catch {

@@ -69,6 +69,23 @@ jobs:
         run: npm run test:database
       - run: npm run test:site
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
+      - name: Verify active ClamAV definitions before staff uploads
+        env:
+          SCANNER: ${{ job.services.clamav.id }}
+        run: |
+          check_scanner() {
+            node --input-type=module -e 'import { scan } from "./src/server/scan.ts"; await scan(Buffer.from("Cleanbury CI readiness"))'
+          }
+          # FreshClam can finish its initial update before the daemon socket exists.
+          # Reload this job's container only. Never relax the application age gate.
+          if ! check_scanner; then
+            docker exec "$SCANNER" clamdscan --reload
+            for attempt in {1..15}; do
+              sleep 3
+              if check_scanner; then break; fi
+            done
+            check_scanner
+          fi
       - name: Staff browser, Prisma, authorization and rotation
         run: npm run test:staff
       - name: Archive only synthetic staff interface screenshots

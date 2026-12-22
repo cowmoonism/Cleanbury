@@ -122,6 +122,19 @@ export async function bookingReview(page, day, crewId) {
   );
   assert.ok(await clearTarget(submit));
   assert.ok(await reachable(rejection));
+  // A repeated rejection inserts the same message again. Both controls
+  // must still clear the bottom navigation once the response is rendered.
+  const retry = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.status() === 400,
+  );
+  await submit.click();
+  await retry;
+  await rejection.waitFor();
+  await page.waitForFunction(
+    () => !document.querySelector("form.booking[inert]"),
+  );
+  assert.ok(await clearTarget(submit));
+  assert.ok(await reachable(rejection));
   await review.check();
   assert.equal(await rejection.count(), 0);
   console.log(
@@ -170,7 +183,7 @@ export async function dialogReview(page) {
   };
   await page.route("**/api/crm", failedResponse);
   try {
-    await dialog.getByRole("button", { name: "Complete Field Work" }).click();
+    await dialog.getByRole("button", { name: "Submit Report" }).click();
     await dialog
       .getByRole("alert")
       .filter({ hasText: "Connection lost" })
@@ -508,6 +521,30 @@ export async function checkLayout(page, leadId) {
         await ready("/admin/crm/dispatch");
         await nav.locator('a[href="/admin/crm/leads"]').click();
         await ready("/admin/crm/leads");
+      }
+      if (section === "dispatch") {
+        await page.setViewportSize({ width: 390, height: 600 });
+        const control = page.getByRole("region", { name: "Calendar controls" });
+        const date = control.getByLabel("Calendar date");
+        const region = control.getByRole("combobox", { name: "Region" });
+        const selectedDay = await date.inputValue();
+        await control.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        const before = await page.evaluate(() => globalThis.scrollY);
+        await region.selectOption("CT");
+        await page.locator('.calendar-results[aria-busy="false"]').waitFor();
+        assert.equal(await date.inputValue(), selectedDay);
+        assert.equal(await region.inputValue(), "CT");
+        assert.equal(
+          await control
+            .getByRole("button", { name: "Day", exact: true })
+            .getAttribute("aria-pressed"),
+          "true",
+        );
+        const after = await page.evaluate(() => globalThis.scrollY);
+        assert.ok(
+          Math.abs(after - before) < 10,
+          "Calendar filter should preserve the viewport.",
+        );
       }
       if (section === "booking") {
         const street = page.locator('input[name="street"]');

@@ -1,4 +1,6 @@
+import { expandedDesk } from "../release.ts";
 import { v2 } from "./operator.ts";
+import { noteText } from "./note-text.ts";
 import "server-only";
 import { changeSite, complete, proof } from "./site.ts";
 import { uniqueServices } from "./money.ts";
@@ -77,6 +79,7 @@ function address(b: Data) {
     access,
   } = b;
   const region = state?.toUpperCase();
+  if (access) noteText(access);
   check(
     street &&
       street.length <= 160 &&
@@ -108,6 +111,18 @@ function address(b: Data) {
 function ref(prefix: string) {
   return prefix + "-" + randomBytes(8).toString("hex").toUpperCase();
 }
+// Only server operations supply linked record IDs, never a note request field.
+// Validate prose before appending UUIDs whose digit runs can resemble card numbers.
+export function recordNoteBody(
+  body: string,
+  linkedIds: readonly string[] = [],
+) {
+  noteText(body);
+  const text = [body, ...linkedIds.map(id)].join(" · ");
+  check(text.length <= 2000);
+  return text;
+}
+
 export async function mutate(
   tx: Tx,
   actor: string,
@@ -116,6 +131,7 @@ export async function mutate(
   action: string,
   b: Data,
   correlationId: string,
+  linkedIds: readonly string[] = [],
 ) {
   const audit = async (kind: Entity, target: string, event: string) =>
     tx.activity.create({
@@ -203,6 +219,27 @@ export async function mutate(
       return k;
     }
     const data = address(b);
+    if (expandedDesk()) {
+      const normalizeSite = (s: string | null) =>
+        s?.trim().toLowerCase().replace(/\s+/g, " ") || "";
+      const candidates = await tx.property.findMany({
+        where: {
+          customerId,
+          state: data.state,
+          zip: { startsWith: data.zip.slice(0, 5) },
+          archivedAt: null,
+        },
+        select: { street: true, unit: true, city: true },
+      });
+      check(
+        !candidates.some((p) =>
+          (["street", "unit", "city"] as const).every(
+            (k) => normalizeSite(p[k]) === normalizeSite(data[k]),
+          ),
+        ),
+        "This property already exists. Select the existing address.",
+      );
+    }
     if (action === "convert")
       check(
         complete(data),
@@ -281,7 +318,7 @@ export async function mutate(
   if (action === "note") {
     fields(b, "id body");
     const key = id(b.id);
-    check(b.body && b.body.length <= 2000);
+    const body = recordNoteBody(b.body, linkedIds);
     const found =
       entity === "customers"
         ? await tx.customer.count({ where: { ...where, archivedAt: null } })
@@ -299,7 +336,7 @@ export async function mutate(
     check(found === 1);
     const event = await audit(entity, key, "note");
     await tx.recordNote.create({
-      data: { activityId: event.id, body: b.body },
+      data: { activityId: event.id, body },
     });
     return key;
   }
@@ -341,6 +378,52 @@ export async function mutate(
     return entry.id;
   }
   if (entity === "customers") {
+    if (action === "restore" && expandedDesk()) {
+      fields(b, "id version");
+      if (!["OWNER", "ADMINISTRATOR"].includes(role)) throw Error();
+      const key = id(b.id);
+      const record = await tx.customer.findUniqueOrThrow({
+        where: { id: key },
+        select: { archivedAt: true, updatedAt: true, email: true, phone: true },
+      });
+      if (!record.archivedAt || record.updatedAt.toISOString() !== b.version)
+        throw new Conflict("Customer changed. Refresh the profile.");
+      check(
+        !(await tx.customer.count({
+          where: {
+            archivedAt: null,
+            OR: [
+              ...(record.email
+                ? [
+                    {
+                      email: {
+                        equals: record.email,
+                        mode: "insensitive" as const,
+                      },
+                    },
+                  ]
+                : []),
+              ...(record.phone ? [{ phone: record.phone }] : []),
+            ],
+          },
+        })),
+        "An active contact matches this record. Review duplicates first.",
+      );
+      await tx.customer.update({
+        where: {
+          id: key,
+          updatedAt: record.updatedAt,
+          archivedAt: record.archivedAt,
+        },
+        data: { archivedAt: null },
+        select: { id: true },
+      });
+      const event = await audit(entity, key, "edited");
+      await tx.recordNote.create({
+        data: { activityId: event.id, body: "Customer restored from archive." },
+      });
+      return key;
+    }
     if (action === "archive") {
       fields(b, "id");
       check(role === "OWNER" || role === "ADMINISTRATOR");
@@ -360,7 +443,20 @@ export async function mutate(
       return key;
     }
     check(action === "edit" || action === "create");
-    fields(b, contactKeys + " reviewed" + (action === "edit" ? " id" : ""));
+    fields(
+      b,
+      contactKeys + " reviewed" + (action === "edit" ? " id version" : ""),
+    );
+    if (action === "edit" && (expandedDesk() || b.version)) {
+      const current = await tx.customer.findFirstOrThrow({
+        where: { id: id(b.id), archivedAt: null },
+        select: { updatedAt: true },
+      });
+      if (current.updatedAt.toISOString() !== b.version)
+        throw new Conflict(
+          "This customer changed. Keep a copy of your edits and review the latest contact details before saving.",
+        );
+    }
     return person();
   }
   const propertyKeys = locationKeys + " sizeSqFt hvac dryer chimney access";

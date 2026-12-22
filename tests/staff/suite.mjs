@@ -18,7 +18,11 @@ import { crmSuite } from "./crm.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 const origin = "http://127.0.0.1:17848";
 const url = (user) =>
-  "postgresql://" + user + "@127.0.0.1:55432/cleanbury_domain_test";
+  "postgresql://" +
+  user +
+  "@127.0.0.1:" +
+  (process.env.CB_TEST_PORT === "15432" ? "15432" : "55432") +
+  "/cleanbury_domain_test";
 const fresh = () => randomBytes(48).toString("base64url");
 const key = { version: 1, value: fresh() },
   password = fresh(),
@@ -26,6 +30,7 @@ const key = { version: 1, value: fresh() },
 const env = {
   ...process.env,
   APP_ENV: "test",
+  CRM_RELEASE_PROFILE: "finance-test",
   AUTH_BASE_URL: origin,
   AUTH_KEYRING: JSON.stringify([key]),
   AUTH_REPLAY_KEY: fresh(),
@@ -356,6 +361,50 @@ try {
   await stop();
   env.CRM_V2 = "enabled";
   await start();
+  const emptyCalendar = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    assert.equal(
+      (
+        await query(
+          "SELECT 1 FROM \"Job\" WHERE stage IN ('OPEN','IN_PROGRESS')",
+        )
+      ).rowCount,
+      0,
+    );
+    const first = await emptyCalendar.newPage();
+    await first.goto(origin + "/admin/crm/dispatch");
+    await first
+      .getByRole("button", { name: "+ Book Job", exact: true })
+      .first()
+      .click();
+    const dialog = first.getByRole("dialog");
+    const fresh = dialog.getByRole("button", {
+      name: "New Booking",
+      exact: true,
+    });
+    await fresh.waitFor();
+    assert.equal(await fresh.getAttribute("aria-pressed"), "true");
+    await dialog
+      .getByRole("button", { name: "Existing Job", exact: true })
+      .click();
+    await dialog
+      .getByText(/No open jobs available. Create a new booking/)
+      .waitFor();
+    if (process.env.CRM2_SHOTS)
+      await first.screenshot({ path: "test-results/empty-calendar.png" });
+    await dialog
+      .getByRole("button", { name: "+ Create New Booking", exact: true })
+      .click();
+    assert.equal(await fresh.getAttribute("aria-pressed"), "true");
+    console.log(
+      "PASS Owner starts in New Booking and returns from a genuinely empty Existing Job list",
+    );
+  } finally {
+    await emptyCalendar.close();
+  }
   for (const c of [guest, tech])
     for (const action of [
       "overview",
@@ -366,6 +415,9 @@ try {
       "revise",
       "perform",
       "callback",
+      "reminders",
+      "reminderTargets",
+      "remind",
     ]) {
       const response = await c.post(origin + "/api/crm", {
         headers: { origin },
@@ -379,6 +431,48 @@ try {
   });
   assert.equal(foreignOrigin.status(), 403);
   await stop();
+  delete env.CRM_RELEASE_PROFILE;
+  await start();
+  await pageStatus(owner, "/admin/finance", 404);
+  for (const area of ["finance", "items"]) {
+    for (const action of [
+      "list",
+      "pdf",
+      "mock",
+      "processMock",
+      "save",
+      "issuePay",
+    ]) {
+      const denied = await owner.post(origin + "/api/crm", {
+        headers: { origin },
+        data: { area, action },
+      });
+      assert.equal(denied.status(), 403);
+    }
+  }
+  await pageStatus(owner, "/admin/crm/dispatch", 200);
+  const isolated = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    const p = await isolated.newPage();
+    await p.goto(origin + "/admin/crm/dispatch");
+    await p
+      .getByRole("button", { name: "+ Book Job", exact: true })
+      .first()
+      .waitFor();
+    assert.equal(await p.locator('a[href*="finance"]').count(), 0);
+    if (process.env.CRM2_SHOTS)
+      await p.screenshot({ path: "test-results/operations-only.png" });
+  } finally {
+    await isolated.close();
+  }
+  console.log(
+    "PASS operations-only Owner calendar without finance navigation or endpoints",
+  );
+  await stop();
+  env.CRM_RELEASE_PROFILE = "finance-test";
   delete env.CRM_V2;
   await start();
   console.log("PASS v2 guest, technician and origin isolation");
@@ -674,6 +768,7 @@ try {
   console.log("PASS recovery after key rotation and restart");
   await stop();
   env.OWNER_OPERATOR = "enabled";
+  delete env.CRM_RELEASE_PROFILE;
   env.TEST_OWNER_SCOPE = "yes";
   await query(readFileSync("prisma/launch-access.sql", "utf8"));
   await start();
@@ -831,6 +926,7 @@ try {
   );
   delete env.OWNER_DESK_SCOPE;
   delete env.TEST_OWNER_SCOPE;
+  env.CRM_RELEASE_PROFILE = "finance-test";
   env.CRM_V2 = "enabled";
   env.WEBSITE_V2 = "enabled";
   for (const file of ["crm", "notification", "cms"])
@@ -838,6 +934,7 @@ try {
   await start();
   const { operationsSuite } = await import("./operations.mjs");
   await operationsSuite({
+    password,
     bundle: journeys.bundle,
     origin,
     owner: rotated,
@@ -845,6 +942,88 @@ try {
     query,
     pid: server.pid,
   });
+  // Reuse the exact hosted allowlist with the synthetic Owner and constrained grants.
+  await stop();
+  env.TEST_OWNER_SCOPE = "yes";
+  env.OWNER_DESK_SCOPE = "manual";
+  env.CRM_RELEASE_PROFILE = "operations";
+  for (const script of [
+    "launch",
+    "owner-compat",
+    "owner-desk",
+    "website-attribution",
+    "hosted-operations",
+    "operations",
+  ])
+    await query(readFileSync("prisma/" + script + "-access.sql", "utf8"));
+  await start();
+  for (const area of ["finance", "items"])
+    for (const action of [
+      "list",
+      "detail",
+      "compose",
+      "issue",
+      "issuePay",
+      "pay",
+      "pdf",
+      "refund",
+      "mock",
+      "processMock",
+      "save",
+      "options",
+      "correct",
+      "void",
+      "reverse",
+    ])
+      await scoped(area, action, 403);
+  for (const path of [
+    "/admin/field",
+    "/admin/finance",
+    "/admin/settings/users",
+    "/admin/crm/website",
+  ])
+    await pageStatus(rotated, path, 404);
+  for (const area of [
+    "customers",
+    "properties",
+    "leads",
+    "jobs",
+    "dashboard",
+    "notifications",
+    "catalog",
+    "dispatch",
+  ]) {
+    const response = await scoped(area, "read", 200);
+    assert.doesNotMatch(
+      JSON.stringify(response),
+      /"(finance|invoices|outstanding|balance|payments|receipt|taxId)":/i,
+    );
+  }
+  await scoped("operations", "overview", 200);
+  console.log(
+    "PASS hosted Owner Operations scoped access with 30 financial denials and no billing projection",
+  );
+  await (
+    await import("./direct-booking.mjs")
+  ).directBooking({ origin, owner: rotated, page: testPage, query });
+  await stop();
+  env.CRM_RELEASE_PROFILE = "recovery";
+  await query(readFileSync("prisma/recovery-access.sql", "utf8"));
+  await start();
+  await scoped("customers", "read", 200);
+  await scoped("operations", "overview", 200);
+  for (const [area, action] of [
+    ["operations", "direct"],
+    ["operations", "contact"],
+    ["timeline", "add"],
+    ["leads", "edit"],
+    ["dispatch", "book"],
+    ["notifications", "retry"],
+  ])
+    await scoped(area, action, 403);
+  console.log(
+    "PASS recovery CRM read with write denials at route and database",
+  );
   await testUI.close();
   assert.ok(
     !log.includes(password) &&

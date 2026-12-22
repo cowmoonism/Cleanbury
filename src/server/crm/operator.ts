@@ -1,6 +1,6 @@
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
-import { deskEnabled, local } from "../launch.ts";
+import { deskEnabled } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import type { Report, Template } from "../../crm/field.ts";
@@ -10,9 +10,7 @@ import { check, Conflict, fields, id } from "./mutations.ts";
 import { siteFields, verified } from "./site.ts";
 
 export const operatorEnabled = () => process.env.OWNER_OPERATOR === "enabled";
-export const restrictedCRM = () =>
-  !local(process.env) ||
-  (process.env.APP_ENV === "test" && process.env.TEST_OWNER_SCOPE === "yes");
+export { restrictedCRM } from "../release.ts";
 
 // A correction must answer the same questions as the submitted revision.
 export async function ownerSubmission(

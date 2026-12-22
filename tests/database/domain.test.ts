@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { recordNoteBody } from "../../src/server/crm/mutations.ts";
 import { databaseUrl } from "../../prisma/settings.ts";
 import { normalize, businessDate } from "../../src/server/lead.ts";
 import {
@@ -180,4 +181,20 @@ test("deployment stages require matching database names, verified TLS and distin
     ),
     url.replace("cb_runtime", "cb_migrate"),
   );
+});
+
+test("operational UUIDs do not trip card filtering or weaken customer note validation", () => {
+  const visit = "12345678-1234-4123-8123-456789abcdef";
+  const addition = randomUUID();
+  const body = "Additional work performed";
+  assert.equal(
+    recordNoteBody(body, [addition, visit]),
+    [body, addition, visit].join(" · "),
+  );
+  assert.equal(recordNoteBody("Approved", [visit]), "Approved · " + visit);
+  assert.throws(() => recordNoteBody(body + " · " + visit));
+  assert.throws(() => recordNoteBody("Access code 1234", [visit]));
+  assert.throws(() => recordNoteBody("1234 5678 9012 3456", [addition]));
+  assert.throws(() => recordNoteBody(body, ["1234567890123456"]));
+  assert.throws(() => recordNoteBody("x".repeat(2000), [visit]));
 });

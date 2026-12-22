@@ -76,7 +76,7 @@ export const approvalMethods = [
   "Signed estimate",
 ];
 export const quoteFields =
-  "approvalMethod overrides rates materials materialNote";
+  "approvalMethod overrides rates materials materialNote quantities";
 export function money(value: string) {
   if (!/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(value)) return 0;
   const [whole, frac = ""] = value.split(".");
@@ -111,6 +111,7 @@ export function preliminary(offers: Offer[], b: Data) {
   const bundle = codes.includes("fresh-home");
   const hasDuct = codes.some((c) => ["duct", "residential-duct"].includes(c));
   const overrides = b.overrides?.split(",").filter(Boolean) || [];
+  const quantities = parseRates(b.quantities);
   let error = "";
   if (
     !codes.length ||
@@ -125,11 +126,23 @@ export function preliminary(offers: Offer[], b: Data) {
     (!home || codes.includes("duct"))
   )
     error = "Use one duct cleaning service for a residential property.";
-  else if (bundle && (!duct || !dryer || hasDuct || codes.includes("dryer")))
+  else if (bundle && (hasDuct || codes.includes("dryer")))
     error =
-      "Bundle requires one standard residential HVAC system up to 1,000 sq ft and a standard dryer vent. Remove separate cleaning lines.";
+      "Remove separate cleaning lines. The bundle already includes duct and dryer vent cleaning.";
+  else if (bundle && (!duct || !dryer))
+    error =
+      "Bundle requires one standard residential HVAC system up to 1,000 sq ft and a standard dryer vent. Select individual services for a different scope.";
   else if (codes.includes("deodorize") && b.odor !== "yes")
     error = "Confirm permitted non-antimicrobial odor control only.";
+  if (
+    Object.entries(quantities).some(
+      ([k, v]) =>
+        !codes.includes(k) ||
+        !/^[1-9]\d{0,2}$/.test(v) ||
+        (k === "fresh-home" && v !== "1"),
+    )
+  )
+    error ||= "Enter a quantity from 1 to 999. Packages are limited to one.";
   const lines = selected.flatMap((x) => {
     if (!x) return [];
     const standard =
@@ -147,10 +160,15 @@ export function preliminary(offers: Offer[], b: Data) {
                   : x.code === "camera" && home && !!b.chimney);
     if (x.code === "fresh-home" && !standard)
       error = "Check the package revision.";
+    const quantity = Number(quantities[x.code] || 1);
     return [
       {
         ...x,
-        amount: standard && !overrides.includes(x.code) ? x.cents : null,
+        quantity,
+        amount:
+          standard && quantity === 1 && !overrides.includes(x.code)
+            ? x.cents
+            : null,
         agreed: 0,
       },
     ];
@@ -175,7 +193,7 @@ export function preliminary(offers: Offer[], b: Data) {
     if (!value || value < (l.cents ?? 0))
       error ||=
         "Enter the individual quote at or above any applicable starting price.";
-    l.agreed = value;
+    l.agreed = value * l.quantity;
   }
   const explanation = (b.explanation || "").trim();
   if (manual && (!explanation || explanation.length > 400))
@@ -218,25 +236,89 @@ export type Quote = ReturnType<typeof preliminary> & {
   scope: Data;
   previousJob?: string;
   approval?: string;
-  approved?: { at: string; method: string; actor: string };
+  approved?: {
+    at: string;
+    method: string;
+    actor: string;
+    actorName?: string;
+    actorRole?: string;
+  };
 };
 export type QuoteChange = {
   before: Quote;
   proposed: Quote;
+  accepted?: Quote;
   decision: string;
   method: string;
   actor: string;
+  actorName?: string;
+  actorRole?: string;
   at: string;
   reason: string;
   extras: number;
   visitId: string;
 };
+// Split only independent additions. A shared labor quote, new materials,
+// a replacement or a revised base price requires a separate scope review.
+export function independentAdditions(
+  before: Quote,
+  proposal: ReturnType<typeof preliminary>,
+) {
+  if (
+    proposal.error ||
+    proposal.manual ||
+    proposal.materials ||
+    before.materials ||
+    proposal.policy !== before.policy ||
+    !before.lines.every((l) =>
+      proposal.lines.some(
+        (p) =>
+          l.code === p.code &&
+          l.revision === p.revision &&
+          l.agreed === p.agreed &&
+          (l.quantity || 1) === p.quantity,
+      ),
+    )
+  )
+    return [];
+  return proposal.lines.filter(
+    (l) => !before.lines.some((b) => b.code === l.code),
+  );
+}
+export function partialPrice(
+  offers: Offer[],
+  data: Data,
+  before: Quote,
+  proposal: ReturnType<typeof preliminary>,
+) {
+  const additions = independentAdditions(before, proposal);
+  const declined = data.declinedCodes?.split(",") || [];
+  if (
+    !declined.length ||
+    declined.length >= additions.length ||
+    new Set(declined).size !== declined.length ||
+    !declined.every((code) => additions.some((l) => l.code === code))
+  )
+    return;
+  const keep = proposal.lines.filter((l) => !declined.includes(l.code));
+  const result = preliminary(offers, {
+    ...data,
+    codes: keep.map((l) => l.code).join(","),
+    quantities: JSON.stringify(
+      Object.fromEntries(keep.map((l) => [l.code, String(l.quantity)])),
+    ),
+  });
+  if (!result.error) return result;
+}
 export function agreedItems(job: {
   items: { name: string; serviceCode: string }[];
   provisional: unknown;
 }) {
   const q = job.provisional as Quote | null;
   return (
-    q?.lines?.map((l) => ({ name: l.name, serviceCode: l.code })) ?? job.items
+    q?.lines?.map((l) => ({
+      name: l.quantity > 1 ? l.name + " × " + l.quantity : l.name,
+      serviceCode: l.code,
+    })) ?? job.items
   );
 }
