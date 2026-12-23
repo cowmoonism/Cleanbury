@@ -4,7 +4,7 @@ import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { v2, operatorEnabled, ownerSubmission, ownerWork } from "./operator.ts";
 import { verified, siteFields, complete } from "./site.ts";
-import { templates } from "./checklist.ts";
+import { sameChecklist, templates } from "./checklist.ts";
 import { missedSteps } from "./completion.ts";
 import { record } from "./field-log.ts";
 import { createHash } from "node:crypto";
@@ -628,18 +628,18 @@ export async function writeSchedule(
           v2() && old.stage === "PAUSED"
             ? await ownerSubmission(tx, actor, old.id)
             : undefined;
+        const items = agreedItems({
+          provisional: job.provisional,
+          items: await tx.jobLine.findMany({
+            where: { jobId },
+            select: { name: true, serviceCode: true },
+            orderBy: { serviceCode: "asc" },
+          }),
+        });
         const list =
-          prior?.templates ??
-          (await templates(
-            tx,
-            agreedItems({
-              provisional: job.provisional,
-              items: await tx.jobLine.findMany({
-                where: { jobId },
-                select: { name: true, serviceCode: true },
-              }),
-            }),
-          ));
+          prior && sameChecklist(prior.templates, items)
+            ? prior.templates
+            : await templates(tx, items);
         check(
           !list.some((t) => t.items.some((i) => i.photo)),
           "A required photo cannot be collected in Owner mode. Review the checklist before starting.",

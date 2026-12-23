@@ -6,6 +6,7 @@ import {
   type Template,
 } from "../../src/crm/field.ts";
 import {
+  sameChecklist,
   validateItems,
   validateReport,
 } from "../../src/server/crm/checklist.ts";
@@ -144,4 +145,21 @@ test("draft, required responses, evidence, omissions and unauthorized billing ke
   validateItems(t.items);
   assert.throws(() => validateItems([]));
   assert.throws(() => validateItems([...Array(17)].map(() => t.items[0])));
+});
+
+test("A corrected report never verifies an added unit or a different service", () => {
+  const line = { serviceCode: "dryer", name: "Dryer Vent Cleaning" };
+  const before = [
+    { code: line.serviceCode, name: line.name, version: 1, items: [] },
+  ];
+  assert.ok(sameChecklist(before, [line]));
+  assert.equal(
+    sameChecklist(before, [{ ...line, name: line.name + " × 2" }]),
+    false,
+  );
+  assert.equal(
+    sameChecklist(before, [{ ...line, serviceCode: "other" }]),
+    false,
+  );
+  assert.equal(sameChecklist(before, [line, line]), false);
 });

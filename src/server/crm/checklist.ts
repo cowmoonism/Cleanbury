@@ -47,6 +47,19 @@ const initial: Record<string, [string, string, string]> = {
     "Document the dryer vent service",
   ],
 };
+// The agreed name includes the quantity. A correction can reuse its checks
+// only when every service and its quantity still match in the same order.
+export function sameChecklist(
+  list: Template[],
+  scope: { serviceCode: string; name: string }[],
+) {
+  return (
+    list.length === scope.length &&
+    list.every(
+      (t, i) => t.code === scope[i].serviceCode && t.name === scope[i].name,
+    )
+  );
+}
 export async function templates(
   tx: Tx,
   lines?: { serviceCode: string; name: string }[],

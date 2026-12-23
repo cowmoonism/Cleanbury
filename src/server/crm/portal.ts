@@ -25,7 +25,12 @@ import {
 import { check, fields, id } from "./mutations.ts";
 import { Conflict, leadsTeam } from "./schedule.ts";
 import { record } from "./field-log.ts";
-import { templates, validateItems, validateReport } from "./checklist.ts";
+import {
+  sameChecklist,
+  templates,
+  validateItems,
+  validateReport,
+} from "./checklist.ts";
 import { storage, type Upload } from "./field-storage.ts";
 import { directStages, completionEvidence } from "./completion.ts";
 import { expandedDesk } from "../release.ts";
@@ -300,13 +305,7 @@ export async function portal(
     latest?.payload as unknown as { templates: Template[] } | undefined
   )?.templates;
   const scopeItems = agreedItems(visit.job);
-  const sameScope =
-    pinned &&
-    pinned.length === scopeItems.length &&
-    pinned.every(
-      (t, i) =>
-        t.code === scopeItems[i].serviceCode && t.name === scopeItems[i].name,
-    );
+  const sameScope = pinned && sameChecklist(pinned, scopeItems);
   // Historical reports retain their exact templates. Never carry checks to different work.
   const retain = sameScope || closed || visit.stage === "SUBMITTED";
   const previous = retain ? latest : undefined;

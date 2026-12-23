@@ -4,7 +4,7 @@ import { deskEnabled } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import type { Report, Template } from "../../crm/field.ts";
-import { templates, validateReport } from "./checklist.ts";
+import { sameChecklist, templates, validateReport } from "./checklist.ts";
 import { record } from "./field-log.ts";
 import { check, Conflict, fields, id } from "./mutations.ts";
 import { completionEvidence } from "./completion.ts";
@@ -114,9 +114,8 @@ export async function ownerWork(
     const previous = v2() ? await ownerSubmission(tx, actor, v.id) : undefined;
     const items = agreedItems(v.job);
     const list =
-      previous?.templates.map((t) => t.code).join() ===
-      items.map((x) => x.serviceCode).join()
-        ? previous!.templates
+      previous && sameChecklist(previous.templates, items)
+        ? previous.templates
         : await templates(tx, items);
     check(
       b.templates === JSON.stringify(list.map((t) => t.version)),
