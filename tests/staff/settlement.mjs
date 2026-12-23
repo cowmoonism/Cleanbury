@@ -325,6 +325,7 @@ export async function settlement({ owner, origin, job, password, page }) {
   await page.goto(origin + "/admin/finance?new=receipt&item=" + saleId.id);
   const receiptForm = page.locator(".receipt-form");
   await receiptForm.waitFor();
+  assert.equal(await receiptForm.locator("button[hidden]:visible").count(), 0);
   assert.equal(await receiptForm.locator("[name=method]:checked").count(), 0);
   assert.equal(
     await receiptForm.locator("[name=amount]").inputValue(),
@@ -332,6 +333,12 @@ export async function settlement({ owner, origin, job, password, page }) {
   );
   await receiptForm.getByRole("radio", { name: "Check", exact: true }).check();
   await receiptForm.locator("[name=password]").fill(password);
+  await receiptForm.locator("[name=amount]").press("Enter");
+  assert.equal((await fin("receiptOptions", saleId)).paid, 8000);
+  assert.equal(
+    await receiptForm.locator("[name=password]").evaluate((e) => !!e.value),
+    true,
+  );
   await receiptForm
     .getByRole("button", { name: "Confirm Payment & Create Receipt" })
     .click();
