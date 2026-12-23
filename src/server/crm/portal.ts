@@ -27,6 +27,10 @@ import { Conflict, leadsTeam } from "./schedule.ts";
 import { record } from "./field-log.ts";
 import { templates, validateItems, validateReport } from "./checklist.ts";
 import { storage, type Upload } from "./field-storage.ts";
+import { directStages, completionEvidence } from "./completion.ts";
+import { expandedDesk } from "../release.ts";
+import { v2 } from "./operator.ts";
+import { siteFields, verified } from "./site.ts";
 const signingKey = randomBytes(32).toString("hex");
 function allow(ok: unknown): asserts ok {
   if (!ok) throw Error();
@@ -100,6 +104,7 @@ export async function portal(
   upload?: Upload,
 ) {
   const field = role === "TECHNICIAN";
+  const quick = field && v2() && expandedDesk();
   const manage = leadsTeam(role);
   allow(field || manage);
   const mine = { active: true, userId: actor };
@@ -154,6 +159,14 @@ export async function portal(
                       ],
                     },
                   },
+                  ...(quick
+                    ? [
+                        {
+                          start: { lt: instant(today(), "00:00")! },
+                          stage: { in: ["SCHEDULED", "CONFIRMED"] },
+                        },
+                      ]
+                    : []),
                   {
                     stage: "COMPLETED",
                     finished: { gte: instant(add(today(), -14), "00:00")! },
@@ -220,6 +233,7 @@ export async function portal(
     where: { id: visitId, ...scope },
     select: {
       ...shape,
+      jobId: true,
       instructions: true,
       arrived: true,
       finished: true,
@@ -230,6 +244,8 @@ export async function portal(
           property: {
             select: {
               ...shape.job.select.property.select,
+              ...siteFields,
+              archivedAt: true,
               customer: {
                 select: {
                   firstName: true,
@@ -252,9 +268,14 @@ export async function portal(
   if (action === "preflight") {
     allow(
       field &&
-        ["CONFIRMED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "PAUSED"].includes(
-          visit.stage,
-        ),
+        [
+          ...(quick ? ["SCHEDULED"] : []),
+          "CONFIRMED",
+          "EN_ROUTE",
+          "ARRIVED",
+          "IN_PROGRESS",
+          "PAUSED",
+        ].includes(visit.stage),
     );
     return { ready: true };
   }
@@ -272,10 +293,24 @@ export async function portal(
     where: { visitId },
     orderBy: { version: "asc" },
   });
-  const pinned = entries.find((e) => ["draft", "submit"].includes(e.action));
-  const list = pinned
-    ? (pinned.payload as unknown as { templates: Template[] }).templates
-    : await templates(tx, agreedItems(visit.job));
+  const latest = entries.findLast((e) =>
+    ["draft", "submit"].includes(e.action),
+  );
+  const pinned = (
+    latest?.payload as unknown as { templates: Template[] } | undefined
+  )?.templates;
+  const scopeItems = agreedItems(visit.job);
+  const sameScope =
+    pinned &&
+    pinned.length === scopeItems.length &&
+    pinned.every(
+      (t, i) =>
+        t.code === scopeItems[i].serviceCode && t.name === scopeItems[i].name,
+    );
+  // Historical reports retain their exact templates. Never carry checks to different work.
+  const retain = sameScope || closed || visit.stage === "SUBMITTED";
+  const previous = retain ? latest : undefined;
+  const list = retain && pinned ? pinned : await templates(tx, scopeItems);
   const photos = canRead
     ? await tx.fieldPhoto.findMany({
         where: { visitId },
@@ -283,9 +318,7 @@ export async function portal(
         orderBy: { at: "asc" },
       })
     : [];
-  const previous = entries.findLast((e) =>
-    ["draft", "submit"].includes(e.action),
-  );
+
   const readReport = (e: (typeof entries)[number]) =>
     (e.payload as unknown as { report: Report }).report;
   const reason = (e: (typeof entries)[number]) =>
@@ -323,6 +356,7 @@ export async function portal(
     const c = visit.job.property.customer;
     return {
       ...summary(visit, field),
+      quick,
       ownSubmission: previous?.action === "submit" && previous.actor === actor,
       expires,
       photos: pics,
@@ -358,7 +392,12 @@ export async function portal(
   fields(
     b,
     "id version requestKey" +
-      (isReport ? " report templateVersions" : isReview ? " reason" : ""),
+      (isReport
+        ? " report templateVersions" +
+          (quick && action === "submit" ? " assignment early" : "")
+        : isReview
+          ? " reason"
+          : ""),
   );
   const key = id(b.requestKey);
   const digest = createHash("sha256")
@@ -377,6 +416,10 @@ export async function portal(
     !visit.job.property.customer.archivedAt &&
       ["OPEN", "IN_PROGRESS"].includes(visit.job.stage),
   );
+  const direct =
+    quick &&
+    directStages.includes(visit.stage) &&
+    visit.stage !== "IN_PROGRESS";
   let stage = visit.stage;
   let payload: object = {};
   if (isReview) {
@@ -392,7 +435,11 @@ export async function portal(
     stage = action === "approve" ? "COMPLETED" : "IN_PROGRESS";
     payload = { reason: b.reason, revision: previous.version };
   } else if (isReport) {
-    allow(stage === "IN_PROGRESS" || stage === "PAUSED");
+    allow(
+      stage === "IN_PROGRESS" ||
+        stage === "PAUSED" ||
+        (direct && action === "submit"),
+    );
     fresh(JSON.stringify(list.map((t) => t.version)) === b.templateVersions);
     const report = JSON.parse(b.report);
     validateReport(
@@ -402,16 +449,73 @@ export async function portal(
       action === "submit",
     );
     if (action === "submit") {
-      check(stage === "IN_PROGRESS", "Resume work before submitting.");
+      check(
+        direct || stage === "IN_PROGRESS",
+        "Resume work before submitting.",
+      );
+      if (quick) {
+        const p = visit.job.property;
+        check(
+          !p.archivedAt &&
+            verified(p) &&
+            (p.customer.phone || p.customer.email),
+          "Check the address and contact before submitting.",
+        );
+        check(
+          agreedItems(visit.job)
+            .map((x) => x.serviceCode)
+            .sort()
+            .join() ===
+            list
+              .map((x) => x.code)
+              .sort()
+              .join(),
+          "Review the updated services and checklist.",
+        );
+        check(
+          !(await tx.workAddition.count({
+            where: {
+              jobId: visit.jobId,
+              OR: [
+                { decision: "Proposed" },
+                {
+                  decision: "Approved",
+                  withdrawal: null,
+                  performedVisit: null,
+                },
+              ],
+            },
+          })),
+          "Ask the office to resolve proposals and record performed additions before submitting. Use an active visit for approved extras.",
+        );
+      }
       stage = "SUBMITTED";
     }
-    payload = { report, templates: list, photos: photos.map((p) => p.id) };
+    payload = {
+      report,
+      templates: list,
+      photos: photos.map((p) => p.id),
+      ...(quick && action === "submit"
+        ? {
+            ...(await completionEvidence(tx, visit, report, b, role)),
+            scope: list.map((t) => t.code),
+            agreedCents:
+              (visit.job.provisional as { total?: number } | null)?.total ??
+              null,
+          }
+        : {}),
+    };
   } else {
     allow(
       upload &&
-        ["CONFIRMED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "PAUSED"].includes(
-          stage,
-        ),
+        [
+          ...(quick ? ["SCHEDULED"] : []),
+          "CONFIRMED",
+          "EN_ROUTE",
+          "ARRIVED",
+          "IN_PROGRESS",
+          "PAUSED",
+        ].includes(stage),
     );
     check(photos.length < 20, "The limit is 20 photos per visit.");
     const photo = await storage.put(tx, visitId, actor, upload);

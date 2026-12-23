@@ -1,5 +1,6 @@
 "use client";
 import { Pins } from "./timeline.tsx";
+import { CompleteJob, canComplete } from "./completion.tsx";
 import { ReminderPanel, ConversionReminders } from "./reminder-panel.tsx";
 import { useReminders } from "./release.tsx";
 import type { Decision } from "./reminders.ts";
@@ -245,6 +246,7 @@ function useRecord<T>(action: string, id = "") {
       if (
         action === "overview" &&
         live &&
+        !document.querySelector("dialog[open]") &&
         document.visibilityState === "visible"
       )
         read();
@@ -463,6 +465,15 @@ export function Home({
   const next = planned.find((v) => v.startsAt > now);
   const review = ordered.find((v) => v.stage === "SUBMITTED");
   const featured = current || due || next || review;
+  const overdue = ordered.filter(
+    (v) =>
+      v.start.slice(0, 10) < date &&
+      (canComplete(v.stage) || v.stage === "PAUSED"),
+  );
+  const eligible = (v: (typeof visits)[number]) =>
+    !restricted && v.solo && canComplete(v.stage);
+  const complete = (v: (typeof visits)[number]) =>
+    eligible(v) && <CompleteJob id={v.id} />;
   const calls = (o?.calls || []).map((c) => ({
     ...c,
     today: local(new Date(c.dueAt)).startsWith(date),
@@ -594,6 +605,11 @@ export function Home({
             <a href={featured ? dispatch(featured) : root + "dispatch"}>
               {featured ? "Open visit" : "View calendar"} →
             </a>
+            {!day &&
+              featured &&
+              !overdue.includes(featured) &&
+              featured.start.startsWith(date) &&
+              complete(featured)}
           </div>
           {day ? (
             <>
@@ -612,7 +628,11 @@ export function Home({
                     {v.text} · {v.team} · {v.address}
                   </p>
                   <div className="actions">
-                    <a className="primary" href={dispatch(v)}>
+                    {complete(v)}
+                    <a
+                      className={eligible(v) ? "" : "primary"}
+                      href={dispatch(v)}
+                    >
                       {activeVisit(v.stage) ? "Continue visit" : "Open visit"}
                     </a>
                     <a href={root + "jobs/" + v.job}>
@@ -631,6 +651,35 @@ export function Home({
             </>
           ) : (
             <>
+              {!restricted && overdue.length > 0 && (
+                <section className="tile past-work">
+                  <h2>Needs Completion · {overdue.length}</h2>
+                  <p>Check each past visit before recording any work.</p>
+                  {overdue.map((v) => (
+                    <div key={v.id}>
+                      <b>{v.title}</b> · {v.text}{" "}
+                      {v.amount != null && " · " + dollars(v.amount)}
+                      <p>
+                        Scheduled {v.start} ET · {caption(v.stage)}
+                      </p>
+                      <div className="actions">
+                        {complete(v)}
+                        <a href={dispatch(v)}>
+                          {v.stage === "PAUSED"
+                            ? "Review & resume"
+                            : "Open visit"}
+                        </a>
+                        {["SCHEDULED", "CONFIRMED"].includes(v.stage) && (
+                          <a href={dispatch(v) + "#reschedule"}>Reschedule</a>
+                        )}
+                        {["CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(
+                          v.stage,
+                        ) && <a href={dispatch(v) + "#no-show"}>No Show</a>}
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              )}
               <div className="queues">
                 {queues.map(([k, l], i) => (
                   <button
@@ -933,6 +982,30 @@ export function Closeout({
       }}
     >
       <h2>Job progress</h2>
+      {!restricted &&
+        open &&
+        j.visits
+          .filter((v) => v.own && canComplete(v.stage))
+          .map((v) => (
+            <div className="actions" key={v.id}>
+              <CompleteJob
+                id={v.id}
+                disabled={busy}
+                ready={() => {
+                  if (
+                    !dirty.current &&
+                    !document.querySelector('.price-tools[data-editing="true"]')
+                  )
+                    return true;
+                  fail(
+                    "Save or cancel unfinished job changes before completing this visit.",
+                  );
+                  return false;
+                }}
+              />
+              {v.start} ET · {caption(v.stage)}
+            </div>
+          ))}
       <Scope j={j} />
       {j.provisional && <History q={j.provisional} />}
       {!restricted && j.stage === "COMPLETED" && (
@@ -960,7 +1033,7 @@ export function Closeout({
           />
         )}
       <ReplaceScope key={j.revision} j={j} busy={busy} save={save} />
-      <h3>Additional work</h3>
+      <h3 id="additional-work">Additional work</h3>
       {j.additions.map((x) => (
         <div key={x.id}>
           <p>

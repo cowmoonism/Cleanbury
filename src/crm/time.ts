@@ -86,9 +86,9 @@ export function hours(rules: Rule[], day: string) {
   return { shift: shift?.kind === "OFF" ? undefined : shift, blocks };
 }
 export const nextStages: Record<string, string[]> = {
-  SCHEDULED: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["EN_ROUTE", "ARRIVED", "NO_SHOW", "CANCELLED"],
-  EN_ROUTE: ["ARRIVED", "NO_SHOW", "CANCELLED"],
+  SCHEDULED: ["CONFIRMED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "CANCELLED"],
+  CONFIRMED: ["EN_ROUTE", "ARRIVED", "IN_PROGRESS", "NO_SHOW", "CANCELLED"],
+  EN_ROUTE: ["ARRIVED", "IN_PROGRESS", "NO_SHOW", "CANCELLED"],
   ARRIVED: ["IN_PROGRESS", "NO_SHOW", "CANCELLED"],
   IN_PROGRESS: ["PAUSED"],
   PAUSED: ["IN_PROGRESS"],

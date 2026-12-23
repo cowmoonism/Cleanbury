@@ -229,3 +229,5 @@ TD-043 is addressed in the dependent candidate only. Confirm the migration and a
 
 - TD-045 P1 before financial activation or binary rollback with changed jobs. Historical JobLine rows remain at booking. Reconcile the latest approved scope and separate extras before any future document issuance. Freeze changes on incompatible versions. No payment or invoice activation in this release.
 - TD-046 P2. Review JSON history growth and response size with actual revision counts. Keep every approved and declined snapshot. Do not truncate history to save space.
+
+- TD-047 P2. Direct completion separates registration from actual work. Before duration reporting, filter missing starts and finishes, check historic payload versions and validate Eastern dates. Never infer labor from scheduled time. Review backlog pagination for crews nearing 250 records.

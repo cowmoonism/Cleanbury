@@ -66,6 +66,7 @@ export type Stop = {
   crew: string[];
 };
 export type Sheet = Stop & {
+  quick?: boolean;
   ownSubmission: boolean;
   instructions: string;
   customer: string;

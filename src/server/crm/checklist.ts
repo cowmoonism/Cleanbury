@@ -114,6 +114,7 @@ export function validateReport(
   templates: Template[],
   pictures: string[],
   final: boolean,
+  previous: string[] = [],
 ) {
   exact(
     r,
@@ -141,7 +142,12 @@ export function validateReport(
       new Set(r.services).size === r.services.length &&
       r.services.every((c) => templates.some((t) => t.code === c)),
   );
-  if (final && r.services.length < templates.length)
+  if (
+    final &&
+    templates.some(
+      (t) => !previous.includes(t.code) && !r.services.includes(t.code),
+    )
+  )
     check(r.incomplete.trim(), "Explain any unfinished services.");
   const owned = (value: string) =>
     check(

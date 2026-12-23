@@ -1,5 +1,9 @@
 # Actionable tasks
 
+## Operations 2.2.1 candidate
+
+Review [direct completion](DIRECT_COMPLETION.md), restricted migration 29, prior-day jobs, assignment and checklist gates. Rehearse the rollback before any separate release decision.
+
 ## Equal Owner candidate
 
 Verify both sign-ins and active editing against the restricted grants. Before

@@ -1,5 +1,6 @@
 "use client";
 import { Pins } from "./timeline.tsx";
+import { CompleteJob, canComplete } from "./completion.tsx";
 import { useState, useEffect, useRef } from "react";
 import { BrandImage } from "../brand/image.tsx";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
@@ -245,6 +246,7 @@ export function Portal({
   const tech = role === "TECHNICIAN";
   const initial = tech ? "home" : "queue";
   const [compose, addNote] = useState(0);
+  const [assignment, confirmAssignment] = useState("");
   const [mode, view] = useState(initial),
     [day, date] = useState(today),
     [board, show] = useState<Board>(),
@@ -345,6 +347,7 @@ export function Portal({
     }
     flag(false);
     open(v);
+    confirmAssignment("");
     setReport(v.report);
     choose(section);
     note("");
@@ -352,7 +355,13 @@ export function Portal({
     if (!refreshing) window.scrollTo(0, 0);
   }
   function refresh() {
-    if (gate.current || mode === "templates" || document.hidden) return;
+    if (
+      gate.current ||
+      mode === "templates" ||
+      document.hidden ||
+      document.querySelector("dialog[open]")
+    )
+      return;
     if (sheet) run(() => load(sheet.id, tab, true));
     else run(async () => show(await request("board", { mode, day })));
   }
@@ -443,9 +452,10 @@ export function Portal({
       );
     });
   };
-  const save = (action: string) =>
+  const save = (action: string, early = false) =>
     change(action, {
       report: JSON.stringify(report),
+      ...(early ? { early: "yes" } : {}),
       templateVersions: JSON.stringify(sheet!.templates.map((t) => t.version)),
     });
   const shift = (n: number) => {
@@ -517,7 +527,11 @@ export function Portal({
             !confirm("Discard unsaved note and open the checklist?")
           )
             return;
-          change("transition", { status });
+          change("transition", {
+            status,
+            ...(v?.stage === "SCHEDULED" &&
+              assignment === v.id && { assignment: "yes" }),
+          });
         }}
       >
         {label}
@@ -662,6 +676,21 @@ export function Portal({
                   {!board.notices.length && "No updates."}
                 </details>
                 {groups(
+                  "Needs completion",
+                  visits.filter(
+                    (x) =>
+                      x.start.slice(0, 10) < today() &&
+                      [
+                        "SCHEDULED",
+                        "CONFIRMED",
+                        "EN_ROUTE",
+                        "ARRIVED",
+                        "IN_PROGRESS",
+                        "PAUSED",
+                      ].includes(x.stage),
+                  ),
+                )}
+                {groups(
                   "Upcoming · 30 days",
                   upcoming.filter((x) => !x.start.startsWith(today())),
                 )}
@@ -766,8 +795,9 @@ export function Portal({
                     <>
                       <strong>Appointment awaiting confirmation</strong>
                       <p>
-                        This appointment must be confirmed before work can
-                        begin.
+                        {v.quick
+                          ? "Check your assignment before traveling."
+                          : "This appointment must be confirmed before work can begin."}
                       </p>
                       <details>
                         <summary>Contact Dispatcher</summary>
@@ -781,6 +811,27 @@ export function Portal({
                       >
                         Check confirmation
                       </button>
+                      {v.quick && (
+                        <>
+                          <label className="tick">
+                            <input
+                              type="checkbox"
+                              checked={assignment === v.id}
+                              onChange={(e) =>
+                                confirmAssignment(e.target.checked ? v.id : "")
+                              }
+                            />
+                            I confirm this is my assignment
+                          </label>
+                          {assignment === v.id && (
+                            <>
+                              {stageButton("EN_ROUTE", "On My Way", true)}
+                              {stageButton("ARRIVED", "Arrived", true)}
+                              {stageButton("IN_PROGRESS", "Start Work", true)}
+                            </>
+                          )}
+                        </>
+                      )}
                     </>
                   ) : v.stage === "CONFIRMED" ? (
                     <>
@@ -792,9 +843,15 @@ export function Portal({
                       )}
                       {stageButton("EN_ROUTE", "On My Way")}
                       {stageButton("ARRIVED", "Already here · Arrived", true)}
+                      {v.quick &&
+                        stageButton("IN_PROGRESS", "Start Work", true)}
                     </>
                   ) : v.stage === "EN_ROUTE" ? (
-                    stageButton("ARRIVED", "Arrived")
+                    <>
+                      {stageButton("ARRIVED", "Arrived")}
+                      {v.quick &&
+                        stageButton("IN_PROGRESS", "Start Work", true)}
+                    </>
                   ) : v.stage === "ARRIVED" ? (
                     stageButton("IN_PROGRESS", "Start Work")
                   ) : v.stage === "PAUSED" ? (
@@ -825,6 +882,20 @@ export function Portal({
                     </>
                   ) : (
                     <button onClick={() => list("home")}>Back to my day</button>
+                  )}
+                  {v.quick && canComplete(v.stage) && (
+                    <CompleteJob
+                      id={v.id}
+                      technician
+                      disabled={dirty || busy}
+                      ready={() => {
+                        if (!noteDirty()) return true;
+                        warn(
+                          "Save or cancel your note before submitting this report.",
+                        );
+                        return false;
+                      }}
+                    />
                   )}
                   {dirty && canEdit && (
                     <p>
@@ -935,6 +1006,7 @@ export function Portal({
                 <p>Private evidence · {v.photos.length}/20</p>
                 {tech &&
                   [
+                    ...(v.quick ? ["SCHEDULED"] : []),
                     "CONFIRMED",
                     "ARRIVED",
                     "EN_ROUTE",
@@ -994,7 +1066,9 @@ export function Portal({
                           "ARRIVED",
                           "EN_ROUTE",
                         ].includes(v.stage)
-                      ? "Preview only. Start work to complete the checklist."
+                      ? v.quick
+                        ? "Use Complete Job for the checklist and report, or Start Work for a draft."
+                        : "Preview only. Start work to complete the checklist."
                       : "Checklist for this visit."}
                 </p>
                 {v.templates.map((t, j) => (
@@ -1069,8 +1143,9 @@ export function Portal({
                       v.stage,
                     ) && (
                       <p>
-                        Preview only. Start work and finish the checklist before
-                        submitting.
+                        {v.quick
+                          ? "Use Complete Job to submit your report or Start Work to edit a draft."
+                          : "Preview only. Start work and finish the checklist before submitting."}
                       </p>
                     )}
                   {canEdit ? (
@@ -1283,12 +1358,21 @@ export function Portal({
                             !r.serviceDate
                           }
                           onClick={() => {
+                            const early =
+                              !!v.quick &&
+                              !!r.serviceDate &&
+                              (r.serviceDate < v.start.slice(0, 10) ||
+                                v.start > local(new Date()));
                             if (
                               confirm(
-                                "Submit this revision for manager review?",
+                                early
+                                  ? "Confirm authorized early work on " +
+                                      r.serviceDate +
+                                      " and submit for manager review?"
+                                  : "Submit this revision for manager review?",
                               )
                             )
-                              save("submit");
+                              save("submit", early);
                           }}
                         >
                           Submit Report

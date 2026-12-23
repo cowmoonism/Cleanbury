@@ -1,5 +1,7 @@
 # Changelog
 
+Unreleased Operations draft · [Direct completion](docs/DIRECT_COMPLETION.md) adds optional travel milestones, dated field evidence, own-report approval and return-visit handling. Finance remains disabled.
+
 Pending review · [Two equal CRM Owners](docs/AUTHENTICATION.md#two-owner-operations-candidate) and foreground session handling. No change to the released scope.
 Owner authenticator replacement rotates credentials and ends the account's sessions after fresh verification.
 

@@ -343,6 +343,7 @@ export async function fieldSuite({
     const d = await detail();
     return act(tech, "submit", {
       ...data,
+      ...(d.quick ? { early: "yes" } : {}),
       requestKey: randomUUID(),
       version: String(d.version),
       report: JSON.stringify({ ...d.report, notes: "Revised." }),

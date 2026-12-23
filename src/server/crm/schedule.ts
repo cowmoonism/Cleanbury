@@ -5,6 +5,7 @@ import "server-only";
 import { v2, operatorEnabled, ownerSubmission, ownerWork } from "./operator.ts";
 import { verified, siteFields, complete } from "./site.ts";
 import { templates } from "./checklist.ts";
+import { missedSteps } from "./completion.ts";
 import { record } from "./field-log.ts";
 import { createHash } from "node:crypto";
 import type { Tx } from "../staff/runtime.ts";
@@ -191,6 +192,28 @@ export function visitStamp(
     .update(JSON.stringify(visits.map((v) => v.id + ":" + v.version).sort()))
     .digest("hex");
 }
+export async function scheduleAudit(
+  tx: Tx,
+  actor: string,
+  correlationId: string,
+  entity: string,
+  target: string,
+  event: string,
+  body: string,
+) {
+  const a = await tx.activity.create({
+    data: {
+      actor,
+      entity,
+      target,
+      action: event,
+      success: true,
+      correlationId,
+    },
+    select: { id: true },
+  });
+  await tx.recordNote.create({ data: { activityId: a.id, body } });
+}
 export async function writeSchedule(
   tx: Tx,
   actor: string,
@@ -203,25 +226,7 @@ export async function writeSchedule(
   // All writers hold the same transaction lock as staff revocation and job changes.
   const field = role === "TECHNICIAN";
   authorize(plans(role) || (field && action === "transition"));
-  async function audit(
-    entity: string,
-    target: string,
-    event: string,
-    body: string,
-  ) {
-    const a = await tx.activity.create({
-      data: {
-        actor,
-        entity,
-        target,
-        action: event,
-        success: true,
-        correlationId,
-      },
-      select: { id: true },
-    });
-    await tx.recordNote.create({ data: { activityId: a.id, body } });
-  }
+  const audit = scheduleAudit.bind(null, tx, actor, correlationId);
   if (
     action === "submitWork" ||
     action === "approveMyWork" ||
@@ -443,7 +448,7 @@ export async function writeSchedule(
     create
       ? "jobId requestKey expected additional " + visitFields
       : transition
-        ? "id version status reason"
+        ? "id version status reason assignment"
         : "id version reason " + visitFields,
   );
   const old = create
@@ -544,6 +549,28 @@ export async function writeSchedule(
       "This status change is unavailable.",
     );
     if (field) authorize(fieldSteps.includes(b.status));
+    const direct =
+      (old.stage === "SCHEDULED" && fieldSteps.includes(b.status)) ||
+      (["CONFIRMED", "EN_ROUTE"].includes(old.stage) &&
+        b.status === "IN_PROGRESS");
+    if (direct) {
+      authorize(
+        v2() &&
+          expandedDesk() &&
+          (field ||
+            (role === "OWNER" &&
+              operatorEnabled() &&
+              previous.length === 1 &&
+              !!(await tx.technician.count({
+                where: { id: previous[0], active: true, userId: actor },
+              })))),
+      );
+      if (old.stage === "SCHEDULED")
+        check(
+          b.assignment === "yes",
+          "Confirm your assignment before continuing.",
+        );
+    }
     if (!["CANCELLED", "NO_SHOW", "PAUSED"].includes(b.status)) {
       check(
         complete(job.property) &&
@@ -644,7 +671,19 @@ export async function writeSchedule(
           : {}),
       },
     });
-    await record(tx, next, actor, "transition", { from: old.stage, reason });
+    await record(tx, next, actor, "transition", {
+      from: old.stage,
+      to: b.status,
+      role,
+      reason,
+      ...(direct
+        ? {
+            mode: "direct",
+            assignmentConfirmed: old.stage === "SCHEDULED",
+            skipped: await missedSteps(tx, old.id, b.status),
+          }
+        : {}),
+    });
     await audit(
       "jobs",
       jobId,

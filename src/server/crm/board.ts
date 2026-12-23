@@ -1,3 +1,4 @@
+import { expandedDesk } from "../release.ts";
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { operatorEnabled, v2, ownerSubmission } from "./operator.ts";
@@ -371,7 +372,12 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
         .join();
   const list = reuse
     ? submitted.templates
-    : own && visit.stage === "IN_PROGRESS"
+    : own &&
+        (visit.stage === "IN_PROGRESS" ||
+          (v2() &&
+            ["SCHEDULED", "CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(
+              visit.stage,
+            )))
       ? await templates(tx, agreedItems(visit.job))
       : [];
   return {
@@ -404,6 +410,7 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           : null
         : null,
     checklist: list,
+    quick: v2() && expandedDesk(),
     report:
       visit && visit.stage === "SUBMITTED" ? (submitted?.report ?? null) : null,
     operator,
