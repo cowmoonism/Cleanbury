@@ -4,6 +4,8 @@ Pending Operations change · [two equal Owners](AUTHENTICATION.md#two-owner-oper
 Both have the same company-wide CRM role. Each must enroll MFA independently.
 The credential, recovery codes, session revocation and assigned field work are
 personal. Neither has hosted staff management, CMS or financial access.
+An Owner can replace their own authenticator with their password and fresh
+proof of both devices. Neither Owner may reset the other person's factor.
 
 ## Field workflow in development
 

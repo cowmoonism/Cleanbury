@@ -4,9 +4,12 @@
 
 The owner approved equal CRM authority for a second person. Isolated link
 handoff still needs identity verification. No online peer provisioning or
-factor resets. Confirm the reported short session on the affected browser
+peer factor resets. Confirm the reported short session on the affected browser
 using only event times and categories. A transient lookup failure, login URL
 and actual expiration need distinct evidence. Keep existing timeout limits.
+Self-replacement depends on Better Auth's encrypted TOTP and recovery storage
+format. Re-run the rotation and rollback tests on every provider upgrade.
+Physical phone scanning and a live handoff remain unverified.
 
 ## Operations 2.2 residual risks
 

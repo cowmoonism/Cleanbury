@@ -1,6 +1,7 @@
 import "server-only";
 import { staffActions, local } from "../launch.ts";
 import { ownerScope } from "./owners.ts";
+import { replaceFactor, rotationEvents } from "./replace-factor.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import {
@@ -10,6 +11,7 @@ import {
   audit,
   invalidate,
   fingerprint,
+  consumeTotp,
 } from "./runtime.ts";
 import { accept, issue, mailbox } from "./invitations.ts";
 import { directory, isRole, manages } from "./policy.ts";
@@ -17,6 +19,9 @@ import { directory, isRole, manages } from "./policy.ts";
 const changePasswordAction = "password";
 const fields: Record<string, string> = {
   activity: "",
+  "factor-start": "password code",
+  "factor-cancel": "ticket",
+  "factor-confirm": "ticket code next saved",
   login: "email password",
   accept: "email token name password",
   recover: "email",
@@ -200,8 +205,9 @@ async function verify(
   code: string,
   cookies: string[],
   correlation: string,
+  started: Date,
 ) {
-  const { db, replay } = staff();
+  const { db } = staff();
   const headers = new Headers({
     cookie: cookies.map((line) => line.split(";")[0]).join("; "),
   });
@@ -217,11 +223,7 @@ async function verify(
     await lock(tx);
     let allowed = true;
     if (action === "totp") {
-      const digest = fingerprint(replay, userId + ":" + code);
-      const n =
-        await tx.$executeRaw`INSERT INTO "SpentCode" (digest,"expiresAt") VALUES (${digest},now()+interval '120 seconds')
-      ON CONFLICT(digest) DO UPDATE SET "expiresAt"=EXCLUDED."expiresAt" WHERE "SpentCode"."expiresAt"<=now()`;
-      allowed = n === 1;
+      allowed = await consumeTotp(tx, userId, code);
     }
     if (me && allowed)
       await tx.session.deleteMany({ where: { userId, id: { not: next.id } } });
@@ -233,7 +235,17 @@ async function verify(
               id: next.id,
               userId,
               verifiedAt: null,
-              user: { enabled: true, twoFactorEnabled: true },
+              user: {
+                enabled: true,
+                twoFactorEnabled: true,
+                // A verification already in flight must not survive a password/factor rotation.
+                accounts: {
+                  some: {
+                    providerId: "credential",
+                    updatedAt: { lte: started },
+                  },
+                },
+              },
             },
             data: { verifiedAt: new Date() },
           })
@@ -315,6 +327,15 @@ export async function handle(req: Request, action: string) {
       await audit(db, "limit", false, actor, undefined, correlation);
       return deny(429);
     }
+    if (Object.hasOwn(rotationEvents, action)) {
+      if (!me?.verified || me.user.role !== "OWNER") throw Error();
+      if (
+        action !== "factor-cancel" &&
+        !(await limit("factor:" + action + ":" + me.user.id, 5))
+      )
+        return deny(429);
+      return reply(await replaceFactor(me, action, b, correlation));
+    }
     if (action === "accept") {
       await accept(b.email, b.token, b.name, b.password, correlation);
       return reply({ ok: true });
@@ -347,6 +368,7 @@ export async function handle(req: Request, action: string) {
       origin,
       cookie: req.headers.get("cookie") ?? "",
     });
+    const started = new Date();
     const result = await native.handler(
       new Request(origin + "/api/auth/" + paths[action], {
         method: "POST",
@@ -368,7 +390,7 @@ export async function handle(req: Request, action: string) {
     }
     if (!result.ok) throw Error();
     if (verifying)
-      return await verify(me, action, b.code, cookies, correlation);
+      return await verify(me, action, b.code, cookies, correlation, started);
     const payload = await result.json();
     if (action === "password" && me) await invalidate(db, me.user.id);
     if (action !== "reset")
@@ -399,7 +421,11 @@ export async function handle(req: Request, action: string) {
     try {
       await audit(
         staff().db,
-        Object.hasOwn(fields, action) ? action : "denied",
+        Object.hasOwn(rotationEvents, action)
+          ? rotationEvents[action]
+          : Object.hasOwn(fields, action) && action !== "activity"
+            ? action
+            : "denied",
         false,
         actor,
         undefined,

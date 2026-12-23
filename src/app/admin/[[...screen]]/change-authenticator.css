@@ -1,0 +1,39 @@
+.factor-change form {
+  max-width: 34rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.factor-change svg {
+  max-width: 100%;
+  height: auto;
+}
+.factor-change ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  background: var(--paper);
+  padding: 12px;
+  margin: 0;
+  list-style: none;
+  gap: 6px;
+}
+.factor-change code {
+  font-size: 14px;
+  padding: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.factor-change .factor-saved {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.factor-change input[type="checkbox"] {
+  width: 22px;
+  min-height: 22px;
+  flex-shrink: 0;
+}
+@media print {
+  .factor-change {
+    display: none;
+  }
+}

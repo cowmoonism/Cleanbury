@@ -54,6 +54,9 @@ export function ownerOnly(e: Settings) {
   return true;
 }
 export const staffActions = [
+  "factor-start",
+  "factor-cancel",
+  "factor-confirm",
   "activity",
   "accept",
   "login",

@@ -364,6 +364,7 @@ try {
   ).rows[0].id;
   await pageStatus(tech, "/admin", 200);
   await pageStatus(tech, "/admin/settings/users", 404);
+  await post(tech, "factor-start", { password, code: "000000" }, 403);
   await post(tech, "role", { password, id: techId, role: "OWNER" }, 403);
   await post(tech, "invite", { password, email, role: "OWNER" }, 403);
   const foreign = (
@@ -1080,7 +1081,8 @@ try {
   await pageStatus(peer, "/admin/crm/dashboard", 307);
   const ownFactor = await post(peer, "enroll", { password: peerPassword });
   assert.ok(ownFactor.secret && ownFactor.secret !== secret);
-  await post(peer, "totp", { code: totp(ownFactor.secret) });
+  const enrolledCode = totp(ownFactor.secret);
+  await post(peer, "totp", { code: enrolledCode });
   const editing = await browser.newPage({
     storageState: await peer.storageState(),
   });
@@ -1121,7 +1123,26 @@ try {
       200,
     );
   }
-  await post(peer, "revoke-all", { password: peerPassword });
+  await (
+    await import("./replace-factor.mjs")
+  ).exerciseRotation({
+    origin,
+    browser,
+    client,
+    post,
+    pageStatus,
+    query,
+    fresh,
+    totp,
+    peer,
+    other: rotated,
+    email: peerEmail,
+    password: peerPassword,
+    factor: ownFactor,
+    enrolledCode,
+    replay: env.AUTH_REPLAY_KEY,
+    logs: () => log,
+  });
   await pageStatus(peer, "/admin", 307);
   await pageStatus(rotated, "/admin", 200);
   assert.ok(
@@ -1138,6 +1159,7 @@ try {
   await query(readFileSync("prisma/recovery-access.sql", "utf8"));
   await start();
   await scoped("customers", "read", 200);
+  await post(rotated, "factor-start", { password, code: "000000" }, 403);
   await scoped("operations", "overview", 200);
   for (const [area, action] of [
     ["operations", "direct"],

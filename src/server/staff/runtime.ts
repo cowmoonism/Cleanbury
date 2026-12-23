@@ -194,7 +194,20 @@ export function staff() {
 }
 export async function invalidate(tx: Tx, userId: string) {
   await tx.session.deleteMany({ where: { userId } });
-  await tx.verification.deleteMany({ where: { value: userId } });
+  await tx.verification.deleteMany({
+    where: { OR: [{ value: userId }, { identifier: rotationKey(userId) }] },
+  });
+}
+
+export const rotationKey = (userId: string) =>
+  "replace-factor:" + digest(userId);
+
+export async function consumeTotp(tx: Tx, userId: string, code: string) {
+  const mark = fingerprint(staff().replay, userId + ":" + code);
+  const count =
+    await tx.$executeRaw`INSERT INTO "SpentCode" (digest,"expiresAt") VALUES (${mark},now()+interval '120 seconds')
+      ON CONFLICT(digest) DO UPDATE SET "expiresAt"=EXCLUDED."expiresAt" WHERE "SpentCode"."expiresAt"<=now()`;
+  return count === 1;
 }
 
 export async function current(headers: Headers, verifiedOnly = false) {

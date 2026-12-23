@@ -15,6 +15,7 @@ import { redirect, notFound } from "next/navigation";
 import { current, staff, audit } from "../../../server/staff/runtime.ts";
 import { ownerAddresses, ownerScope } from "../../../server/staff/owners.ts";
 import { SessionActivity } from "./session-activity.tsx";
+import { ChangeAuthenticator } from "./change-authenticator.tsx";
 import {
   pageAllowed,
   manages,
@@ -523,6 +524,9 @@ export default async function Screen({
                   <Action action="revoke-all" label="Sign out everywhere" />
                 </section>
               </div>
+              {user.role === "OWNER" && !recoveryOnly() && (
+                <ChangeAuthenticator />
+              )}
               <section className="card">
                 <h2>Security history</h2>
                 {events.map((e) => (

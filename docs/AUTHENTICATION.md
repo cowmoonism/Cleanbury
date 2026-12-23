@@ -1,5 +1,37 @@
 # Staff access runbook
 
+## Replace the signed-in Owner's authenticator
+
+This candidate works with one Owner. No second invitation, migration process,
+email service or new grant is needed. Release through the protected workflow.
+
+1. Confirm identity and account in person. Use the recipient's trusted private
+   browser on the production domain. Stop recording, remote access and screen
+   sharing. Never send passwords, QR images or recovery codes.
+2. In Settings → Change authenticator enter the current password and a fresh
+   unused code. Wait for a new code after signing in. A backup code will not work here.
+3. Hand control to the account owner before Show new setup. They scan the QR
+   code or enter the setup key, store ten recovery codes privately and set a
+   unique password. Finish within five minutes using the new phone's code.
+   Canceling before confirmation keeps the current sign-in. Starting again
+   invalidates the previous setup.
+4. Confirm and sign out ends all sessions for this account. Check sign-in with
+   the new password and the next unused code before deleting the old entry.
+   If confirmation is interrupted, check access in a separate private window
+   before retrying. Keep both sets until the outcome is known. Use the approved
+   recovery procedure if neither works.
+
+Verification stores a temporary encrypted setup bound to the user, session and
+current factor. The password, factor, recovery codes, revocation and audit commit
+together under the staff lock. The self-targeted reset-factor, password and
+revoke-all events share a correlation ID. The factor remains enabled throughout.
+Expired setups cannot be redeemed. Code rollback preserves changed credentials.
+Never restore old factors from a database snapshot to reverse a change.
+
+Use [Better Auth utils](https://github.com/better-auth/utils) 0.5.2 (MIT) and
+local SVG from [qrcode.react](https://github.com/zpao/qrcode.react) 4.2.0 (ISC).
+No remote QR endpoint or secret in an HTTP URL.
+
 ## Two-Owner Operations candidate
 
 This change is gated separately from Operations 2.2.0. Keep the current Web

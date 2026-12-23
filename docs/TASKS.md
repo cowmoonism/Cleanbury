@@ -5,6 +5,8 @@
 Verify both sign-ins and active editing against the restricted grants. Before
 activation obtain the second identity privately and explicit release authorization.
 Confirm independent recovery and rollback with the original account.
+Validate physical phone scanning after deployment approval. The existing
+Owner can complete this step before a second invitation is issued.
 
 ## Operations release
 
