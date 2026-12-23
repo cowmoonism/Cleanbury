@@ -48,7 +48,10 @@ and entered privately. Keep both addresses out of source, screenshots and logs.
    The optional setting alone cannot register a new account.
 3. Use the existing private owner-link procedure with the verified HTTPS origin.
    With separate cost approval, use the isolated migration process as in
-   PRODUCTION_LAUNCH.md. Include the same CO_OWNER_EMAIL as a private, unsynced
+   PRODUCTION_LAUNCH.md with infra/render-peer-owner.yaml and automatic sync off.
+   The worker runs the reviewed main branch. Check that only one temporary
+   worker will be created and no existing service will be adopted.
+   Include the same CO_OWNER_EMAIL as a private, unsynced
    input in the temporary process before it starts. Supply the digest only.
    The operator runs scripts/owner-invite.ts, keeps the existing OWNER_EMAIL
    as sponsor, checks the invite audit event and removes the process promptly.
