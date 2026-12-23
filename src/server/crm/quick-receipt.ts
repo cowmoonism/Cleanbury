@@ -13,6 +13,14 @@ import { totalLines } from "../../crm/finance-lines.ts";
 
 const terms = "Sample for review only. No payment required.";
 
+// An existing invoice can originate from the earlier estimate workflow.
+// A direct receipt must never turn such a draft into payment for open work.
+export function jobReview(jobId: string | null, stage?: string) {
+  return jobId && stage !== "COMPLETED"
+    ? "This job is not complete. Review the work and close the job before creating a receipt."
+    : "";
+}
+
 async function jobScope(tx: Tx, job: string, now: string) {
   const source = (await composeOptions(tx, { mode: "compose", job: id(job) }))
     .job!;
@@ -133,11 +141,13 @@ export async function receiptOptions(tx: Tx, b: Data, now: string) {
       adjusted: false,
       review: "",
       serviceLabel: "",
+      earlierService: false,
     };
   }
   const doc = await tx.financeDoc.findFirstOrThrow({
     where: { id: invoice, jobId: job || undefined, kind: "INVOICE" },
     include: {
+      job: { select: { stage: true } },
       payments: {
         orderBy: [{ at: "desc" }, { number: "desc" }],
         select: {
@@ -163,6 +173,8 @@ export async function receiptOptions(tx: Tx, b: Data, now: string) {
     fees,
     job: reference,
     reviewRequired,
+    saleDate,
+    serviceDays,
   } = doc.snapshot as unknown as Snapshot;
   const review = doc.state === "DRAFT" ? await billingReview(tx, doc) : null;
   return {
@@ -181,6 +193,10 @@ export async function receiptOptions(tx: Tx, b: Data, now: string) {
     total: doc.total,
     paid: doc.paid,
     serviceDays: [],
+    earlierService: Boolean(
+      (saleDate && saleDate < (doc.issued || now)) ||
+      serviceDays?.some((s) => s.date < (doc.issued || now)),
+    ),
     reference,
     now,
     tax,
@@ -192,14 +208,15 @@ export async function receiptOptions(tx: Tx, b: Data, now: string) {
     receipts: doc.payments.filter((p) => p.kind === "PAYMENT"),
     adjusted: doc.payments.some((p) => p.kind !== "PAYMENT"),
     review:
-      review &&
+      jobReview(doc.jobId, doc.job?.stage) ||
+      (review &&
       (!review.active ||
         review.changed ||
         review.changedItems ||
         reviewRequired ||
         doc.due < now)
         ? "Review billing details, items and due date on this draft before issue."
-        : "",
+        : ""),
     serviceLabel: serviceLabel(doc.snapshot as unknown as Snapshot),
   };
 }

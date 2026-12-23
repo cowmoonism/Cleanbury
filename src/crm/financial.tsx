@@ -1944,7 +1944,11 @@ export function Finance({
           <a href="/admin">My workspace</a>
         </div>
       )}
-      <Main className="finance-page">
+      <Main
+        className={
+          action === "receipt" ? "finance-page receipt-page" : "finance-page"
+        }
+      >
         <div className="bar">
           <div>
             <small>Internal review · {title(role)}</small>

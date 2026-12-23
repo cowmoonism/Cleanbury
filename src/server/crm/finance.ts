@@ -14,7 +14,14 @@ import {
 } from "../../crm/finance.ts";
 import { today } from "../../crm/time.ts";
 import { check, fields, id } from "./mutations.ts";
-import { calculate, cents, day, safe, uniqueServices } from "./money.ts";
+import {
+  calculate,
+  cents,
+  day,
+  paymentTiming,
+  safe,
+  uniqueServices,
+} from "./money.ts";
 import { list, staffLabels } from "./finance-list.ts";
 import { Conflict } from "./schedule.ts";
 import {
@@ -31,7 +38,7 @@ import { checkItemText } from "./items.ts";
 import { financeEnabled } from "../release.ts";
 import { allocate, recipientReview, runMock } from "./document-delivery.ts";
 import { heldServices } from "../launch.ts";
-import { receiptOptions, receiptDraft } from "./quick-receipt.ts";
+import { receiptOptions, receiptDraft, jobReview } from "./quick-receipt.ts";
 
 function allow(ok: unknown): asserts ok {
   if (!ok) throw Error();
@@ -536,6 +543,14 @@ export async function finance(
         d.paid < d.total,
       "Check the selected invoice and its remaining balance.",
     );
+    if (d.jobId && !prepared) {
+      const job = await tx.job.findUniqueOrThrow({
+        where: { id: d.jobId },
+        select: { stage: true },
+      });
+      const review = jobReview(d.jobId, job.stage);
+      check(!review, review);
+    }
     action = d.state === "DRAFT" ? "issuePay" : "pay";
     const { day, amount, reference, note, method } = b;
     b = {
@@ -778,11 +793,13 @@ export async function finance(
           .toUpperCase()
           .replace(/\d/g, (n) => String.fromCharCode(71 + Number(n)));
   check(
-    day(b.day) >= current.issued! &&
-      b.day <= now &&
-      /^[A-Z][A-Z0-9-]{2,39}$/.test(reference) &&
+    paymentTiming(b.day, current.issued, now) === "within-window",
+    "Use the actual date between invoice issue and today (Eastern time). If you received money earlier, stop and ask for accounting review. Do not change the payment date.",
+  );
+  check(
+    /^[A-Z][A-Z0-9-]{2,39}$/.test(reference) &&
       !/[0-9]{7}/.test(reference.replaceAll("-", "")),
-    "Check date and use a short unique non-bank reference.",
+    "Use a short unique non-bank reference.",
   );
   const original = paying
     ? null

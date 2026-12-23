@@ -180,6 +180,9 @@ export function ShareDocument({
           role={notice.retry ? "alert" : "status"}
         >
           {notice.message}{" "}
+          {notice.retry && kind === "receipt" && (
+            <>The payment is already recorded. Retry the PDF only. </>
+          )}
           {notice.retry && (
             <button
               type="button"

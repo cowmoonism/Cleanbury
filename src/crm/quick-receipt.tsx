@@ -139,6 +139,7 @@ function PaymentForm({
   const [key] = useState(() => crypto.randomUUID());
   const [busy, wait] = useState(false),
     [error, warn] = useState(""),
+    [checking, check] = useState(false),
     [dirty, mark] = useState(false);
   const [dates, change] = useState(() => r.serviceDays.map((d) => d.reported));
   const saved = useUnsaved(dirty),
@@ -149,10 +150,41 @@ function PaymentForm({
   const valid =
     money(amount) > 0 && money(amount) <= balance && !/^0\d/.test(amount);
   const issue = r.state !== "ISSUED";
+  const [day, setDay] = useState(r.now);
+  const earliest = r.issued || r.now;
+  const tooEarly = !!day && day < earliest;
+  // A lost response may follow a successful commit. Resolve only the exact
+  // payment key, even if another operator has since recorded another amount.
+  async function verify() {
+    if (checking || busy) return;
+    check(true);
+    try {
+      const current = (await api("receiptOptions", {
+        id: r.id,
+        job: r.job,
+      })) as Review;
+      if (
+        current.kind === "ready" &&
+        current.receipts.some((p) => p.id === key)
+      ) {
+        saved();
+        location.replace(viewReceipt(current.id, key));
+        return;
+      }
+      warn(
+        "No matching receipt found yet. Check payment history before retrying. Do not start a new payment.",
+      );
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      check(false);
+      requestAnimationFrame(() => feedback.current?.focus());
+    }
+  }
   // A date picker may implicitly activate a submit button on Enter.
   // Only deliberate activation of the confirmation button can commit.
   async function submit(node: HTMLFormElement | null) {
-    if (busy || !valid || !node?.reportValidity()) return;
+    if (busy || checking || !valid || !node?.reportValidity()) return;
     const form = node;
     const data = Object.fromEntries(new FormData(form)) as Data;
     data.confirm = "yes";
@@ -184,7 +216,7 @@ function PaymentForm({
       <small>{r.address}</small>
       {r.serviceLabel && <small>{r.serviceLabel}</small>}
       {r.lines.map((l) => (
-        <div key={l.code} className="bar">
+        <div key={l.code} className="bar receipt-line">
           <span>
             {l.qty !== 1 && l.qty + " × "}
             {l.name}
@@ -203,23 +235,26 @@ function PaymentForm({
         </div>
       )}
       {r.bps === null ? (
-        <small>Sample · tax pending</small>
+        <small>Sample · USD · tax pending</small>
       ) : (
         <div className="bar">
-          Sample tax <b>{usd(r.tax)}</b>
+          Sample tax (USD) <b>{usd(r.tax)}</b>
         </div>
       )}
-      <div className="sum">
-        <div className="bar">
-          Total <b>{usd(r.total)}</b>
+      <dl className="sum">
+        <div>
+          <dt>Total</dt>
+          <dd>{usd(r.total)}</dd>
         </div>
-        <div className="bar">
-          Previously paid (net) <b>{usd(r.paid)}</b>
+        <div>
+          <dt>Previously paid{r.adjusted && " (net)"}</dt>
+          <dd>{usd(r.paid)}</dd>
         </div>
-        <div className="bar">
-          Balance due <strong>{usd(balance)}</strong>
+        <div>
+          <dt>Balance due</dt>
+          <dd>{usd(balance)}</dd>
         </div>
-      </div>
+      </dl>
       {r.id && (
         <a href={invoice(r.id)}>
           {r.number} ·{" "}
@@ -253,12 +288,12 @@ function PaymentForm({
         <form
           method="post"
           onSubmit={(e) => e.preventDefault()}
-          aria-busy={busy}
+          aria-busy={busy || checking}
           onChange={() => mark(true)}
         >
-          <div inert={busy}>
+          <div inert={busy || checking}>
             {r.serviceDays.map((d, i) => (
-              <label key={d.visit}>
+              <label className="receipt-date" key={d.visit}>
                 Service date {dates.length > 1 ? "· Visit " + (i + 1) : ""}
                 <input
                   type="date"
@@ -279,29 +314,23 @@ function PaymentForm({
                 <input name="dateReason" maxLength={300} required />
               </label>
             )}
-            {issue && (
-              <details>
-                <summary>Invoice details · due {r.due}</summary>
-                <p>Bill to {r.billing}</p>
-                <p>{r.terms}</p>
-              </details>
-            )}
             <fieldset>
               <legend>Payment method</legend>
               <div className="tenders">
                 {methods.map((m) => (
                   <label key={m}>
                     <input type="radio" name="method" required value={m} />
-                    {m}
+                    <span>{m}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
             <div className="grid">
               <label>
-                Amount received (USD)
+                Amount received
                 <input
                   name="amount"
+                  aria-label="Amount received (USD)"
                   aria-invalid={!valid}
                   aria-describedby="receipt-amount-status"
                   inputMode="decimal"
@@ -315,13 +344,29 @@ function PaymentForm({
                 <input
                   type="date"
                   name="day"
-                  min={r.issued || r.now}
+                  min={earliest}
                   max={r.now}
                   required
-                  defaultValue={r.now}
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                  aria-invalid={tooEarly}
+                  aria-describedby={tooEarly ? "payment-date-error" : undefined}
                 />
               </label>
             </div>
+            {tooEarly && (
+              <p role="alert" id="payment-date-error">
+                Payment predates invoice issue ({earliest}). Stop and request
+                accounting review. Keep the actual payment date.
+              </p>
+            )}
+            {!tooEarly &&
+              (r.earlierService || dates.some((d) => d && d < earliest)) && (
+                <p role="status">
+                  If paid before {earliest}, stop and request accounting review.
+                  Do not substitute today’s date.
+                </p>
+              )}
             <small id="receipt-amount-status" aria-live="polite">
               {valid
                 ? "Balance after payment " + usd(balance - money(amount))
@@ -329,18 +374,26 @@ function PaymentForm({
                   ? "Use dollars and up to two decimal places, for example 80.00."
                   : "Enter more than zero, up to " + usd(balance) + "."}
             </small>
-            <details>
-              <summary>Optional reference and notes</summary>
-              <label>
-                Non-bank reference
-                <input name="reference" autoComplete="off" maxLength={40} />
-              </label>
-              <label>
-                Internal notes
-                <input name="note" autoComplete="off" maxLength={500} />
-              </label>
-            </details>
-            <small>Manual test only. Never enter card or bank details.</small>
+            <div className="receipt-details">
+              <details>
+                <summary>Invoice details</summary>
+                <p>Due {r.due}</p>
+                <p>Bill to {r.billing}</p>
+                <p>{r.terms}</p>
+              </details>
+              <details>
+                <summary>Reference &amp; notes</summary>
+                <label>
+                  Optional non-bank reference
+                  <input name="reference" autoComplete="off" maxLength={40} />
+                </label>
+                <label>
+                  Internal notes
+                  <input name="note" autoComplete="off" maxLength={500} />
+                </label>
+              </details>
+            </div>
+            <small>Test only. Never enter card or bank details.</small>
             <label>
               Current staff password
               <input
@@ -350,18 +403,23 @@ function PaymentForm({
                 required
               />
             </label>
-            <p>
-              Confirm you received {valid ? usd(money(amount)) : "the payment"}.{" "}
-              {issue
-                ? "This issues the sample invoice and records payment. "
-                : ""}
-              No money or messages are sent.
+            <p className="payment-confirmation">
+              Confirm you received {valid ? usd(money(amount)) : "the payment"}
+              {issue ? " and issue the sample invoice" : ""}. No transfer or
+              message.
             </p>
           </div>
           {notice && <p role="status">{notice}</p>}
           {error && (
             <p role="alert" tabIndex={-1} ref={feedback}>
               {error}{" "}
+              <button
+                type="button"
+                disabled={busy || checking}
+                onClick={() => void verify()}
+              >
+                {checking ? "Checking…" : "Check this payment"}
+              </button>{" "}
               <a
                 target="_blank"
                 rel="noopener"
@@ -374,7 +432,7 @@ function PaymentForm({
           <div className="tools">
             <button
               type="button"
-              disabled={busy || !valid}
+              disabled={busy || checking || !valid || tooEarly}
               name="confirm"
               onClick={(e) => void submit(e.currentTarget.form)}
             >
@@ -383,7 +441,7 @@ function PaymentForm({
             <button
               type="button"
               className="quiet"
-              disabled={busy}
+              disabled={busy || checking}
               onClick={() => {
                 saved();
                 location.assign(back);

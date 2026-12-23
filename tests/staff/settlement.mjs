@@ -65,6 +65,8 @@ export async function settlement({ owner, origin, job, password, page }) {
     { amount: "-1" },
     { amount: "0" },
     { amount: "1.123" },
+    { day: add(today(), -1) },
+    { day: add(today(), 1) },
     { note: "CVV 999" },
   ]) {
     await fin("quickReceipt", { ...quick, ...patch }, 400);
@@ -311,6 +313,12 @@ export async function settlement({ owner, origin, job, password, page }) {
     amount: "80.00",
     requestKey: randomUUID(),
   };
+  await fin("quickReceipt", { ...partial, day: prior }, 400);
+  const afterRejectedPayment = await fin("detail", saleId);
+  assert.equal(afterRejectedPayment.state, "DRAFT");
+  assert.equal(afterRejectedPayment.issued, null);
+  assert.equal(afterRejectedPayment.payments.length, 0);
+  assert.equal(afterRejectedPayment.version, Number(target.version));
   const [one, two] = await Promise.all([
     fin("quickReceipt", partial),
     fin("quickReceipt", partial),
@@ -365,6 +373,44 @@ export async function settlement({ owner, origin, job, password, page }) {
   assert.deepEqual(await fin("quickReceipt", partial), one);
   assert.equal(one.payment, settled.payments[0].id);
   assert.deepEqual((await fin("detail", saleId)).payments, settled.payments);
+  await page.goto(origin + "/admin/finance?new=receipt&item=" + standalone.id);
+  await receiptForm
+    .getByRole("radio", { name: "Credit Card", exact: true })
+    .check();
+  await receiptForm.locator("[name=password]").fill(password);
+  let writes = 0;
+  const interrupt = async (route) => {
+    if (route.request().postDataJSON()?.action !== "quickReceipt")
+      return route.continue();
+    writes++;
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    await route.abort("failed");
+  };
+  const endpoint = origin + "/api/crm";
+  await page.route(endpoint, interrupt);
+  try {
+    await receiptForm
+      .getByRole("button", { name: "Confirm Payment & Create Receipt" })
+      .click();
+    await receiptForm
+      .getByRole("button", { name: "Check this payment" })
+      .click();
+    await receiptDialog.waitFor();
+    const recovered = await fin("detail", standalone);
+    assert.equal(writes, 1);
+    assert.equal(recovered.payments.length, 1);
+    assert.equal(recovered.paid, 650);
+    assert.equal(recovered.payments[0].method, "Credit Card");
+    assert.ok(
+      (await receiptDialog.innerText()).includes(recovered.payments[0].number),
+    );
+  } finally {
+    await page.unroute(endpoint, interrupt);
+  }
+  console.log(
+    "PASS lost response resolved by exact payment lookup without reposting",
+  );
   console.log(
     "PASS receipt rollback before issue, duplicate sale warning, split tender, concurrent replay, stale version, mobile payment, reload and original receipt recovery",
   );
