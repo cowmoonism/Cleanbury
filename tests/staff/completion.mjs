@@ -133,7 +133,9 @@ export async function directCompletion({
   await dialog.locator("input[name=serviceDate]").press("Enter");
   assert.equal(await dialog.locator("button[type=submit]").count(), 0);
   assert.equal((await job()).stage, "OPEN");
-  page.once("dialog", (d) => void d.accept());
+  // The full staff suite already accepts the discard prompt.
+  if (!page.listeners("dialog").length)
+    page.once("dialog", (d) => void d.accept());
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   const missing = await prep();
