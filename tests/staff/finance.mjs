@@ -81,6 +81,11 @@ export async function financeSuite({
   };
   await op(tech, "create", { ...draft, ...base() }, 403);
   await op(dispatch, "list", {}, 403);
+  for (const ctx of [tech, dispatch, manager, books]) {
+    await op(ctx, "receiptOptions", { job }, 403);
+    await op(ctx, "saleHistory", { customer: randomUUID() }, 403);
+    await op(ctx, "quickReceipt", { ...step, ...base(), job }, 403);
+  }
   await op(manager, "list", { tab: "Payments" }, 403);
   await op(manager, "create", { ...draft, ...base(), total: "1" }, 400);
   await op(
@@ -474,6 +479,14 @@ export async function financeSuite({
       due,
     });
     assert.equal((await read(corrected.id)).source.id, dueDoc.id);
+    assert.equal(
+      (await op(owner, "receiptOptions", { id: dueDoc.id })).state,
+      "VOID",
+    );
+    const choice = await op(owner, "receiptOptions", { job });
+    assert.equal(choice.kind, "choose");
+    assert.ok(choice.invoices.some((x) => x.id === inv));
+    assert.ok((await op(owner, "receiptOptions", { id: inv })).adjusted);
     const previous = await read(inv);
     assert.equal(previous.paid, 14800);
     const returned = {

@@ -5,10 +5,17 @@ import {
   calculate,
   cents,
   day,
+  paymentTiming,
   safe,
   uniqueServices,
 } from "../../src/server/crm/money.ts";
-import { status, usd, methods, type Scope } from "../../src/crm/finance.ts";
+import {
+  critical,
+  status,
+  usd,
+  methods,
+  type Scope,
+} from "../../src/crm/finance.ts";
 import { lineAmount, totalLines } from "../../src/crm/finance-lines.ts";
 import {
   sampleNumber,
@@ -17,6 +24,10 @@ import {
   disabledTransport,
 } from "../../src/server/crm/document-delivery.ts";
 import { financeEnabled } from "../../src/server/release.ts";
+import { previewCollections } from "./historical-collections.ts";
+import { jobReview } from "../../src/server/crm/quick-receipt.ts";
+import { documentTemplate } from "../../src/server/crm/pdf-template.ts";
+import type { DocumentView } from "../../src/crm/finance.ts";
 import { confirmServiceDays } from "../../src/server/crm/finance-compose.ts";
 import {
   receiptState,
@@ -127,6 +138,122 @@ test("Due date is inclusive and fully paid beats overdue", () => {
   assert.equal(status(d, d.due), "PARTIALLY PAID");
   assert.equal(status(d, "2026-11-02"), "OVERDUE");
   assert.equal(status({ ...d, paid: 4 }, "2026-11-02"), "PAID");
+});
+
+test("Quick receipts require step-up and standalone service dates are distinct from historical reports", () => {
+  assert.ok(critical.includes("quickReceipt"));
+  assert.ok(!critical.includes("receiptOptions"));
+  assert.equal(
+    serviceLabel({ saleDate: "2026-11-01" }),
+    "Service date · 2026-11-01",
+  );
+  assert.match(serviceLabel({ serviceDate: "2026-11-01" }), /unconfirmed/);
+});
+
+test("Job receipts require closure even when a previous estimate already produced an invoice", () => {
+  assert.equal(jobReview(null), "");
+  assert.equal(jobReview("job", "COMPLETED"), "");
+  for (const stage of [undefined, "CANCELLED", "IN_PROGRESS", "SCHEDULED"])
+    assert.match(jobReview("job", stage), /close the job/);
+});
+
+test("TD-052 keeps the posting window and rejects impossible invoice timelines", () => {
+  const now = "2026-12-22",
+    prior = "2026-12-21";
+  assert.equal(paymentTiming(prior, now, now), "pre-issue");
+  assert.equal(paymentTiming(prior, prior, now), "within-window");
+  assert.equal(paymentTiming(now, now, now), "within-window");
+  assert.equal(paymentTiming("2026-12-23", now, now), "future");
+  assert.throws(() => paymentTiming(now, null, now));
+  assert.throws(() => paymentTiming(now, now, prior));
+  assert.throws(() => paymentTiming("2026-02-29", now, now));
+});
+
+test("TD-052 isolated collection preview distinguishes receipts, deposits, closed periods and replay", () => {
+  const env = { APP_ENV: "test", CRM_RELEASE_PROFILE: "finance-test" };
+  const cash = {
+    evidence: "TEST-CASH",
+    received: "2026-12-21",
+    method: "Cash",
+    amount: "220.00",
+  };
+  const review = {
+    service: "2026-12-21",
+    invoiceIssued: "2026-12-22",
+    balance: "220",
+    recordedAt: new Date("2026-12-23T04:59:59Z"),
+    observations: [cash],
+    reconciledEvidence: new Set<string>(),
+    openPeriods: new Set(["2026-12"]),
+  };
+  const run = (changes: Partial<typeof review>) =>
+    previewCollections(env, { ...review, ...changes });
+  const [historic] = run({});
+  assert.equal(historic.status, "historical review");
+  assert.equal(historic.received, cash.received);
+  assert.equal(historic.amountCents, 22000n);
+  assert.equal(historic.invoiceIssued, "2026-12-22");
+  for (const value of [
+    historic.accountingPeriod,
+    historic.ledgerPosting,
+    historic.receiptIssued,
+    historic.correctionDate,
+  ])
+    assert.equal(value, null);
+  const first = { ...cash, amount: "80" };
+  const second = {
+    ...cash,
+    amount: "140",
+    method: "Credit Card",
+    received: "2026-12-22",
+    evidence: "TEST-CARD",
+  };
+  const split = run({ observations: [first, second] });
+  assert.deepEqual(
+    split.map((r) => r.status),
+    ["historical review", "invoice review"],
+  );
+  assert.equal(split[0].amountCents + split[1].amountCents, 22000n);
+  assert.equal(run({ service: "2026-12-22" })[0].status, "deposit review");
+  for (const received of ["2026-11-30", "2025-12-31"]) {
+    const historical = {
+      service: received,
+      observations: [{ ...cash, received }],
+    };
+    assert.equal(run(historical)[0].status, "period review");
+    assert.equal(
+      run({
+        ...historical,
+        openPeriods: new Set(["2026-12", received.slice(0, 7)]),
+      })[0].status,
+      "historical review",
+    );
+  }
+  assert.throws(
+    () =>
+      run({ observations: [first, { ...second, evidence: " test-cash " }] }),
+    /duplicate/,
+  );
+  assert.throws(
+    () => run({ reconciledEvidence: new Set(["TEST-CASH"]) }),
+    /duplicate/,
+  );
+  assert.throws(() => run({ observations: [cash, second] }), /Over-allocation/);
+  for (const patch of [
+    { received: "2026-12-23" },
+    { method: "chargeback" },
+    { amount: "-1" },
+  ])
+    assert.throws(() => run({ observations: [{ ...cash, ...patch }] }));
+  for (const override of [
+    { APP_ENV: "production" },
+    { CRM_RELEASE_PROFILE: "operations" },
+    { TEST_OWNER_SCOPE: "yes" },
+  ])
+    assert.throws(
+      () => previewCollections({ ...env, ...override }, review),
+      /Finance Test only/,
+    );
 });
 test("Fractional quantities use exact positive decimal input, half up once and bounded totals", () => {
   assert.equal(lineAmount("1.005", 100), 101);
@@ -284,6 +411,76 @@ test("A partial refund followed by a reversal explains both adjustments", () => 
   assert.equal(r.net, 0);
   assert.equal(r.changes.length, 2);
   assert.throws(() => receiptState(d, d.payments[1]));
+});
+
+test("SAMPLE reprint keeps original dates, later balance and customer-visible details separate", () => {
+  const cash = { ...payment("cash", 8000, 8000), at: "2026-12-23T04:59:59Z" };
+  const card = {
+    ...payment("card", 14000, 22000),
+    method: "Credit Card",
+    day: "2026-12-22",
+    at: "2026-12-23T05:00:00Z",
+  };
+  const doc: DocumentView = {
+    id: "PRIVATE",
+    jobId: "PRIVATE",
+    propertyId: null,
+    customerId: "PRIVATE",
+    version: 4,
+    ownerOnly: true,
+    number: "INV-2026-0001",
+    kind: "INVOICE",
+    issued: "2026-12-21",
+    due: "2026-12-22",
+    created: "2026-12-21T15:00:00Z",
+    payments: [cash, card],
+    total: 22000,
+    paid: 22000,
+    state: "ISSUED",
+    status: "PAID",
+    snapshot: {
+      billing: "Sample",
+      address: "Sample",
+      contact: "00000000-0000-0000-0000-000000000000@example.invalid",
+      name: "Test & Guest",
+      job: "PRIVATE",
+      currency: "USD",
+      subtotal: 22000,
+      total: 22000,
+      discount: 0,
+      policy: "",
+      fees: 0,
+      feeNote: "",
+      tax: 0,
+      rule: "",
+      bps: null,
+      terms: "Sample only",
+      notes: "",
+      saleDate: "2026-12-20",
+      lines: [],
+    },
+    deliveries: [],
+    entries: [],
+    source: null,
+    derived: null,
+  };
+  const { html } = documentTemplate(doc, "", cash.id);
+  for (const value of [
+    "SAMPLE",
+    "Receipt date 2026-12-22",
+    "Payment date</small><b>2026-12-21",
+    "Partial payment",
+    "$80.00",
+    "$140.00",
+    "Current invoice balance $0.00",
+    "Test &amp; Guest",
+    "Not configured",
+    "Service date · 2026-12-20",
+  ])
+    assert.ok(html.includes(value), value);
+  assert.doesNotMatch(html, /PRIVATE|@example.invalid/);
+  assert.throws(() => documentTemplate(doc, "", "unknown"));
+  assert.match(documentTemplate(doc, "").html, /Invoice date 2026-12-21/);
 });
 test("Service dates stay explicit across DST, separate visits, late reports and historical gaps", () => {
   const visits = [

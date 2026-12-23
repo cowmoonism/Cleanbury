@@ -20,6 +20,7 @@ import {
 import { type Data, priceText } from "./shared.ts";
 import { local, add, today, period } from "./time.ts";
 import { Composer } from "./finance-compose.tsx";
+import { QuickReceipt, receiptLink } from "./quick-receipt.tsx";
 import { ShareDocument, PdfFailure } from "./share-document.tsx";
 import { ItemCatalog } from "./item-catalog.tsx";
 import { dollars } from "./finance-lines.ts";
@@ -63,6 +64,7 @@ async function api(action: string, data: Data) {
 }
 const options = (b: Data) => api("options", b);
 const lookup = (b: Data) => api("list", b);
+const saleHistory = (b: Data) => api("saleHistory", b);
 const link = (id: string) => home + "?item=" + id;
 const pick = (form: HTMLFormElement) =>
   Object.fromEntries(new FormData(form)) as Data;
@@ -129,18 +131,32 @@ function dates(b: Data) {
 }
 
 export function JobBill({ job }: { job: string }) {
-  const [result, show] = useState<{ id?: string; label: string }>();
+  const [result, show] = useState<{
+    id?: string;
+    label: string;
+    receipt?: string;
+  }>();
   useEffect(() => {
     let active = true;
     api("list", { job, tab: "Invoices" })
       .then((report: Report) => {
-        const bill =
-          report.rows.find((r) => r.status !== "VOID") ?? report.rows[0];
+        if (report.rows.length > 1 || report.jobAction?.accepted) {
+          if (active)
+            show({ label: "Review invoices & receipts", id: "choose" });
+          return;
+        }
+        const bill = report.rows[0];
         if (active)
           show(
             bill
               ? {
                   id: bill.id,
+                  receipt:
+                    bill.status === "PAID"
+                      ? "View receipt"
+                      : bill.status === "VOID"
+                        ? ""
+                        : "Create Receipt",
                   label:
                     "Open invoice · " +
                     bill.number +
@@ -150,14 +166,9 @@ export function JobBill({ job }: { job: string }) {
                       ? ""
                       : " · Balance " + usd(bill.balance)),
                 }
-              : report.jobAction?.accepted
-                ? {
-                    label: "Review accepted estimate",
-                    id: report.jobAction.accepted,
-                  }
-                : report.jobAction?.estimate
-                  ? { label: "Start with an estimate below", id: "" }
-                  : { label: "Create invoice" },
+              : report.jobAction?.estimate
+                ? { label: "Start with an estimate below", id: "" }
+                : { label: "Create invoice", receipt: "Create Receipt" },
           );
       })
       .catch(() => {
@@ -169,13 +180,29 @@ export function JobBill({ job }: { job: string }) {
   }, [job]);
   if (!result || result.id === "")
     return <p>{result?.label || "Checking invoices…"}</p>;
+  const href = home + "?new=receipt&job=" + job;
+  if (result.id === "choose")
+    return (
+      <a className="primary" href={href}>
+        {result.label}
+      </a>
+    );
   return (
-    <a
-      className="primary"
-      href={result.id ? link(result.id) : home + "?job=" + job + "&new=invoice"}
-    >
-      {result.label}
-    </a>
+    <div className="job-bill-actions">
+      {result.receipt && (
+        <a className="primary" href={href}>
+          {result.receipt}
+        </a>
+      )}
+      <a
+        className={result.receipt ? "" : "primary"}
+        href={
+          result.id ? link(result.id) : home + "?job=" + job + "&new=invoice"
+        }
+      >
+        {result.label}
+      </a>
+    </div>
   );
 }
 
@@ -240,6 +267,11 @@ export function Ledger({
   return (
     <div className={"fin " + (compact ? "compact" : "")}>
       {compact && <h2>Financial history</h2>}
+      {compact && role === "OWNER" && customer && (
+        <a className="button" href={home + "?new=receipt&customer=" + customer}>
+          Create Receipt
+        </a>
+      )}
       {job && report?.jobAction?.estimate && (
         <a className="button" href={home + "?job=" + job}>
           New estimate
@@ -422,7 +454,14 @@ export function Ledger({
             </div>
             {report.rows.map((r) => (
               <a
-                href={link(r.id) + (r.method ? "#" + r.number : "")}
+                href={
+                  link(r.id) +
+                  (b.tab === "Receipts"
+                    ? "#receipt-number-" + r.number
+                    : r.method
+                      ? "#" + r.number
+                      : "")
+                }
                 className="record"
                 key={r.number}
               >
@@ -505,6 +544,7 @@ export function Ledger({
   );
 }
 const actions: Data = {
+  receipt: "Create Receipt",
   invoice: "New invoice",
   estimate: "New estimate",
   sale: "Quick sale",
@@ -562,7 +602,7 @@ function Editor({
   const [amount, setAmount] = useState(
     d && (payable || action === "reverse") ? dollars(limit) : "",
   );
-  const [method, setMethod] = useState(methods[0]);
+  const [method, setMethod] = useState("");
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: "start" });
@@ -621,6 +661,15 @@ function Editor({
   return (
     <form
       className="paper"
+      method="post"
+      onKeyDown={(e) => {
+        if (
+          e.key === "Enter" &&
+          e.target instanceof HTMLInputElement &&
+          critical.includes(action)
+        )
+          e.preventDefault();
+      }}
       onSubmit={save}
       inert={busy}
       onChange={(e) => {
@@ -892,8 +941,10 @@ function Editor({
                 Method
                 <select
                   name="method"
+                  required
                   onChange={(e) => setMethod(e.target.value)}
                 >
+                  <option value="">Choose method</option>
                   {methods.map((m) => (
                     <option key={m}>{m}</option>
                   ))}
@@ -1213,8 +1264,29 @@ function Simulate({
     </details>
   );
 }
-function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
+function CustomerView({
+  d,
+  receipt,
+  auto = false,
+}: {
+  d: DocumentView;
+  receipt?: Payment;
+  auto?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (
+      auto &&
+      receipt &&
+      (location.hash === "#receipt-" + receipt.id ||
+        location.hash === "#receipt-number-" + receipt.number) &&
+      !dialog.current?.open
+    ) {
+      opener.current?.focus({ preventScroll: true });
+      dialog.current?.showModal();
+    }
+  }, [auto, receipt]);
   const payment = receipt && receiptState(d, receipt);
   const s = d.snapshot;
   return (
@@ -1222,12 +1294,21 @@ function CustomerView({ d, receipt }: { d: DocumentView; receipt?: Payment }) {
       <button
         type="button"
         className="quiet"
+        ref={opener}
         onClick={() => dialog.current?.showModal()}
       >
-        {receipt ? "View receipt" : "Customer view"}
+        {receipt
+          ? !auto && d.payments.length > 1
+            ? "View latest receipt · " + receipt.number
+            : "View receipt"
+          : "Customer view"}
       </button>
       <dialog
         ref={dialog}
+        onClose={() => {
+          opener.current?.focus();
+          opener.current?.scrollIntoView({ block: "center" });
+        }}
         aria-label={receipt ? "Customer receipt" : "Customer document"}
       >
         <div className="customer-document">
@@ -1454,6 +1535,18 @@ function Document({
             </div>
             <h2>{s.name}</h2>
             <div className="tools">
+              {owner &&
+                (choices.includes("issuePay") || choices.includes("pay")) && (
+                  <a className="button" href={receiptLink(d.id)}>
+                    Create Receipt
+                  </a>
+                )}
+              {owner &&
+                !est &&
+                d.status === "PAID" &&
+                latest?.kind === "PAYMENT" && (
+                  <CustomerView d={d} receipt={latest} />
+                )}
               <ShareDocument number={d.number} file={() => file()} />
               {owner &&
                 [
@@ -1596,7 +1689,7 @@ function Document({
                     </p>
                   ) : (
                     <div className="tools">
-                      <CustomerView d={d} receipt={p} />
+                      <CustomerView d={d} receipt={p} auto />
                       <ShareDocument
                         number={p.number}
                         file={() => file(p.id)}
@@ -1648,9 +1741,10 @@ function Document({
                 {usd(latest.amount)} · {latest.method}
               </strong>
               <div className="tools">
-                {latest.kind === "PAYMENT" && (
-                  <CustomerView d={d} receipt={latest} />
-                )}
+                {latest.kind === "PAYMENT" &&
+                  !(owner && d.status === "PAID") && (
+                    <CustomerView d={d} receipt={latest} />
+                  )}
                 <a href={"#" + latest.number}>Payment history</a>
               </div>
             </div>
@@ -1827,7 +1921,8 @@ export function Finance({
   const [d, load] = useState<DocumentView>(),
     [error, warn] = useState(""),
     [action, edit] = useState(
-      role === "OWNER" && ["invoice", "estimate", "sale"].includes(newDocument)
+      role === "OWNER" &&
+        ["invoice", "estimate", "sale", "receipt"].includes(newDocument)
         ? newDocument
         : job
           ? "create"
@@ -1844,11 +1939,11 @@ export function Finance({
         : edit("");
   const catalog = tab === "catalog" && role === "OWNER";
   useEffect(() => {
-    if (item)
+    if (item && (role !== "OWNER" || newDocument !== "receipt"))
       api("detail", { id: item })
         .then(load)
         .catch((e) => warn(e.message));
-  }, [item]);
+  }, [item, newDocument, role]);
   return (
     <div className="fin">
       {!embedded && (
@@ -1861,7 +1956,11 @@ export function Finance({
           <a href="/admin">My workspace</a>
         </div>
       )}
-      <Main className="finance-page">
+      <Main
+        className={
+          action === "receipt" ? "finance-page receipt-page" : "finance-page"
+        }
+      >
         <div className="bar">
           <div>
             <small>Internal review · {title(role)}</small>
@@ -1869,17 +1968,42 @@ export function Finance({
               {d
                 ? title(d.kind)
                 : action
-                  ? actions[action]
+                  ? action === "receipt"
+                    ? "Receipts"
+                    : actions[action]
                   : catalog
                     ? "Item catalog"
-                    : "Financial overview"}
+                    : customer
+                      ? "Customer financial overview"
+                      : "Financial overview"}
             </h1>
+            {customer && !action && !item && !catalog && (
+              <p>
+                Totals and records for{" "}
+                <a href={"/admin/crm/customers/" + customer}>this customer</a>{" "}
+                only.
+              </p>
+            )}
           </div>
-          {(catalog || action || item) && <a href={home}>All finances</a>}
+          {(catalog || action || item || customer) && (
+            <a href={home}>All finances</a>
+          )}
           {!catalog && !action && !item && (
             <div className="tools">
               {role === "OWNER" && (
                 <>
+                  <a
+                    className="button"
+                    href={home + "?new=receipt&customer=" + customer}
+                  >
+                    Create Receipt
+                  </a>
+                  <a
+                    className="button quiet"
+                    href={home + "?tab=Receipts&customer=" + customer}
+                  >
+                    Receipts
+                  </a>
                   <a
                     className="button"
                     href={home + "?new=invoice&customer=" + customer}
@@ -1924,6 +2048,8 @@ export function Finance({
           <p role="alert">{error}</p>
         ) : catalog ? (
           <ItemCatalog create={newDocument === "item"} />
+        ) : action === "receipt" ? (
+          <QuickReceipt api={api} job={job} item={item} customer={customer} />
         ) : ["invoice", "sale", "estimate", "editLines"].includes(action) ? (
           <Composer
             job={job}
@@ -1931,6 +2057,7 @@ export function Finance({
             mode={action}
             doc={d}
             options={options}
+            saleHistory={saleHistory}
             lookup={lookup}
             save={(b) => api(d ? "editLines" : "compose", b)}
             close={close}

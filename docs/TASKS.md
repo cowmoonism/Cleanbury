@@ -10,6 +10,8 @@ Owner can complete this step before a second invitation is issued.
 
 ## Operations release
 
+Separate Finance Test review · [Quick Receipt](QUICK_RECEIPT.md) requires accounting decisions, payment timing and printed-document review. Keep the hosted finance gate closed.
+
 Reconcile the 21-migration baseline with the actual ledger, prove recovery and review scoped privileges before merging. Verify a single delivery and the one-hour window before tagging. Follow [the operating procedure](CRM_OPERATIONS_V220.md).
 
 ## RC3 handoff
@@ -117,3 +119,5 @@ TD-030 and TD-033 to TD-035 block live use. Keep dispatch templates provisional.
 ## Owner commercial workflow · unreleased
 
 Verify 23 original-code bookings, Owner change decisions and combined V1/V2 rollback before requesting publication.
+
+Review [RC2 profiles](project/AGENT_HANDOFF.md), reprint after an uncertain response, date policy, counter receipts and the physical telephone keyboard before considering any Finance rollout.

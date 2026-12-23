@@ -14,13 +14,21 @@ import {
 } from "../../crm/finance.ts";
 import { today } from "../../crm/time.ts";
 import { check, fields, id } from "./mutations.ts";
-import { calculate, cents, day, safe, uniqueServices } from "./money.ts";
+import {
+  calculate,
+  cents,
+  day,
+  paymentTiming,
+  safe,
+  uniqueServices,
+} from "./money.ts";
 import { list, staffLabels } from "./finance-list.ts";
 import { Conflict } from "./schedule.ts";
 import {
   compose,
   composeFields,
   composeOptions,
+  saleHistory,
   billingReview,
   current as checkCurrent,
   stale,
@@ -30,6 +38,7 @@ import { checkItemText } from "./items.ts";
 import { financeEnabled } from "../release.ts";
 import { allocate, recipientReview, runMock } from "./document-delivery.ts";
 import { heldServices } from "../launch.ts";
+import { receiptOptions, receiptDraft, jobReview } from "./quick-receipt.ts";
 
 function allow(ok: unknown): asserts ok {
   if (!ok) throw Error();
@@ -207,6 +216,15 @@ export async function finance(
     owner = role === "OWNER",
     now = today();
   if (action === "list") return list(tx, role, b, now);
+  const quick = action === "quickReceipt";
+  if (action === "saleHistory") {
+    allow(owner);
+    return saleHistory(tx, b);
+  }
+  if (quick || action === "receiptOptions") {
+    allow(owner);
+    if (!quick) return receiptOptions(tx, b, now);
+  }
   if (action === "options") {
     if (b.mode === "compose") {
       allow(owner);
@@ -446,11 +464,18 @@ export async function finance(
           ? !manager
           : !books),
     );
+    if (quick) {
+      const p = await tx.paymentEntry.findFirstOrThrow({
+        where: { id: key, actor, docId: old.docId, kind: "PAYMENT" },
+        select: { id: true },
+      });
+      return { id: old.docId, payment: p.id };
+    }
     return { id: action === "convert" ? old.doc.derived!.id : old.docId };
   }
   async function journal(d: FinanceDoc, op = action, k = key) {
     const evidence =
-      action === "compose" && b.job && b.dateReason
+      op === "compose" && b.job && b.dateReason
         ? safe(reason + " · Service dates: " + safe(b.dateReason, 300))
         : op === "issue" && b.retainSnapshot === "yes"
           ? safe(reason + " · Original draft details reconfirmed")
@@ -459,20 +484,33 @@ export async function finance(
  SELECT id,${actor},${op},${evidence},version,${k}::uuid,${hash},to_jsonb(d) FROM "FinanceDoc" d WHERE id=${d.id}::uuid`;
     return { id: d.id };
   }
-  if (action === "compose") {
-    fields(b, base + composeFields);
-    const data = await compose(tx, actor, b);
-    return journal(
-      await tx.financeDoc.create({
-        data: {
-          ...data,
-          number: await allocate(tx, data.kind === "ESTIMATE" ? "EST" : "INV"),
-          state: "DRAFT",
-          ownerOnly: true,
-        },
-      }),
-      data.kind === "ESTIMATE" ? "create" : "compose",
+  if (quick) {
+    fields(
+      b,
+      common +
+        " job stamp serviceDays dateReason day amount reference note method",
     );
+  }
+  let prepared: FinanceDoc | undefined;
+  if (action === "compose" || (quick && !b.id)) {
+    if (!quick) fields(b, base + composeFields);
+    const data = quick
+      ? await receiptDraft(tx, actor, b, now)
+      : await compose(tx, actor, b);
+    prepared = await tx.financeDoc.create({
+      data: {
+        ...data,
+        number: await allocate(tx, data.kind === "ESTIMATE" ? "EST" : "INV"),
+        state: "DRAFT",
+        ownerOnly: true,
+      },
+    });
+    const result = await journal(
+      prepared,
+      data.kind === "ESTIMATE" ? "create" : "compose",
+      quick ? randomUUID() : key,
+    );
+    if (!quick) return result;
   }
   if (action === "create") {
     allow(!books);
@@ -490,11 +528,50 @@ export async function finance(
       }),
     );
   }
-  const d = await tx.financeDoc.findUniqueOrThrow({ where: { id: id(b.id) } });
+  const d =
+    prepared ??
+    (await tx.financeDoc.findUniqueOrThrow({ where: { id: id(b.id) } }));
   allow(owner || !d.ownerOnly);
   const estimate = d.kind === "ESTIMATE",
     s = d.snapshot as unknown as Snapshot;
   allow(estimate ? (action === "convert" ? !manager : !books) : !manager);
+  if (quick) {
+    check(
+      !estimate &&
+        (d.jobId ?? "") === b.job &&
+        (d.state === "DRAFT" || d.state === "ISSUED") &&
+        d.paid < d.total,
+      "Check the selected invoice and its remaining balance.",
+    );
+    if (d.jobId && !prepared) {
+      const job = await tx.job.findUniqueOrThrow({
+        where: { id: d.jobId },
+        select: { stage: true },
+      });
+      const review = jobReview(d.jobId, job.stage);
+      check(!review, review);
+    }
+    action = d.state === "DRAFT" ? "issuePay" : "pay";
+    const { day, amount, reference, note, method } = b;
+    b = {
+      requestKey: key,
+      reason,
+      id: d.id,
+      version: prepared ? String(d.version) : b.version,
+      day,
+      amount,
+      reference,
+      note,
+      method,
+      ...(action === "issuePay"
+        ? {
+            reviewStamp: prepared
+              ? (await billingReview(tx, d)).stamp
+              : b.stamp,
+          }
+        : {}),
+    };
+  }
   if (String(d.version) !== b.version) throw new Conflict(stale);
   const expired = status(d, now) === "EXPIRED";
   const update = (data: Prisma.FinanceDocUpdateInput) =>
@@ -530,6 +607,7 @@ export async function finance(
       })),
     };
     delete snapshot.serviceDate;
+    delete snapshot.saleDate;
     delete snapshot.serviceDays;
     return journal(
       await tx.financeDoc.create({
@@ -687,7 +765,7 @@ export async function finance(
     );
     current = await update({ state: "ISSUED", issued: now });
     if (action === "issue") return journal(current);
-    await journal(current, "issue", key);
+    await journal(current, "issue", quick ? randomUUID() : key);
   }
   if (action === "void") {
     fields(b, common);
@@ -715,11 +793,13 @@ export async function finance(
           .toUpperCase()
           .replace(/\d/g, (n) => String.fromCharCode(71 + Number(n)));
   check(
-    day(b.day) >= current.issued! &&
-      b.day <= now &&
-      /^[A-Z][A-Z0-9-]{2,39}$/.test(reference) &&
+    paymentTiming(b.day, current.issued, now) === "within-window",
+    "Use the actual date between invoice issue and today (Eastern time). If you received money earlier, stop and ask for accounting review. Do not change the payment date.",
+  );
+  check(
+    /^[A-Z][A-Z0-9-]{2,39}$/.test(reference) &&
       !/[0-9]{7}/.test(reference.replaceAll("-", "")),
-    "Check date and use a short unique non-bank reference.",
+    "Use a short unique non-bank reference.",
   );
   const original = paying
     ? null
@@ -756,8 +836,10 @@ export async function finance(
     ),
     "Do not enter payment credentials or account details.",
   );
-  await tx.paymentEntry.create({
+  const payment = await tx.paymentEntry.create({
     data: {
+      // A replay resolves the exact receipt even after later payments or refunds.
+      ...(quick ? { id: key } : {}),
       number: await allocate(tx, original ? "ADJ" : "RCT"),
       actor,
       docId: d.id,
@@ -774,12 +856,13 @@ export async function finance(
       note,
     },
   });
-  if (action === "issuePay") {
+  if (action === "issuePay" || quick) {
     const updated = await tx.financeDoc.update({
       where: { id: d.id, version: current.version },
       data: { paid, version: { increment: 1 } },
     });
-    return journal(updated, "pay", randomUUID());
+    const result = await journal(updated, "pay", quick ? key : randomUUID());
+    return quick ? { ...result, payment: payment.id } : result;
   }
   return journal(await update({ paid }));
 }

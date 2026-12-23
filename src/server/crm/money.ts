@@ -23,6 +23,18 @@ export function day(value: string) {
   );
   return value;
 }
+
+// TD-052. Classification is separate from authorization. No pre-issue
+// collection can be posted through the current invoice ledger.
+export function paymentTiming(
+  received: string,
+  issued: string | null,
+  now: string,
+) {
+  check(issued && day(issued) <= day(now), "Review the invoice issue date.");
+  if (day(received) > now) return "future";
+  return received >= issued ? "within-window" : "pre-issue";
+}
 export function safe(value = "", max = 500) {
   check(
     typeof value === "string" &&

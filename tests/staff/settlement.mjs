@@ -39,6 +39,39 @@ export async function settlement({ owner, origin, job, password, page }) {
     terms: "Test only. Do not pay.",
     requestKey: randomUUID(),
   };
+  const quickPreview = await fin("receiptOptions", { job });
+  assert.equal(quickPreview.state, "NEW");
+  assert.equal(quickPreview.total, 31400);
+  const quick = {
+    requestKey: randomUUID(),
+    reason,
+    job,
+    serviceDays: draft.serviceDays,
+    id: "",
+    version: "",
+    stamp: quickPreview.stamp,
+    amount: "314.00",
+    day: today(),
+    method: "Cash",
+    password,
+    confirm: "yes",
+  };
+  await fin("quickReceipt", { ...quick, confirm: "" }, 403);
+  await fin("quickReceipt", { ...quick, password: "" }, 403);
+  await fin("quickReceipt", { ...quick, stamp: "" }, 409);
+  for (const patch of [
+    { method: "" },
+    { amount: "314.01" },
+    { amount: "-1" },
+    { amount: "0" },
+    { amount: "1.123" },
+    { day: add(today(), -1) },
+    { day: add(today(), 1) },
+    { note: "CVV 999" },
+  ]) {
+    await fin("quickReceipt", { ...quick, ...patch }, 400);
+  }
+  assert.equal((await fin("list", { tab: "Invoices", job })).rows.length, 0);
   for (const key of ["revision", "customerStamp", "propertyStamp", "jobStamp"])
     await fin("compose", { ...draft, [key]: "" }, 409);
   await fin("compose", { ...draft, serviceDays: "[]" }, 400);
@@ -114,6 +147,16 @@ export async function settlement({ owner, origin, job, password, page }) {
   const paid = await fin("detail", first);
   assert.equal(paid.payments.length, 1);
   assert.equal(paid.paid, 31400);
+  const full = await fin("receiptOptions", { job });
+  assert.equal(full.id, paid.id);
+  assert.equal(full.paid, full.total);
+  assert.equal(full.receipts[0].number, paid.payments[0].number);
+  await fin("quickReceipt", { ...quick, requestKey: randomUUID() }, 400);
+  await fin(
+    "quickReceipt",
+    { ...quick, id: paid.id, version: full.version, requestKey: randomUUID() },
+    400,
+  );
   assert.match(paid.payments[0].actor, / · Owner$/);
   assert.ok(
     (await fin("options", { mode: "compose" })).recentCustomerIds.includes(
@@ -237,6 +280,157 @@ export async function settlement({ owner, origin, job, password, page }) {
   };
   const standalone = await fin("compose", oneOff);
   assert.equal((await fin("detail", standalone)).total, 650);
+  const history = await fin("saleHistory", { customer: d.customerId });
+  assert.ok(history.stamp && history.job && history.doc);
+  const prior = add(today(), -1);
+  const saleDraft = {
+    ...oneOff,
+    requestKey: randomUUID(),
+    saleDate: prior,
+    lines: JSON.stringify([{ ...custom, qty: "1", price: "220.00" }]),
+  };
+  await fin("compose", saleDraft, 409);
+  await fin(
+    "compose",
+    { ...saleDraft, separateSale: history.stamp, saleDate: add(today(), 1) },
+    400,
+  );
+  const saleId = await fin("compose", {
+    ...saleDraft,
+    separateSale: history.stamp,
+  });
+  const target = await fin("receiptOptions", saleId);
+  assert.equal(target.serviceLabel, "Service date · " + prior);
+  assert.equal(target.state, "DRAFT");
+  assert.equal(target.job, "");
+  const partial = {
+    ...quick,
+    job: "",
+    ...saleId,
+    stamp: target.stamp,
+    version: target.version,
+    serviceDays: "[]",
+    amount: "80.00",
+    requestKey: randomUUID(),
+  };
+  await fin("quickReceipt", { ...partial, day: prior }, 400);
+  const afterRejectedPayment = await fin("detail", saleId);
+  assert.equal(afterRejectedPayment.state, "DRAFT");
+  assert.equal(afterRejectedPayment.issued, null);
+  assert.equal(afterRejectedPayment.payments.length, 0);
+  assert.equal(afterRejectedPayment.version, Number(target.version));
+  const [one, two] = await Promise.all([
+    fin("quickReceipt", partial),
+    fin("quickReceipt", partial),
+  ]);
+  assert.deepEqual(one, two);
+  await fin("quickReceipt", { ...partial, method: "Check" }, 403);
+  await fin("quickReceipt", { ...partial, requestKey: randomUUID() }, 409);
+  const remainder = await fin("receiptOptions", saleId);
+  assert.equal(remainder.total - remainder.paid, 14000);
+  assert.equal(remainder.receipts.length, 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/admin/finance?new=receipt&item=" + saleId.id);
+  const receiptForm = page.locator(".receipt-form");
+  await receiptForm.waitFor();
+  assert.equal(await receiptForm.locator("button[hidden]:visible").count(), 0);
+  assert.equal(await receiptForm.locator("[name=method]:checked").count(), 0);
+  assert.equal(
+    await receiptForm.locator("[name=amount]").inputValue(),
+    "140.00",
+  );
+  await receiptForm.getByRole("radio", { name: "Check", exact: true }).check();
+  await receiptForm.locator("[name=password]").fill(password);
+  for (const field of ["amount", "password", "day", "method"])
+    await receiptForm
+      .locator("[name=" + field + "]")
+      .first()
+      .press("Enter");
+  assert.equal(await receiptForm.locator("button[type=submit]").count(), 0);
+  assert.equal((await fin("receiptOptions", saleId)).paid, 8000);
+  assert.equal(
+    await receiptForm.locator("[name=password]").evaluate((e) => !!e.value),
+    true,
+  );
+  await receiptForm
+    .getByRole("button", { name: "Confirm Payment & Create Receipt" })
+    .click();
+  const receiptDialog = page.getByRole("dialog", { name: "Customer receipt" });
+  await receiptDialog.waitFor();
+  assert.match(await receiptDialog.innerText(), /Balance at receipt \$0\.00/);
+  await page.reload();
+  await receiptDialog.waitFor();
+  const settled = await fin("detail", saleId);
+  assert.equal(settled.jobId, null);
+  assert.equal(settled.status, "PAID");
+  assert.deepEqual(
+    settled.payments.map((p) => [p.method, p.amount]),
+    [
+      ["Cash", 8000],
+      ["Check", 14000],
+    ],
+  );
+  assert.deepEqual(await fin("quickReceipt", partial), one);
+  assert.equal(one.payment, settled.payments[0].id);
+  await page.goto(
+    origin + "/admin/finance?tab=Receipts&customer=" + d.customerId,
+  );
+  await page
+    .getByRole("heading", { name: "Customer financial overview" })
+    .waitFor();
+  await page.getByText("All finances", { exact: true }).first().waitFor();
+  await page
+    .locator("a.record")
+    .filter({ hasText: settled.payments[0].number })
+    .first()
+    .click();
+  await receiptDialog.waitFor();
+  assert.ok(
+    (await receiptDialog.innerText()).includes(settled.payments[0].number),
+  );
+  assert.match(await receiptDialog.innerText(), /Balance at receipt \$140\.00/);
+  assert.deepEqual((await fin("detail", saleId)).payments, settled.payments);
+  await page.goto(origin + "/admin/finance?new=receipt&item=" + standalone.id);
+  await receiptForm
+    .getByRole("radio", { name: "Credit Card", exact: true })
+    .check();
+  await receiptForm.locator("[name=password]").fill(password);
+  let writes = 0;
+  const interrupt = async (route) => {
+    if (route.request().postDataJSON()?.action !== "quickReceipt")
+      return route.continue();
+    writes++;
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    await route.abort("failed");
+  };
+  const endpoint = origin + "/api/crm";
+  await page.route(endpoint, interrupt);
+  try {
+    await receiptForm
+      .getByRole("button", { name: "Confirm Payment & Create Receipt" })
+      .click();
+    await receiptForm
+      .getByRole("button", { name: "Check this payment" })
+      .click();
+    await receiptDialog.waitFor();
+    const recovered = await fin("detail", standalone);
+    assert.equal(writes, 1);
+    assert.equal(recovered.payments.length, 1);
+    assert.equal(recovered.paid, 650);
+    assert.equal(recovered.payments[0].method, "Credit Card");
+    assert.ok(
+      (await receiptDialog.innerText()).includes(recovered.payments[0].number),
+    );
+  } finally {
+    await page.unroute(endpoint, interrupt);
+  }
+  console.log(
+    "PASS lost response resolved by exact payment lookup without reposting",
+  );
+  console.log(
+    "PASS receipt rollback before issue, duplicate sale warning, split tender, concurrent replay, stale version, mobile payment, reload and original receipt recovery",
+  );
   assert.ok(
     !(await item("list", {})).records.some((i) => i.name === custom.name),
   );

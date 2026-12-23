@@ -1,5 +1,7 @@
 # Technical debt register
 
+- TD-052 P1 before finance activation. Reconcile external money received before invoice issue with an accountant. Confirm the historical date, numbering, adjustments, allowed methods and duplicate-sale review policy. The sample gate does not authorize backdating or processing. Evaluate the [historical collection options](HISTORICAL_PAYMENTS_OPTIONS.md) separately from receipt layout and printing.
+
 ## TD-016 · Equal Owner follow-up
 
 The owner approved equal CRM authority for a second person. Isolated link

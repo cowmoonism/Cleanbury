@@ -6,6 +6,8 @@ staff management remains a separate decision.
 
 ## Operations milestone
 
+Evaluate 2.3 Quick Receipt in synthetic Finance Test separately. Reconcile the Operations candidate and verify disabled access before requesting release.
+
 The Owner authorized the gated Operations rollout. Track its status in [the release record](OPERATIONS_RELEASE_RECORD.md). Keep Finance and marketing analytics separate.
 
 ## RC3 release sequence
@@ -122,3 +124,5 @@ recovery and isolate media and PDF workloads before hosting. No deployment is sc
 ## Owner commercial workflow · unreleased
 
 Resolve TD-043 with a dependent Owner quotes candidate. Keep payments and invoice delivery disabled.
+
+Quick Receipt RC2 remains in the isolated Finance Test profile. Historical collection policy and commercial issuance need a separate decision.
