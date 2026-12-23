@@ -211,7 +211,7 @@ dialog.completion::backdrop {
 .completion .confirm-work > div:last-child {
   margin-top: 8px;
 }
-.completion .confirm-work button[type="submit"] {
+.completion .confirm-work button.approve-work {
   flex: 1;
 }
 @media (max-width: 390px) {
@@ -255,9 +255,4 @@ dialog.completion::backdrop {
   :is(#crm2, .field, .crm) dialog.completion {
     scroll-padding-block: 8px 140px;
   }
-}
-
-/* Button styles in the surrounding workspace must respect native hiding. */
-dialog.completion button[hidden] {
-  display: none !important;
 }

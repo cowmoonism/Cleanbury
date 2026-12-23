@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect, type FormEvent } from "react";
+import { useState, useRef, useEffect } from "react";
 import type { Board } from "../server/crm/board.ts";
 import type { JobInfo } from "../server/crm/operations.ts";
 import {
@@ -237,8 +237,10 @@ function Completion({
   const jobPath = root + "jobs/" + job?.id;
   const toggle = (values: string[], value: string, include: boolean) =>
     include ? [...values, value] : values.filter((s) => s !== value);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  // A date picker may implicitly activate a submit button on Enter.
+  // Only deliberate activation of the confirmation button can commit.
+  async function submit(node: HTMLFormElement | null) {
+    if (!node?.reportValidity()) return;
     if (!v || !r || pending.current || saved) return;
     if (!r.serviceDate || !validDay(r.serviceDate) || r.serviceDate > today()) {
       fail("Choose today or a previous service date in Eastern time.");
@@ -260,7 +262,7 @@ function Completion({
       fail("Choose Incomplete Work or a return visit for unfinished work.");
       return;
     }
-    const form = new FormData(e.currentTarget);
+    const form = new FormData(node);
     const versions = JSON.stringify(v.templates.map((t) => t.version));
     const data = {
       id,
@@ -413,20 +415,10 @@ function Completion({
           ) : (
             <>
               <form
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    e.target instanceof HTMLInputElement &&
-                    e.target.type === "text"
-                  )
-                    e.preventDefault();
-                }}
-                onSubmit={submit}
+                onSubmit={(e) => e.preventDefault()}
                 method="post"
                 autoComplete="off"
               >
-                {/* Only the named visible action should submit work. */}
-                <button type="submit" hidden disabled aria-hidden="true" />
                 <fieldset disabled={busy}>
                   <div className="service-date">
                     <label>
@@ -795,7 +787,9 @@ function Completion({
                       Cancel
                     </button>
                     <button
-                      type="submit"
+                      type="button"
+                      className="approve-work"
+                      onClick={(e) => void submit(e.currentTarget.form)}
                       disabled={busy || (!!job && !q?.approved && !q?.approval)}
                     >
                       {busy
