@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { receiptOptions } from "../server/crm/quick-receipt.ts";
 import { methods, usd } from "./finance.ts";
 import { dollars } from "./finance-lines.ts";
@@ -149,14 +149,13 @@ function PaymentForm({
   const valid =
     money(amount) > 0 && money(amount) <= balance && !/^0\d/.test(amount);
   const issue = r.state !== "ISSUED";
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (busy || !valid) return;
-    const form = e.currentTarget;
-    const button = (e.nativeEvent as SubmitEvent).submitter;
-    if (!(button instanceof HTMLButtonElement) || button.name !== "confirm")
-      return;
-    const data = Object.fromEntries(new FormData(form, button)) as Data;
+  // A date picker may implicitly activate a submit button on Enter.
+  // Only deliberate activation of the confirmation button can commit.
+  async function submit(node: HTMLFormElement | null) {
+    if (busy || !valid || !node?.reportValidity()) return;
+    const form = node;
+    const data = Object.fromEntries(new FormData(form)) as Data;
+    data.confirm = "yes";
     form.querySelector<HTMLInputElement>("[name=password]")!.value = "";
     wait(true);
     warn("");
@@ -253,20 +252,10 @@ function PaymentForm({
       {balance > 0 && !r.review ? (
         <form
           method="post"
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              e.target instanceof HTMLInputElement &&
-              ["text", "password", "radio"].includes(e.target.type)
-            )
-              e.preventDefault();
-          }}
-          onSubmit={submit}
+          onSubmit={(e) => e.preventDefault()}
           aria-busy={busy}
           onChange={() => mark(true)}
         >
-          {/* Native implicit submission targets the first submitter. Keep date-picker Enter local. */}
-          <button type="submit" hidden disabled aria-hidden="true" />
           <div inert={busy}>
             {r.serviceDays.map((d, i) => (
               <label key={d.visit}>
@@ -383,7 +372,12 @@ function PaymentForm({
             </p>
           )}
           <div className="tools">
-            <button disabled={busy || !valid} name="confirm" value="yes">
+            <button
+              type="button"
+              disabled={busy || !valid}
+              name="confirm"
+              onClick={(e) => void submit(e.currentTarget.form)}
+            >
               {busy ? "Saving…" : "Confirm Payment & Create Receipt"}
             </button>
             <button

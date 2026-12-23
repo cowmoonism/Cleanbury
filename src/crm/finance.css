@@ -566,8 +566,3 @@
 .fin .receipt-form summary {
   scroll-margin-block: 90px;
 }
-
-/* Preserve the native implicit-submit guard without a blank button. */
-.receipt-form button[hidden] {
-  display: none !important;
-}

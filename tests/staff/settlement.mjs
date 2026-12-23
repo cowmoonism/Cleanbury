@@ -333,7 +333,12 @@ export async function settlement({ owner, origin, job, password, page }) {
   );
   await receiptForm.getByRole("radio", { name: "Check", exact: true }).check();
   await receiptForm.locator("[name=password]").fill(password);
-  await receiptForm.locator("[name=amount]").press("Enter");
+  for (const field of ["amount", "password", "day", "method"])
+    await receiptForm
+      .locator("[name=" + field + "]")
+      .first()
+      .press("Enter");
+  assert.equal(await receiptForm.locator("button[type=submit]").count(), 0);
   assert.equal((await fin("receiptOptions", saleId)).paid, 8000);
   assert.equal(
     await receiptForm.locator("[name=password]").evaluate((e) => !!e.value),
