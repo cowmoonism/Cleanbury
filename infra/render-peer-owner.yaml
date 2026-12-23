@@ -1,0 +1,41 @@
+# Second Owner only. Manually approve one isolated worker and remove it after reservation.
+services:
+  - type: worker
+    name: cleanbury-peer-once
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    branch: main
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      unset OWNER_DATABASE_URL OWNER_EMAIL CO_OWNER_EMAIL OWNER_INVITE_SHA256 &&
+      npm ci --omit=dev --ignore-scripts --strict-peer-deps
+    startCommand: >-
+      test -n "$CO_OWNER_EMAIL" &&
+      test "$OWNER_EMAIL" != "$CO_OWNER_EMAIL" &&
+      now=$(date +%s) &&
+      test "$OWNER_START_BEFORE" -gt "$now" &&
+      test "$OWNER_START_BEFORE" -le "$((now + 900))" &&
+      export MIGRATION_DATABASE_URL="${OWNER_DATABASE_URL}?sslmode=require&uselibpqcompat=true" &&
+      unset OWNER_DATABASE_URL &&
+      exec node scripts/owner-invite.ts
+    envVars:
+      - key: NODE_VERSION
+        value: "24.19.0"
+      - key: APP_ENV
+        value: production
+      - key: OWNER_DATABASE_URL
+        fromDatabase:
+          name: cleanbury-live-db-vr3w
+          property: connectionString
+      - key: PG_PRIVATE_HOST
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: CO_OWNER_EMAIL
+        sync: false
+      - key: OWNER_INVITE_SHA256
+        sync: false
+      - key: OWNER_START_BEFORE
+        sync: false
