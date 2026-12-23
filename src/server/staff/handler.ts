@@ -406,6 +406,7 @@ export async function handle(req: Request, action: string) {
       return reply(
         {
           ok: true,
+          uri: payload.totpURI,
           secret: new URL(payload.totpURI).searchParams.get("secret"),
           codes: payload.backupCodes,
         },

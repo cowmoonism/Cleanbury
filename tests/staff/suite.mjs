@@ -270,8 +270,42 @@ try {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/admin/mfa?enroll");
   await page.fill('[name="password"]', password);
+  const qr = page.getByRole("img", {
+    name: "Cleanbury authenticator setup QR code",
+  });
+  assert.equal(await qr.count(), 0);
+  const enrollment = page.waitForResponse(origin + "/api/staff/enroll");
   await page.getByRole("button", { name: "Set up authenticator" }).click();
+  const response = await enrollment;
+  assert.match(response.headers()["cache-control"], /no-store/);
+  const { uri } = await response.json();
+  const account = new URL(uri);
+  assert.ok(account.protocol === "otpauth:" && account.hostname === "totp");
+  assert.ok(decodeURIComponent(account.pathname) === "/Cleanbury:" + email);
+  assert.ok(account.searchParams.get("issuer") === "Cleanbury");
+  await qr.waitFor();
+  assert.ok(
+    await qr
+      .locator("path")
+      .last()
+      .evaluate((path) => path.getTotalLength() > 0),
+  );
+  await accessibility();
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await page.locator("[data-key]").isHidden());
+  await page.getByText("Enter the setup key manually").click();
+  await page.locator("[data-key]").waitFor();
   const secret = await page.locator("[data-key]").textContent();
+  assert.ok(secret && account.searchParams.get("secret") === secret);
+  assert.ok(!log.includes(secret) && !page.url().includes(secret));
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  );
+  await page.setViewportSize({ width: 1440, height: 960 });
   const backup = (await page.locator("pre").textContent()).split(/\s+/)[0];
   const otp = totp(secret);
   const owner = page.context().request;
@@ -279,6 +313,7 @@ try {
   await page.fill('[name="code"]', otp);
   await page.getByRole("button", { name: "Verify code" }).click();
   await page.waitForURL(origin + "/admin");
+  assert.equal(await qr.count(), 0);
   await page.getByText("Your account", { exact: true }).waitFor();
   await accessibility();
   await page.screenshot({ path: "test-results/staff-dashboard.png" });

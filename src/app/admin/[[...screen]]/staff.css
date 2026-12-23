@@ -133,6 +133,24 @@ h2 {
 .access-form form {
   margin: 30px 0 22px;
 }
+.mfa-setup svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
+.mfa-setup details {
+  margin: 8px 0 16px;
+  color: var(--leaf);
+}
+.mfa-setup summary {
+  padding: 10px 0;
+}
+.mfa-setup pre {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+}
 form,
 label {
   display: grid;

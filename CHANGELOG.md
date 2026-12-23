@@ -1,5 +1,8 @@
 # Changelog
 
+Pending release · First-time staff MFA setup now offers a locally rendered QR code
+and manual entry for the same authenticator key. Verification is still required.
+
 Pending review · [Two equal CRM Owners](docs/AUTHENTICATION.md#two-owner-operations-candidate) and foreground session handling. No change to the released scope.
 Owner authenticator replacement rotates credentials and ends the account's sessions after fresh verification.
 
