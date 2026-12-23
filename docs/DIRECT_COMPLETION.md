@@ -24,6 +24,10 @@ If necessary pause writes and revert Web first. Preserve appended reports, inten
 
 ## RC2 date review and additions
 
+The release candidate requires a visible explanation for date corrections, including pending reports. A required item marked Not done conflicts with checking that service as performed. Clear the service, explain the unfinished work and finish only the visit. On open jobs, the saved template and answers determine which earlier services can count toward completion. Closed history is unchanged.
+
+Partial close requires the warning, explicit confirmation and a recorded customer decision, including for legacy orders without preliminary quotes. Refresh any pre-upgrade tab before editing. An older form lacks the partial confirmation and must be reopened. Keep the job open if the customer has not made a decision.
+
 Use the Eastern date on which the reported work was completed. Starting on a prior calendar day is valid. A report entered later may omit unrecorded intermediate steps. A date before the recorded arrival or start requires resolution even if early service was authorized. A technician must correct the date or ask the office. Only an assigned Owner reporting their own work may confirm a mistaken time and record the reason. Keep the transition, original timestamp and correction together. Unknown start and end times cannot support duration reporting. Review a pending conflict before approval. Never rewrite an approved report.
 
 Use the short in-person decision only after checking the actual new price and obtaining consent. Other decisions use full review. Confirm each performed service separately. A missing photo, outstanding proposal or uncertain work history requires follow-up. Do not use a synthetic event to clear the block. See [release profiles and verification](project/AGENT_HANDOFF.md).

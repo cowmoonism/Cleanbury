@@ -31,6 +31,20 @@ export type Report = {
   incomplete: string;
   suggestions: Suggestion[];
 };
+
+// Match the flattened answers against the template saved with this report.
+export function unfinishedCodes(templates: Template[], report: Report) {
+  const unfinished = new Set<string>();
+  let offset = 0;
+  for (const template of templates) {
+    for (const item of template.items) {
+      const answer = report.results[offset++];
+      if (item.required && answer?.result === "Not done")
+        unfinished.add(template.code);
+    }
+  }
+  return unfinished;
+}
 export type Picture = {
   id: string;
   category: string;

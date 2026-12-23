@@ -1,9 +1,14 @@
 # Changelog
 
-Unreleased Operations draft · [Direct completion](docs/DIRECT_COMPLETION.md) adds optional travel milestones, dated field evidence, own-report approval and return-visit handling. Finance remains disabled. RC2 checks recorded arrivals and starts, preserves explained Owner corrections and shortens consent for eligible additions.
+## [2.2.1] - Release candidate
 
-Pending review · [Two equal CRM Owners](docs/AUTHENTICATION.md#two-owner-operations-candidate) and foreground session handling. No change to the released scope.
-Owner authenticator replacement rotates credentials and ends the account's sessions after fresh verification.
+- [Complete Job](docs/DIRECT_COMPLETION.md) lets the assigned Owner approve their own report without recording travel, arrival or start. Preserve unknown times and require an explanation for conflicting dates.
+- Record customer decisions on added services, review unfinished work before closing and keep jobs open for return visits. Find older visits from the mobile field board.
+- Apply migration 29 before Web activation. Keep the Operations profile, existing customer prices and financial restrictions.
+
+### Earlier production update after 2.2.0
+
+[Owner authentication](docs/AUTHENTICATION.md#two-owner-operations-candidate) supports two equal Owners, foreground session handling and authenticator replacement with session revocation.
 
 ## [2.2.0] - 2026-12-21
 

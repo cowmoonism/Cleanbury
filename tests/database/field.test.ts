@@ -10,6 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   emptyReport,
+  unfinishedCodes,
   outstandingTasks,
   type Template,
 } from "../../src/crm/field.ts";
@@ -51,6 +52,8 @@ test("RC2 rejects contradictory starts, preserves original evidence and requires
     { dateCorrection: "yes" },
     { correctionReason: "Reason" },
     { ...override, correctionReason: "  " },
+    { ...override, correctionReason: "\u200b\u200e" },
+    { ...override, correctionReason: "\u3164" },
     { ...override, correctionReason: "x".repeat(501) },
   ];
   for (const b of invalid)
@@ -84,6 +87,14 @@ test("RC2 rejects contradictory starts, preserves original evidence and requires
   });
   await assert.rejects(checkPendingDate(tx, visit, { report }), /correction/);
   await checkPendingDate(tx, visit, { report, operator: true, ...saved });
+  await assert.rejects(
+    checkPendingDate(tx, visit, {
+      report,
+      operator: true,
+      dateCorrection: { serviceDate: report.serviceDate, reason: "\u200b" },
+    }),
+    /correction/,
+  );
   await assert.rejects(
     checkPendingDate(tx, visit, { report, operator: false, ...saved }),
     /correction/,
@@ -349,6 +360,8 @@ test("draft, required responses, evidence, omissions and unauthorized billing ke
   r.results[0].result = "Not done";
   assert.throws(check);
   r.incomplete = "Pending follow-up";
+  assert.throws(check, /Uncheck/);
+  r.services = [];
   check();
   r.suggestions.push({
     service: "Review",
@@ -362,6 +375,25 @@ test("draft, required responses, evidence, omissions and unauthorized billing ke
   validateItems(t.items);
   assert.throws(() => validateItems([]));
   assert.throws(() => validateItems([...Array(17)].map(() => t.items[0])));
+});
+
+test("A required unfinished item excludes only its own service from coverage", () => {
+  const task = { label: "Check", required: true, photo: false };
+  const templates = [
+    {
+      code: "duct",
+      name: "Duct",
+      version: 1,
+      items: [task, { ...task, required: false }],
+    },
+    { code: "dryer", name: "Dryer", version: 1, items: [task] },
+  ];
+  const report = emptyReport(templates);
+  report.services = ["duct", "dryer"];
+  report.results[0].result = "Done";
+  report.results[1].result = "Not done";
+  report.results[2].result = "Not done";
+  assert.deepEqual([...unfinishedCodes(templates, report)], ["dryer"]);
 });
 
 test("A corrected report never verifies an added unit or a different service", () => {

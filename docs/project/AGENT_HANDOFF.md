@@ -14,7 +14,7 @@ Snapshot dated 2026-12-23 UTC. Recheck GitHub and service deployment metadata at
 | DEFERRED | Analytics #38, invitation infrastructure #42 and initial authenticator QR #43 are separate drafts. No dependency on their approval. |
 | SUPERSEDED | README.txt describes the v0.2.0 static archive. CRM2_RC2, OPERATIONS_RC2 and OPERATIONS_RC3 describe earlier milestones. Earlier 21-migration instructions and references to a single Owner are historical. Preserve their evidence. |
 
-Version strings remain at the released version until a separate release change. Reconcile new main commits instead of resetting a candidate. The private workstation evidence is under .local/workflow-receipt-rc2. It is excluded from Git. Verify the source and acceptance archive checksums and read the readiness report before relying on test results.
+The Operations release candidate now carries version 2.2.1. Its version does not attest to deployment. After RC2, validation rejects invisible correction reasons and inconsistent completion of required work. A stale partial-close form must reload and obtain explicit confirmation. Recheck staff, device, recovery and full Operations load evidence on the revised tree. Reconcile new main commits instead of resetting a candidate. Private workstation records are under .local/workflow-receipt-rc2 and .local/v221-production-release, outside Git.
 
 ## Architecture and rules
 

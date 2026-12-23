@@ -1,4 +1,9 @@
 import { expandedDesk } from "../release.ts";
+import {
+  unfinishedCodes,
+  type Report,
+  type Template,
+} from "../../crm/field.ts";
 import { allowed } from "../../crm/shared.ts";
 import {
   remind,
@@ -394,9 +399,18 @@ async function jobInfo(tx: Tx, key: string, actor?: string) {
           select: { createdAt: true },
         })
       : null;
-  const done = reports.flatMap(
-    (e) => (e.payload as { report: { services: string[] } }).report.services,
-  );
+  const done = reports.flatMap((entry) => {
+    const { report, templates } = entry.payload as unknown as {
+      report: Report;
+      templates?: Template[];
+    };
+    // Preserve closed history. A contradictory older report cannot satisfy
+    // the remaining scope of an open job or a subsequent return visit.
+    if (!["OPEN", "IN_PROGRESS"].includes(j.stage) || !templates)
+      return report.services;
+    const unfinished = unfinishedCodes(templates, report);
+    return report.services.filter((code) => !unfinished.has(code));
+  });
   const items = agreedItems(j);
   const provisional = j.provisional as
     (Quote & { history?: QuoteChange[] }) | null;
@@ -1296,7 +1310,8 @@ async function change(
   if (["propose", "decide", "withdraw", "perform", "close"].includes(a)) {
     fields(
       b,
-      "id requestKey version body amount addition decision evidence status visitId visitVersion",
+      "id requestKey version body amount addition decision evidence status visitId visitVersion" +
+        (a === "close" ? " confirmPartial" : ""),
     );
     const j = await jobInfo(tx, key);
     if (
@@ -1392,7 +1407,7 @@ async function change(
       );
       if (b.status === "COMPLETED" && j.completed.length !== j.items.length) {
         check(
-          b.body && b.body.length <= 500,
+          b.confirmPartial === "yes" && b.body?.trim() && b.body.length <= 500,
           "Record the customer decision on remaining services or schedule a return visit.",
         );
         await note("Remaining services · " + b.body, "jobs");

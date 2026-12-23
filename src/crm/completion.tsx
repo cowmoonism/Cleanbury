@@ -6,6 +6,7 @@ import {
   answers,
   caption,
   emptyReport,
+  unfinishedCodes,
   type Report,
   type Sheet,
 } from "./field.ts";
@@ -265,6 +266,13 @@ function Completion({
           !approved.some((a) => a.performedVisit === id)))
     ) {
       fail("Choose Incomplete Work or a return visit for unfinished work.");
+      return;
+    }
+    const unfinished = unfinishedCodes(v.templates, r);
+    if (r.services.some((code) => unfinished.has(code))) {
+      fail(
+        "Uncheck services with required items marked Not done. Record what remains and arrange a return.",
+      );
       return;
     }
     const form = new FormData(node);

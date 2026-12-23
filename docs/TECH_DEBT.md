@@ -1,5 +1,9 @@
 # Technical debt register
 
+## Operations 2.2.1 candidate
+
+Older open reports can list a service despite an unfinished required item. Use the original checklist when assessing remaining work. The office must resolve ambiguous history without rewriting the original report or price. The previous device exception covered 2.2.0 only. Obtain a new decision for real keyboards, rotation and safe areas.
+
 ## TD-016 · Equal Owner follow-up
 
 The owner approved equal CRM authority for a second person. Isolated link

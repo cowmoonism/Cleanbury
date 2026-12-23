@@ -975,7 +975,7 @@ export function Closeout({
       !approved.some((v) => v.id === x.performedVisit),
   );
   const remaining = j.completed.length !== j.items.length;
-  const partialClose = remaining && approved.length > 0 && !!j.provisional;
+  const partialClose = remaining && approved.length > 0;
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
       form.closest(".tile")?.querySelector('.price-tools[data-editing="true"]')
@@ -1096,7 +1096,10 @@ export function Closeout({
                     <button disabled={busy}>Record performed work</button>
                   </form>
                 ) : (
-                  <p>Start the visit before recording execution.</p>
+                  <p>
+                    Select the performed addition in Complete Job on your
+                    assigned visit, or start work to record it separately.
+                  </p>
                 )}
                 <details>
                   <summary>Customer withdrew approval</summary>
@@ -1198,7 +1201,10 @@ export function Closeout({
                           "? No payment will be recorded.",
                   )
                 )
-                  void send(e.currentTarget, "close", { status });
+                  void send(e.currentTarget, "close", {
+                    status,
+                    ...(partialClose ? { confirmPartial: "yes" } : {}),
+                  });
               }}
             >
               {!approved.length && (

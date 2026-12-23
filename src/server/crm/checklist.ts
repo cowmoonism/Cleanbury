@@ -1,5 +1,5 @@
 import type { Item, Report, Template } from "../../crm/field.ts";
-import { answers } from "../../crm/field.ts";
+import { answers, unfinishedCodes } from "../../crm/field.ts";
 import { today, validDay } from "../../crm/time.ts";
 import { check } from "./mutations.ts";
 import { noteText } from "./note-text.ts";
@@ -181,6 +181,13 @@ export function validateReport(
     if (a.result === "Not done")
       check(r.incomplete.trim(), "Record the reason for unfinished work.");
     if (list[n].photo) check(a.photo, "Attach the requested photo.");
+  }
+  if (final) {
+    const unfinished = unfinishedCodes(templates, r);
+    check(
+      !r.services.some((code) => unfinished.has(code)),
+      "Uncheck services with required items marked Not done. Record what remains and arrange a return.",
+    );
   }
   check(Array.isArray(r.suggestions) && r.suggestions.length <= 8);
   for (const s of r.suggestions) {

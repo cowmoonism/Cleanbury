@@ -45,6 +45,16 @@ export async function workTimes(
 
 type Times = Awaited<ReturnType<typeof workTimes>>;
 
+function hasReason(value: unknown) {
+  return (
+    typeof value === "string" &&
+    value.length <= 500 &&
+    /[\p{L}\p{N}]/u.test(
+      value.replace(/\p{Default_Ignorable_Code_Point}/gu, ""),
+    )
+  );
+}
+
 function inconsistent(day: string, times: Times) {
   return Object.values(times).some(
     (at) => at && local(new Date(at)).slice(0, 10) > day,
@@ -71,7 +81,7 @@ export async function checkPendingDate(
       (!inconsistent(day, await workTimes(tx, v)) ||
         (prior.operator &&
           prior.dateCorrection?.serviceDate === day &&
-          prior.dateCorrection.reason?.trim())),
+          hasReason(prior.dateCorrection.reason))),
     "The service date conflicts with the visit history. Return this report for correction before approval.",
   );
 }
@@ -141,9 +151,7 @@ export async function completionEvidence(
       "The service date precedes a recorded arrival or work start. Check the Eastern date or contact the office to review the recorded times.",
     );
     check(
-      b.dateCorrection === "yes" &&
-        b.correctionReason?.trim() &&
-        b.correctionReason.length <= 500,
+      b.dateCorrection === "yes" && hasReason(b.correctionReason),
       "The service date precedes a recorded arrival or work start. Check the date or confirm the incorrect time and explain why.",
     );
   } else {

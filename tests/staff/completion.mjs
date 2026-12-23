@@ -228,6 +228,13 @@ export async function directCompletion({
     };
     const err = await crm("complete", request, 400);
     assert.match(err.error, /precedes/);
+    for (const correctionReason of ["", "\u200b", "\u200e"]) {
+      await crm(
+        "complete",
+        { ...request, dateCorrection: "yes", correctionReason },
+        400,
+      );
+    }
     await crm(
       "complete",
       { ...request, dateCorrection: "yes", correctionReason: " " },
@@ -303,5 +310,48 @@ export async function directCompletion({
   }
   console.log(
     "PASS recorded arrival and start conflicts refuse silent close, retain prior events and require explicit Owner correction",
+  );
+  const parts = await crm("direct", {
+    ...booking,
+    requestKey: randomUUID(),
+    time: "13:00",
+    street: "222 Fictional Lane",
+    email: randomUUID() + "@example.invalid",
+  });
+  const input = await prep(parts.visitId, parts.jobId);
+  const report = JSON.parse(input.report);
+  report.results[0].result = "Not done";
+  report.results[0].comment = "Part unavailable";
+  report.incomplete = "Return to finish the dryer vent";
+  const submit = () =>
+    crm(
+      "complete",
+      {
+        ...input,
+        early: "yes",
+        outcome: "parts",
+        report: JSON.stringify(report),
+      },
+      report.services.length ? 400 : 200,
+    );
+  assert.match((await submit()).error, /Uncheck/);
+  report.services = [];
+  assert.equal((await submit()).closed, "no");
+  const open = await crm("job", { id: parts.jobId });
+  assert.deepEqual(open.completedCodes, []);
+  assert.equal(open.visits[0].stage, "COMPLETED");
+  const close = {
+    id: parts.jobId,
+    version: String(open.revision),
+    status: "COMPLETED",
+    requestKey: randomUUID(),
+  };
+  await crm("close", { ...close, body: "Sample partial decision" }, 400);
+  await crm("close", { ...close, body: "", confirmPartial: "yes" }, 400);
+  await page.goto(origin + "/admin/crm/jobs/" + parts.jobId);
+  await page.getByText(/Some agreed services are missing/).waitFor();
+  assert.equal((await crm("job", { id: parts.jobId })).stage, "OPEN");
+  console.log(
+    "PASS waiting for parts leaves required work open and warns before partial close",
   );
 }
