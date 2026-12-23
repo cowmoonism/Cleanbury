@@ -256,3 +256,8 @@ dialog.completion::backdrop {
     scroll-padding-block: 8px 140px;
   }
 }
+
+/* Button styles in the surrounding workspace must respect native hiding. */
+dialog.completion button[hidden] {
+  display: none !important;
+}

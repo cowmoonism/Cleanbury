@@ -3,7 +3,15 @@ import { randomUUID } from "node:crypto";
 import { add, today } from "../../src/crm/time.ts";
 import { preliminary } from "../../src/crm/operations.ts";
 
-export async function directCompletion({ crm, calendar, query, offers, team }) {
+export async function directCompletion({
+  crm,
+  calendar,
+  query,
+  offers,
+  team,
+  page,
+  origin,
+}) {
   const day = add(today(), 462),
     prior = add(today(), -1);
   const { team: crew } = await calendar("read");
@@ -102,6 +110,25 @@ export async function directCompletion({ crm, calendar, query, offers, team }) {
     `UPDATE "Visit" SET start=$2::timestamptz,"end"=$2::timestamptz+interval '45 minutes',stage='SCHEDULED' WHERE id=$1`,
     [id, prior + " 10:00 America/New_York"],
   );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/admin/crm/jobs/" + jobId);
+  const launch = page
+    .getByRole("button", { name: "Complete Job", exact: true })
+    .first();
+  await launch.click();
+  const dialog = page.locator("dialog.completion[open]");
+  await dialog.locator(".service-line").first().waitFor();
+  assert.equal(await dialog.locator("button[hidden]:visible").count(), 0);
+  assert.equal(
+    await dialog.locator("input[name=assignment]").isChecked(),
+    false,
+  );
+  assert.equal(
+    await dialog.locator("input[name=serviceDate]").inputValue(),
+    prior,
+  );
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   const missing = await prep();
   await crm("complete", missing, 400);
   await crm("propose", {
