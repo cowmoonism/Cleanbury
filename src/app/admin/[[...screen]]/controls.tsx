@@ -1,9 +1,11 @@
 "use client";
 import { useState, useEffect, useRef, type FormEvent } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { roles, manages } from "../../../server/staff/policy.ts";
 type Reply = {
   ok: boolean;
   challenge?: boolean;
+  uri?: string;
   secret?: string;
   codes?: string[];
 };
@@ -208,7 +210,9 @@ export function Access({ path }: { path: string }) {
           ? "Sign in"
           : action === "sent"
             ? "Check your inbox"
-            : labels[action]}
+            : setup
+              ? labels.enroll
+              : labels[action]}
       </h2>
       {action === "login" && <p>Use your invited staff account to continue.</p>}
       {action === "sent" ? (
@@ -216,13 +220,27 @@ export function Access({ path }: { path: string }) {
       ) : (
         <>
           {setup && (
-            <section>
-              <p>
-                Add this key to your authenticator. Save the one-time recovery
-                codes securely before continuing.
-              </p>
-              <code data-key="setup">{setup.secret}</code>
+            <section className="mfa-setup">
+              {setup.uri && (
+                <>
+                  <p>Scan this QR code with your authenticator app.</p>
+                  <QRCodeSVG
+                    value={setup.uri}
+                    size={240}
+                    marginSize={4}
+                    level="M"
+                    role="img"
+                    aria-label="Cleanbury authenticator setup QR code"
+                  />
+                </>
+              )}
+              <details open={!setup.uri}>
+                <summary>Enter the setup key manually</summary>
+                <code data-key="setup">{setup.secret}</code>
+              </details>
+              <strong>Save these one-time recovery codes privately</strong>
               <pre>{setup.codes?.join("  ")}</pre>
+              <p>Enter the current 6-digit code from your app to finish.</p>
             </section>
           )}
           <Action key={action} action={action} onDone={done} />

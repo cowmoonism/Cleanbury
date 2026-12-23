@@ -1,5 +1,19 @@
 # Staff access runbook
 
+## First sign-in
+
+On a private device, sign in and confirm the password under Set up authenticator.
+Scan the QR code with an authenticator app or expand Enter the setup key manually
+and use a time-based entry. Save the one-time recovery codes separately, then
+enter the current six-digit app code. Never share or screenshot this page.
+
+The browser renders the SVG from the authenticated, non-cacheable enrollment
+response. No external QR service, new permission or migration is involved.
+If an unverified setup is exposed, cancel and sign out, then start setup again
+to replace both the key and the recovery codes. For an already verified account
+use Change authenticator below. Rolling back the Web release restores manual-only
+initial setup without changing any registered factors.
+
 ## Replace the signed-in Owner's authenticator
 
 This candidate works with one Owner. No second invitation, migration process,

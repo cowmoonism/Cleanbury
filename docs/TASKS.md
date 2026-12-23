@@ -1,5 +1,11 @@
 # Actionable tasks
 
+## Initial authenticator setup
+
+Check the initial QR and manual entry against the same enrollment response in
+staff CI. Verify scanning on a physical phone during the next authorized setup.
+Never collect screenshots or create a production account just for testing.
+
 ## Equal Owner candidate
 
 Verify both sign-ins and active editing against the restricted grants. Before
