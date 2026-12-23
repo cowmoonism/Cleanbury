@@ -1,0 +1,25 @@
+# Single temporary private worker. Never sync this with the application Blueprint.
+services:
+  - type: worker
+    name: cleanbury-operations221-cutover
+    runtime: node
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    branch: feature/operations-v221-runner
+    autoDeployTrigger: "off"
+    buildCommand: unset CUTOVER_DATABASE_URL PG_PRIVATE_HOST && npm ci --include=dev --strict-peer-deps
+    startCommand: node -e "setInterval(()=>{},60000)"
+    envVars:
+      - key: NODE_VERSION
+        value: "24.19.0"
+      - key: APP_ENV
+        value: production
+      - key: CUTOVER_DATABASE_URL
+        fromDatabase:
+          name: cleanbury-live-db-vr3w
+          property: connectionString
+      - key: PG_PRIVATE_HOST
+        fromDatabase:
+          name: cleanbury-live-db-vr3w
+          property: host
