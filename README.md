@@ -1,5 +1,7 @@
 # Cleanbury Platform
 
+Start with the [current state, profiles and handoff](docs/project/AGENT_HANDOFF.md). The following development notes describe their named historical releases.
+
 For the active commercial scope start with [release readiness](docs/RELEASE_READINESS.md), [operations](docs/RUNBOOK.md) and [recovery](docs/DISASTER_RECOVERY.md). The following internal milestones describe isolated environments. The limited production exception covers the website, request handling, Owner CRM and delivery only.
 
 The [financial module](docs/FINANCIAL_MODULE.md) is released internally in v0.12.0. Start the [scanner](docs/SECURITY.md) before using the private media workflow. Financial delivery is disabled.
@@ -11,12 +13,12 @@ v0.10.0 adds the Owner-only [Website CMS](docs/WEBSITE_CMS.md).
 Python 3.11+ compiles reviewed layout inputs during build. Use the [local demo](docs/CRM_DEMO.md)
 with synthetic staff, then inspect [operations](docs/RUNBOOK.md) and [test evidence](docs/TESTING.md).
 One approved synthetic Telegram probe succeeded. Normal delivery remains MOCK.
-See [domain preparation](docs/CUSTOM_DOMAIN.md). Production is blocked.
+See [domain preparation](docs/CUSTOM_DOMAIN.md). Further releases need separate authorization.
 
 Commercial field service platform for Cleanbury Professional Cleaning Services.
 The v0.4 foundation serves the original public pages through Next.js. Static and unconfigured builds preview requests locally. The [v0.8 demo](docs/CRM_DEMO.md)
 accepts synthetic website inquiries on loopback with a separate MOCK worker.
-See the [operator runbook](docs/RUNBOOK.md) before upgrading. Production intake is disabled. Run Node 24, `npm ci`, `npm run db:generate` and `npm run dev`, then open
+See the [operator runbook](docs/RUNBOOK.md) before upgrading. The local demo has no production intake. Run Node 24, `npm ci`, `npm run db:generate` and `npm run dev`, then open
 http://127.0.0.1:3000/. The original HTML can also be opened directly.
 
 Run `python scripts/check_static.py`, `npm run build`, `npm run typecheck`,
