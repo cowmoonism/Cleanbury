@@ -81,3 +81,33 @@ export async function completionEvidence(
     recordedAt: new Date().toISOString(),
   };
 }
+
+// Keep commercial history in the server evidence, outside the technician DTO.
+export function technicianScope(
+  visit: string,
+  base: number | undefined,
+  rows: {
+    id: string;
+    decision: string;
+    withdrawal: string | null;
+    performedVisit: string | null;
+    cents: number;
+  }[],
+) {
+  const approved = rows.filter(
+    (x) => x.decision === "Approved" && x.withdrawal === null,
+  );
+  check(
+    !rows.some((x) => x.decision === "Proposed") &&
+      approved.every((x) => x.performedVisit !== null),
+    "Ask the office to resolve proposals and record performed additions before submitting. Use an active visit for approved extras.",
+  );
+  return {
+    agreedCents:
+      base == null ? null : base + approved.reduce((n, x) => n + x.cents, 0),
+    additions: approved.map(({ id, cents }) => ({ id, cents })),
+    performedAdditions: approved
+      .filter((x) => x.performedVisit === visit)
+      .map((x) => x.id),
+  };
+}

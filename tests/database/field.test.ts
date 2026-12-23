@@ -1,3 +1,4 @@
+import { technicianScope } from "../../src/server/crm/completion.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -162,4 +163,36 @@ test("A corrected report never verifies an added unit or a different service", (
     false,
   );
   assert.equal(sameChecklist(before, [line, line]), false);
+});
+
+test("technician reports retain the agreed job total and only the additions performed here", () => {
+  const part = {
+    id: "part",
+    decision: "Approved",
+    withdrawal: null,
+    performedVisit: "here",
+    cents: 2500,
+  };
+  const withdrawn = {
+    ...part,
+    id: "other",
+    withdrawal: "Cancelled",
+    performedVisit: null,
+  };
+  assert.deepEqual(technicianScope("here", 9900, [part, withdrawn]), {
+    agreedCents: 12400,
+    additions: [{ id: "part", cents: 2500 }],
+    performedAdditions: ["part"],
+  });
+  assert.deepEqual(
+    technicianScope("return", undefined, [part]).performedAdditions,
+    [],
+  );
+  assert.equal(technicianScope("return", undefined, [part]).agreedCents, null);
+  for (const decision of ["Proposed", "Approved"])
+    assert.throws(() =>
+      technicianScope("here", 9900, [
+        { ...part, decision, performedVisit: null },
+      ]),
+    );
 });

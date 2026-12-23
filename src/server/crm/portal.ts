@@ -32,7 +32,11 @@ import {
   validateReport,
 } from "./checklist.ts";
 import { storage, type Upload } from "./field-storage.ts";
-import { directStages, completionEvidence } from "./completion.ts";
+import {
+  directStages,
+  completionEvidence,
+  technicianScope,
+} from "./completion.ts";
 import { expandedDesk } from "../release.ts";
 import { v2 } from "./operator.ts";
 import { siteFields, verified } from "./site.ts";
@@ -421,6 +425,7 @@ export async function portal(
     visit.stage !== "IN_PROGRESS";
   let stage = visit.stage;
   let payload: object = {};
+  let agreed: ReturnType<typeof technicianScope> | undefined;
   if (isReview) {
     allow(
       stage === "SUBMITTED" &&
@@ -471,21 +476,22 @@ export async function portal(
               .join(),
           "Review the updated services and checklist.",
         );
-        check(
-          !(await tx.workAddition.count({
+        agreed = technicianScope(
+          visitId,
+          (visit.job.provisional as { total?: number } | null)?.total,
+          await tx.workAddition.findMany({
             where: {
               jobId: visit.jobId,
-              OR: [
-                { decision: "Proposed" },
-                {
-                  decision: "Approved",
-                  withdrawal: null,
-                  performedVisit: null,
-                },
-              ],
+              decision: { in: ["Proposed", "Approved"] },
             },
-          })),
-          "Ask the office to resolve proposals and record performed additions before submitting. Use an active visit for approved extras.",
+            select: {
+              id: true,
+              decision: true,
+              withdrawal: true,
+              performedVisit: true,
+              cents: true,
+            },
+          }),
         );
       }
       stage = "SUBMITTED";
@@ -498,9 +504,7 @@ export async function portal(
         ? {
             ...(await completionEvidence(tx, visit, report, b, role)),
             scope: list.map((t) => t.code),
-            agreedCents:
-              (visit.job.provisional as { total?: number } | null)?.total ??
-              null,
+            ...agreed,
           }
         : {}),
     };
