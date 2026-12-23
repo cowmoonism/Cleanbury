@@ -1,4 +1,4 @@
-import { expandedDesk } from "../release.ts";
+import { expandedDesk, financeEnabled } from "../release.ts";
 import { allowed } from "../../crm/shared.ts";
 import {
   remind,
@@ -225,6 +225,38 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
         },
         select: { id: true, type: true, leadId: true },
       });
+  // No financial reads or keys in the Operations projection. A payment
+  // action still performs its own live review and version check.
+  const bills = new Map<string, string>();
+  if (personal && financeEnabled()) {
+    const ids = visits
+      .filter((v) => v.job.stage === "COMPLETED" && v.stage === "COMPLETED")
+      .map((v) => v.jobId);
+    if (ids.length)
+      for (const doc of await tx.financeDoc.findMany({
+        where: {
+          jobId: { in: ids },
+          OR: [{ kind: "INVOICE" }, { state: "ACCEPTED" }],
+        },
+        select: {
+          jobId: true,
+          state: true,
+          kind: true,
+          paid: true,
+          total: true,
+        },
+      })) {
+        const key = doc.jobId!;
+        bills.set(
+          key,
+          bills.has(key) || doc.state === "VOID" || doc.kind === "ESTIMATE"
+            ? "Review documents"
+            : doc.paid > 0 && doc.paid === doc.total
+              ? "View receipt"
+              : "Create Receipt",
+        );
+      }
+  }
   const byLead = new Map(leads.map((l) => [l.id, l]));
   return {
     asOf: +now,
@@ -260,6 +292,7 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
         id: v.id,
         job: v.jobId,
         jobStage: v.job.stage,
+        ...(bills.has(v.jobId) ? { receiptAction: bills.get(v.jobId) } : {}),
         stage: v.stage,
         start: local(v.start),
         end: local(v.end),

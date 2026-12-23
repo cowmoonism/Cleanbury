@@ -1,6 +1,6 @@
 # Technical debt register
 
-- TD-048 P1 before finance activation. Reconcile external money received before invoice issue with an accountant. Confirm the historical date, numbering, adjustments, allowed methods and duplicate-sale review policy. The sample gate does not authorize backdating or processing.
+- TD-052 P1 before finance activation. Reconcile external money received before invoice issue with an accountant. Confirm the historical date, numbering, adjustments, allowed methods and duplicate-sale review policy. The sample gate does not authorize backdating or processing.
 
 ## TD-016 · Equal Owner follow-up
 

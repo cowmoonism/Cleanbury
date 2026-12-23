@@ -629,7 +629,7 @@ export function Home({
                         className="primary"
                         href={"/admin/finance?new=receipt&job=" + v.job}
                       >
-                        Create Receipt
+                        {v.receiptAction || "Create Receipt"}
                       </a>
                     )}
                 </section>
