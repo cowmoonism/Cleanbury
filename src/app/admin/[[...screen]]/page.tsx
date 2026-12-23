@@ -13,6 +13,9 @@ import { BrandImage } from "../../../brand/image.tsx";
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { current, staff, audit } from "../../../server/staff/runtime.ts";
+import { ownerAddresses, ownerScope } from "../../../server/staff/owners.ts";
+import { SessionActivity } from "./session-activity.tsx";
+import { ChangeAuthenticator } from "./change-authenticator.tsx";
 import {
   pageAllowed,
   manages,
@@ -80,11 +83,32 @@ export default async function Screen({
     } catch {}
     if (!ok) notFound();
   }
-  if (
-    ["login", "invite", "forgot-password", "reset-password", "mfa"].includes(
-      path,
-    )
-  ) {
+  const publicForm = [
+    "invite",
+    "forgot-password",
+    "reset-password",
+    "mfa",
+  ].includes(path);
+  const me = publicForm
+    ? null
+    : await current(await headers()).catch(() => undefined);
+  if (me === undefined) {
+    return (
+      <main className="workspace">
+        <h1>We couldn’t check your session</h1>
+        <p>Refresh this page to try again. You may still be signed in.</p>
+      </main>
+    );
+  }
+  if (path === "login" && me)
+    redirect(
+      me.verified
+        ? "/admin"
+        : me.user.twoFactorEnabled
+          ? "/admin/mfa"
+          : "/admin/mfa?enroll",
+    );
+  if (path === "login" || publicForm) {
     return (
       <main className="access">
         <section className="panel">
@@ -106,7 +130,6 @@ export default async function Screen({
       </main>
     );
   }
-  const me = await current(await headers()).catch(() => null);
   if (!me) redirect("/admin/login");
   if (!me.verified) redirect("/admin/mfa");
   const { user } = me;
@@ -137,6 +160,7 @@ export default async function Screen({
         reminders={v2() && !limited && allowed(user.role, "customers")}
       >
         <Shell path={path} restricted={restricted}>
+          <SessionActivity />
           {recoveryOnly() && (
             <p role="status">Read-only recovery. Changes are paused.</p>
           )}
@@ -311,6 +335,18 @@ export default async function Screen({
     if (!pageAllowed(user.role, path)) notFound();
     const { db } = staff();
     const settings = path === "settings/security";
+    const peers =
+      settings && user.role === "OWNER" && ownerScope(process.env)
+        ? await db.user.findMany({
+            where: {
+              role: "OWNER",
+              email: { in: ownerAddresses(process.env) },
+              enabled: true,
+            },
+            select: { name: true, id: true, twoFactorEnabled: true },
+            orderBy: { name: "asc" },
+          })
+        : [];
     const users = path === "settings/users";
     const security = "/admin/settings/security",
       team = "/admin/settings/users";
@@ -441,6 +477,30 @@ export default async function Screen({
           )}
           {settings && (
             <>
+              {peers.length > 1 && (
+                <section className="card">
+                  <h2>Team · Owners</h2>
+                  <p>
+                    Both Owners have the same CRM permissions. Each person
+                    manages their own password, authenticator and devices.
+                  </p>
+                  {peers.map((peer) => (
+                    <p key={peer.id}>
+                      {peer.name}
+                      {peer.id === user.id ? " (you)" : ""} ·{" "}
+                      {peer.twoFactorEnabled
+                        ? "MFA enabled"
+                        : "MFA setup required"}
+                    </p>
+                  ))}
+                </section>
+              )}
+              <p>
+                Sessions end after 30 minutes of inactivity or 8 hours from
+                sign-in.{" "}
+                {modern &&
+                  "Typing and interacting with the open CRM count as activity."}
+              </p>
               <div className="grid">
                 <section className="card">
                   <h2>Change password</h2>
@@ -464,6 +524,9 @@ export default async function Screen({
                   <Action action="revoke-all" label="Sign out everywhere" />
                 </section>
               </div>
+              {user.role === "OWNER" && !recoveryOnly() && (
+                <ChangeAuthenticator />
+              )}
               <section className="card">
                 <h2>Security history</h2>
                 {events.map((e) => (

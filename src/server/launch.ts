@@ -1,4 +1,5 @@
 import type { Settings } from "../../prisma/settings.ts";
+import { ownerAddresses } from "./staff/owners.ts";
 import { localOrigins, production, staticPreview } from "./origins.ts";
 import {
   createHash,
@@ -48,16 +49,15 @@ export function appOrigins(e: Settings) {
 export function ownerOnly(e: Settings) {
   if (local(e)) return false;
   launch(e);
-  if (
-    e.OWNER_CRM !== "enabled" ||
-    !e.OWNER_EMAIL ||
-    !/^[a-z0-9._+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,24}$/.test(e.OWNER_EMAIL) ||
-    e.OWNER_EMAIL.endsWith(".invalid")
-  )
+  if (e.OWNER_CRM !== "enabled" || !ownerAddresses(e).length)
     throw Error("Owner disabled");
   return true;
 }
 export const staffActions = [
+  "factor-start",
+  "factor-cancel",
+  "factor-confirm",
+  "activity",
   "accept",
   "login",
   "enroll",

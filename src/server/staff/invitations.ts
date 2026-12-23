@@ -4,12 +4,13 @@ import { hashPassword } from "better-auth/crypto";
 import { audit, digest, lock, staff, type Tx } from "./runtime.ts";
 import type { StaffRole } from "../../../generated/prisma/client.ts";
 import { manages } from "./policy.ts";
+import { ownerAddresses, ownerScope } from "./owners.ts";
 
 export function mailbox(email: string) {
-  if (process.env.APP_ENV === "production") {
+  if (ownerScope(process.env)) {
     if (
       typeof email !== "string" ||
-      email.toLowerCase() !== process.env.OWNER_EMAIL
+      !ownerAddresses(process.env).includes(email.toLowerCase())
     )
       throw Error();
     return email.toLowerCase();
@@ -94,12 +95,30 @@ export async function accept(
       where,
       select: { role: true, id: true, issuer: true },
     });
-    if (
-      process.env.APP_ENV === "production" &&
-      (invite.issuer || invite.role !== "OWNER")
-    )
-      throw Error();
-    if (invite.issuer) {
+    if (ownerScope(process.env)) {
+      const owners = ownerAddresses(process.env);
+      if (invite.role !== "OWNER" || !owners.includes(email)) throw Error();
+      if (invite.issuer) {
+        // Only the isolated reservation process can issue this invitation.
+        const sponsor = await tx.user.findFirstOrThrow({
+          where: {
+            id: invite.issuer,
+            role: "OWNER",
+            enabled: true,
+            emailVerified: true,
+            twoFactorEnabled: true,
+          },
+          select: { email: true },
+        });
+        if (
+          owners.length !== 2 ||
+          !owners.includes(sponsor.email) ||
+          sponsor.email === email ||
+          (await tx.user.count({ where: { role: "OWNER" } })) !== 1
+        )
+          throw Error();
+      } else if (email !== owners[0] || (await tx.user.count())) throw Error();
+    } else if (invite.issuer) {
       const issuer = await tx.user.findFirstOrThrow({
         where: { id: invite.issuer, enabled: true },
         select: { role: true },

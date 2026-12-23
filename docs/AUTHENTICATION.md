@@ -1,5 +1,84 @@
 # Staff access runbook
 
+## Replace the signed-in Owner's authenticator
+
+This candidate works with one Owner. No second invitation, migration process,
+email service or new grant is needed. Release through the protected workflow.
+
+1. Confirm identity and account in person. Use the recipient's trusted private
+   browser on the production domain. Stop recording, remote access and screen
+   sharing. Never send passwords, QR images or recovery codes.
+2. In Settings → Change authenticator enter the current password and a fresh
+   unused code. Wait for a new code after signing in. A backup code will not work here.
+3. Hand control to the account owner before Show new setup. They scan the QR
+   code or enter the setup key, store ten recovery codes privately and set a
+   unique password. Finish within five minutes using the new phone's code.
+   Canceling before confirmation keeps the current sign-in. Starting again
+   invalidates the previous setup.
+4. Confirm and sign out ends all sessions for this account. Check sign-in with
+   the new password and the next unused code before deleting the old entry.
+   If confirmation is interrupted, check access in a separate private window
+   before retrying. Keep both sets until the outcome is known. Use the approved
+   recovery procedure if neither works.
+
+Verification stores a temporary encrypted setup bound to the user, session and
+current factor. The password, factor, recovery codes, revocation and audit commit
+together under the staff lock. The self-targeted reset-factor, password and
+revoke-all events share a correlation ID. The factor remains enabled throughout.
+Expired setups cannot be redeemed. Code rollback preserves changed credentials.
+Never restore old factors from a database snapshot to reverse a change.
+
+Use [Better Auth utils](https://github.com/better-auth/utils) 0.5.2 (MIT) and
+local SVG from [qrcode.react](https://github.com/zpao/qrcode.react) 4.2.0 (ISC).
+No remote QR endpoint or secret in an HTTP URL.
+
+## Two-Owner Operations candidate
+
+This change is gated separately from Operations 2.2.0. Keep the current Web
+configuration until approval, a verified restore, green protected CI and an
+identity/access review. No migration, staff grant or new subscription is needed.
+The baseline is still one Owner. The second address must be distinct, approved
+and entered privately. Keep both addresses out of source, screenshots and logs.
+
+1. Verify both people and the new mailbox independently. Confirm the existing
+   Owner can sign in with MFA and has usable offline recovery. Check for one
+   enabled, verified Owner, no pending invitation and no existing target account.
+2. Deploy reviewed Web with the existing OWNER_EMAIL unchanged. Set CO_OWNER_EMAIL
+   on Web only to the confirmed lowercase address. Verify the original login.
+   The optional setting alone cannot register a new account.
+3. Use the existing private owner-link procedure with the verified HTTPS origin.
+   With separate cost approval, use the isolated migration process as in
+   PRODUCTION_LAUNCH.md. Include the same CO_OWNER_EMAIL as a private, unsynced
+   input in the temporary process before it starts. Supply the digest only.
+   The operator runs scripts/owner-invite.ts, keeps the existing OWNER_EMAIL
+   as sponsor, checks the invite audit event and removes the process promptly.
+   Never give migration credentials or invitation insert rights to Web.
+   No automatic email is sent. A single-use link is valid for 30 minutes.
+4. Hand the private fragment link directly to the verified recipient. They set
+   their own password, enroll their authenticator, store their recovery codes
+   separately and verify sign-in. Do not share devices, factors or links in support chats.
+5. Both users check Settings, each other's Owner status, Dashboard and their own
+   session lists. Verify that signing out one account leaves the other active.
+   Check denied staff, Finance and CMS routes. Deal with technician assignment
+   separately. No profile, shift or visit is copied during onboarding.
+
+For rollback remove CO_OWNER_EMAIL on Web and restart all instances. Revoke
+the affected account's sessions and outstanding invitation in the approved
+isolated process before re-enabling it. Retain both records and all audit history.
+If setup is interrupted after acceptance, do not repeat bootstrap. Follow the
+identity-verified recovery process. No one can reset a peer's factor from Web.
+
+### Session troubleshooting
+
+The five-minute challenge ends at MFA. The verified session has a 30-minute
+idle limit and an eight-hour absolute limit. A visible focused Operations page
+can acknowledge trusted typing, pointer or wheel input at most once every two
+minutes. No time-based poll, input payload, background extension or write replay.
+An existing login returns to the account page. A failed session lookup asks
+the user to retry without exposing data. If the issue repeats, collect UTC
+time, affected route category, browser and the corresponding security event
+type only. Never request cookies, one-time codes or customer screenshots.
+
 Development candidate only. Review [permissions](RBAC.md), [security gates](ADR/0002-authentication-evaluation.md)
 and [tests](TESTING.md). No provider sends messages outside the local test machine.
 No staff service runs on Render.
