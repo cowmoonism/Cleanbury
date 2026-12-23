@@ -119,3 +119,5 @@ TD-030 and TD-033 to TD-035 block live use. Keep dispatch templates provisional.
 ## Owner commercial workflow · unreleased
 
 Verify 23 original-code bookings, Owner change decisions and combined V1/V2 rollback before requesting publication.
+
+Review [RC2 profiles](project/AGENT_HANDOFF.md), reprint after an uncertain response, date policy, counter receipts and the physical telephone keyboard before considering any Finance rollout.

@@ -3,7 +3,7 @@
 Pending review · [Two equal CRM Owners](docs/AUTHENTICATION.md#two-owner-operations-candidate) and foreground session handling. No change to the released scope.
 Owner authenticator replacement rotates credentials and ends the account's sessions after fresh verification.
 
-Unreleased Finance Test draft · [Quick Receipt](docs/QUICK_RECEIPT.md) adds a linked payment review, document selection, safe reissue and Quick Sale checks. No commercial activation.
+Unreleased Finance Test draft · [Quick Receipt](docs/QUICK_RECEIPT.md) adds a linked payment review, document selection, safe reissue and Quick Sale checks. RC2 keeps password confirmation, reduces form height and distinguishes reprints from new collection. No commercial activation.
 
 ## [2.2.0] - 2026-12-21
 

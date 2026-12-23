@@ -124,3 +124,5 @@ recovery and isolate media and PDF workloads before hosting. No deployment is sc
 ## Owner commercial workflow · unreleased
 
 Resolve TD-043 with a dependent Owner quotes candidate. Keep payments and invoice delivery disabled.
+
+Quick Receipt RC2 remains in the isolated Finance Test profile. Historical collection policy and commercial issuance need a separate decision.
