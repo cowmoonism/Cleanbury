@@ -7,7 +7,6 @@ export async function directCompletion({
   crm,
   calendar,
   query,
-  offers,
   team,
   page,
   origin,
@@ -44,6 +43,8 @@ export async function directCompletion({
     confirmed: "yes",
     approvalMethod: "Phone",
   };
+  // The preceding price-change test restores the amount with a new revision.
+  const { offers } = await crm("clients");
   const q = preliminary(offers, b);
   const { jobId, visitId: id } = await crm("direct", {
     ...b,
