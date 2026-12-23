@@ -470,6 +470,7 @@ export function Home({
       v.start.slice(0, 10) < date &&
       (canComplete(v.stage) || v.stage === "PAUSED"),
   );
+  const past = day ? overdue.filter((v) => !mine.includes(v)) : overdue;
   const eligible = (v: (typeof visits)[number]) =>
     !restricted && v.solo && canComplete(v.stage);
   const complete = (v: (typeof visits)[number]) =>
@@ -611,6 +612,33 @@ export function Home({
               featured.start.startsWith(date) &&
               complete(featured)}
           </div>
+          {!restricted && past.length > 0 && (
+            <section className="tile past-work">
+              <h2>Needs Completion · {past.length}</h2>
+              <p>Check each past visit before recording any work.</p>
+              {past.map((v) => (
+                <div key={v.id}>
+                  <b>{v.title}</b> · {v.text}{" "}
+                  {v.amount != null && " · " + dollars(v.amount)}
+                  <p>
+                    Scheduled {v.start} ET · {caption(v.stage)}
+                  </p>
+                  <div className="actions">
+                    {complete(v)}
+                    <a href={dispatch(v)}>
+                      {v.stage === "PAUSED" ? "Review & resume" : "Open visit"}
+                    </a>
+                    {["SCHEDULED", "CONFIRMED"].includes(v.stage) && (
+                      <a href={dispatch(v) + "#reschedule"}>Reschedule</a>
+                    )}
+                    {["CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(v.stage) && (
+                      <a href={dispatch(v) + "#no-show"}>No Show</a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
           {day ? (
             <>
               {!mine.length && <p>No visits assigned to you today.</p>}
@@ -651,35 +679,6 @@ export function Home({
             </>
           ) : (
             <>
-              {!restricted && overdue.length > 0 && (
-                <section className="tile past-work">
-                  <h2>Needs Completion · {overdue.length}</h2>
-                  <p>Check each past visit before recording any work.</p>
-                  {overdue.map((v) => (
-                    <div key={v.id}>
-                      <b>{v.title}</b> · {v.text}{" "}
-                      {v.amount != null && " · " + dollars(v.amount)}
-                      <p>
-                        Scheduled {v.start} ET · {caption(v.stage)}
-                      </p>
-                      <div className="actions">
-                        {complete(v)}
-                        <a href={dispatch(v)}>
-                          {v.stage === "PAUSED"
-                            ? "Review & resume"
-                            : "Open visit"}
-                        </a>
-                        {["SCHEDULED", "CONFIRMED"].includes(v.stage) && (
-                          <a href={dispatch(v) + "#reschedule"}>Reschedule</a>
-                        )}
-                        {["CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(
-                          v.stage,
-                        ) && <a href={dispatch(v) + "#no-show"}>No Show</a>}
-                      </div>
-                    </div>
-                  ))}
-                </section>
-              )}
               <div className="queues">
                 {queues.map(([k, l], i) => (
                   <button

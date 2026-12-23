@@ -25,7 +25,10 @@ export async function directCompletion({ crm, calendar, query, offers, team }) {
     state: "CT",
     zip: "06033",
     kind: "Residential",
-    codes: "duct",
+    // The technician suite deliberately publishes a photo-only duct checklist.
+    // A solo Owner cannot bypass that requirement. Exercise the standard dryer template.
+    codes: "dryer",
+    dryer: "Standard",
     sizeSqFt: "900",
     hvac: "1",
     requestKey: randomUUID(),
