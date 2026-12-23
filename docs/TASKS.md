@@ -10,6 +10,8 @@ Owner can complete this step before a second invitation is issued.
 
 ## Operations release
 
+Separate Finance Test review · [Quick Receipt](QUICK_RECEIPT.md) requires accounting decisions, payment timing and printed-document review. Keep the hosted finance gate closed.
+
 Reconcile the 21-migration baseline with the actual ledger, prove recovery and review scoped privileges before merging. Verify a single delivery and the one-hour window before tagging. Follow [the operating procedure](CRM_OPERATIONS_V220.md).
 
 ## RC3 handoff

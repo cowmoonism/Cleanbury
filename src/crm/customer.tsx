@@ -201,6 +201,11 @@ export function Profile({
             + Add Note
           </button>
         )}
+        {active && billing && role === "OWNER" && (
+          <a className="primary" href={finance + "&new=receipt"}>
+            Create Receipt
+          </a>
+        )}
         <details>
           <summary>More</summary>
           <div className="cb-more">

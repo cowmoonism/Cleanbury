@@ -621,11 +621,17 @@ export function Home({
                   </div>
                   <Reach phone={v.phone} address={v.address} />
                   {!restricted && <Pins visit={v.id} />}
-                  {!restricted && finance && v.stage === "COMPLETED" && (
-                    <a className="primary" href={root + "jobs/" + v.job}>
-                      Review job & billing
-                    </a>
-                  )}
+                  {!restricted &&
+                    finance &&
+                    v.stage === "COMPLETED" &&
+                    v.jobStage === "COMPLETED" && (
+                      <a
+                        className="primary"
+                        href={"/admin/finance?new=receipt&job=" + v.job}
+                      >
+                        Create Receipt
+                      </a>
+                    )}
                 </section>
               ))}
             </>

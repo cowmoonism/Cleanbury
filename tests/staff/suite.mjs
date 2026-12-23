@@ -459,6 +459,9 @@ try {
       "processMock",
       "save",
       "issuePay",
+      "receiptOptions",
+      "saleHistory",
+      "quickReceipt",
     ]) {
       const denied = await owner.post(origin + "/api/crm", {
         headers: { origin },

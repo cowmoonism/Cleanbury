@@ -8,7 +8,13 @@ import {
   safe,
   uniqueServices,
 } from "../../src/server/crm/money.ts";
-import { status, usd, methods, type Scope } from "../../src/crm/finance.ts";
+import {
+  critical,
+  status,
+  usd,
+  methods,
+  type Scope,
+} from "../../src/crm/finance.ts";
 import { lineAmount, totalLines } from "../../src/crm/finance-lines.ts";
 import {
   sampleNumber,
@@ -127,6 +133,16 @@ test("Due date is inclusive and fully paid beats overdue", () => {
   assert.equal(status(d, d.due), "PARTIALLY PAID");
   assert.equal(status(d, "2026-11-02"), "OVERDUE");
   assert.equal(status({ ...d, paid: 4 }, "2026-11-02"), "PAID");
+});
+
+test("Quick receipts require step-up and standalone service dates are distinct from historical reports", () => {
+  assert.ok(critical.includes("quickReceipt"));
+  assert.ok(!critical.includes("receiptOptions"));
+  assert.equal(
+    serviceLabel({ saleDate: "2026-11-01" }),
+    "Service date · 2026-11-01",
+  );
+  assert.match(serviceLabel({ serviceDate: "2026-11-01" }), /unconfirmed/);
 });
 test("Fractional quantities use exact positive decimal input, half up once and bounded totals", () => {
   assert.equal(lineAmount("1.005", 100), 101);

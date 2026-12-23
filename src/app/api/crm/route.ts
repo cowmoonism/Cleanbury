@@ -318,11 +318,20 @@ export async function POST(req: Request) {
     const result = await execute(action, file);
     if (
       area === "finance" &&
-      ["pdf", "list", "options", "detail"].includes(action)
+      [
+        "pdf",
+        "list",
+        "options",
+        "detail",
+        "receiptOptions",
+        "saleHistory",
+      ].includes(action)
     ) {
       await audit(
         staff().db,
-        "finance-" + action,
+        ["receiptOptions", "saleHistory"].includes(action)
+          ? "finance-options"
+          : "finance-" + action,
         true,
         actor,
         target,

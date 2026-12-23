@@ -562,7 +562,35 @@ export function confirmServiceDays(
 }
 
 export const composeFields =
-  " kind customer property customerStamp propertyStamp job jobStamp serviceDays dateReason revision address region billing due terms notes lines policy fixed rule verified firstName lastName phone email";
+  " kind customer property customerStamp propertyStamp job jobStamp serviceDays dateReason revision address region billing due terms notes lines policy fixed rule verified firstName lastName phone email saleDate separateSale";
+
+export async function saleHistory(tx: Tx, b: Data) {
+  fields(b, "customer property");
+  const customerId = id(b.customer),
+    propertyId = b.property ? id(b.property) : undefined;
+  const job = await tx.job.findFirst({
+    where: { customerId, propertyId, stage: { not: "CANCELLED" } },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    select: { id: true, reference: true, updatedAt: true },
+  });
+  const doc = await tx.financeDoc.findFirst({
+    where: {
+      customerId,
+      ...(propertyId ? { OR: [{ propertyId }, { propertyId: null }] } : {}),
+      state: { notIn: ["VOID", "CANCELLED", "DECLINED"] },
+    },
+    orderBy: [{ created: "desc" }, { id: "desc" }],
+    select: { id: true, number: true, version: true },
+  });
+  return {
+    job,
+    doc,
+    stamp:
+      job || doc
+        ? digest(JSON.stringify([customerId, propertyId, job, doc]))
+        : "",
+  };
+}
 export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
   check(
     (b.kind === "INVOICE" || b.kind === "ESTIMATE") && day(b.due) >= today(),
@@ -682,7 +710,25 @@ export async function compose(tx: Tx, actor: string, b: Data, d?: FinanceDoc) {
       agreedDiscount,
     ),
   );
+  const quickSale =
+    !!b.saleDate || !!(d?.snapshot as Snapshot | undefined)?.saleDate;
+  if (quickSale)
+    check(
+      !b.job &&
+        b.kind === "INVOICE" &&
+        day(b.saleDate) <= today() &&
+        b.saleDate >= "1900-01-01",
+      "Enter an actual service date no later than today in Eastern time.",
+    );
+  if (quickSale && b.customer && !d) {
+    const history = await saleHistory(tx, {
+      customer: b.customer,
+      property: b.property,
+    });
+    current((b.separateSale || "") === history.stamp);
+  }
   const snapshot: Snapshot = {
+    ...(quickSale ? { saleDate: b.saleDate } : {}),
     ...result,
     company,
     name,

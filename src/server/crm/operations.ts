@@ -198,6 +198,7 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
       },
       job: {
         select: {
+          stage: true,
           provisional: true,
           items: { select: { name: true, serviceCode: true } },
           property: { select: { ...siteFields, customer: { select: people } } },
@@ -258,6 +259,7 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
       return {
         id: v.id,
         job: v.jobId,
+        jobStage: v.job.stage,
         stage: v.stage,
         start: local(v.start),
         end: local(v.end),

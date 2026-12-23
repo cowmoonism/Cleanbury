@@ -22,6 +22,7 @@ export const critical = [
   "convert",
   "issue",
   "issuePay",
+  "quickReceipt",
   "void",
   "correct",
   "pay",
@@ -81,6 +82,7 @@ export type Line = Offer & {
   linePolicy?: string;
 };
 export type Snapshot = {
+  saleDate?: string;
   serviceDate?: string;
   serviceDays?: {
     visit: string;
@@ -235,7 +237,10 @@ export function lineDates(s: Pick<Snapshot, "serviceDays">, code: string) {
     ? [...new Set(dates)].sort().join(", ")
     : "";
 }
-export function serviceLabel(s: Pick<Snapshot, "serviceDays" | "serviceDate">) {
+export function serviceLabel(
+  s: Pick<Snapshot, "serviceDays" | "serviceDate" | "saleDate">,
+) {
+  if (s.saleDate) return "Service date · " + s.saleDate;
   if (s.serviceDays?.length) {
     const dates = [...new Set(s.serviceDays.map((x) => x.date))].sort();
     return (

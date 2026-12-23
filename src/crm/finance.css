@@ -335,6 +335,65 @@
   width: 22px;
   min-height: 22px;
 }
+.fin .receipt-form {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.fin .receipt-form .sum {
+  padding: 10px 16px;
+}
+.fin .receipt-form .sum .bar {
+  margin: 0;
+  gap: 4px;
+}
+.fin .receipt-form fieldset {
+  padding: 8px;
+  margin: 8px 0;
+}
+.fin .receipt-form .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+}
+.fin .receipt-form input {
+  font-size: 16px;
+}
+.fin .receipt-form .tenders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fin .tenders label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: auto;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  margin: 0;
+  gap: 6px;
+  background: #edf3e9;
+  color: #174e37;
+  font-size: 14px;
+  cursor: pointer;
+}
+.fin .tenders input[type="radio"] {
+  margin: 0;
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+  accent-color: #143d32;
+}
+.fin .tenders label:has(:checked) {
+  background: #d6f790;
+  box-shadow: inset 0 0 0 2px #174e37;
+}
+.fin .tenders label:has(:focus-visible) {
+  outline: 3px solid #174e37;
+}
+.fin .receipt-form button[name="confirm"] {
+  flex: 1 0 min(100%, 220px);
+  white-space: normal;
+}
 .fin.compact .tiles,
 .fin.compact .filters {
   grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
@@ -487,4 +546,23 @@
 }
 .fin .pdf-controls .tools {
   gap: 8px;
+}
+
+.job-bill-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.job-bill-actions a {
+  max-width: 100%;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+
+.fin .receipt-form summary {
+  scroll-margin-block: 90px;
 }

@@ -23,6 +23,13 @@ import {
 import type { Data } from "./shared.ts";
 
 type Props = {
+  saleHistory: (
+    b: Data,
+  ) => Promise<
+    Awaited<
+      ReturnType<typeof import("../server/crm/finance-compose.ts").saleHistory>
+    >
+  >;
   job: string;
   customer: string;
   mode: string;
@@ -81,6 +88,7 @@ export function Composer({
   mode,
   options,
   lookup,
+  saleHistory,
   save,
   close,
 }: Props) {
@@ -104,6 +112,22 @@ export function Composer({
     kind = doc?.kind ?? (mode === "estimate" ? "ESTIMATE" : "INVOICE");
   const [person, select] = useState(doc?.customerId || customer);
   const [property, place] = useState(doc?.propertyId || "");
+  const [history, reviewHistory] =
+    useState<Awaited<ReturnType<Props["saleHistory"]>>>();
+  useEffect(() => {
+    if (mode !== "sale" || !person || person === "new") return;
+    let active = true;
+    saleHistory({ customer: person, property })
+      .then((result) => {
+        if (active) reviewHistory(result);
+      })
+      .catch((e) => {
+        if (active) warn(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, person, property, saleHistory, o]);
   const [q, search] = useState(""),
     [term, filter] = useState(""),
     [category, choose] = useState("");
@@ -359,7 +383,11 @@ export function Composer({
         rule: tax === rule?.id ? tax : "",
       });
       saved();
-      location.replace("/admin/finance?item=" + result.id);
+      location.replace(
+        "/admin/finance?item=" +
+          result.id +
+          (mode === "sale" ? "&new=receipt" : ""),
+      );
     } catch (e) {
       warn((e as Error).message);
       wait(false);
@@ -373,6 +401,7 @@ export function Composer({
     <form
       key={person + ":" + property}
       className="composer"
+      method="post"
       onSubmit={submit}
       onChange={(e) => {
         if (e.target instanceof HTMLInputElement && e.target.type === "search")
@@ -1042,6 +1071,66 @@ export function Composer({
           </section>
           <section className="paper">
             <h2>Document details</h2>
+            {(mode === "sale" || s?.saleDate) && (
+              <label>
+                Actual service date
+                <input
+                  type="date"
+                  name="saleDate"
+                  required
+                  defaultValue={s?.saleDate || today()}
+                  max={today()}
+                />
+              </label>
+            )}
+            {mode === "sale" &&
+              person &&
+              person !== "new" &&
+              history?.stamp && (
+                <div className="entry" key={history.stamp}>
+                  <strong>Check for an existing bill</strong>
+                  <p>
+                    This customer has prior records. Review the latest matches
+                    before creating a separate sale.
+                  </p>
+                  <div className="tools">
+                    {history.job && (
+                      <a
+                        target="_blank"
+                        rel="noopener"
+                        href={"/admin/crm/jobs/" + history.job.id}
+                      >
+                        Job {history.job.reference}
+                      </a>
+                    )}
+                    {history.doc && (
+                      <a
+                        target="_blank"
+                        rel="noopener"
+                        href={"/admin/finance?item=" + history.doc.id}
+                      >
+                        {history.doc.number}
+                      </a>
+                    )}
+                    <a
+                      target="_blank"
+                      rel="noopener"
+                      href={"/admin/finance?customer=" + person}
+                    >
+                      All documents
+                    </a>
+                  </div>
+                  <label className="confirm">
+                    <input
+                      required
+                      type="checkbox"
+                      name="separateSale"
+                      value={history.stamp}
+                    />
+                    This is separate work.
+                  </label>
+                </div>
+              )}
             <div className="grid">
               <label>
                 {kind === "INVOICE" ? "Due date" : "Valid through"}
@@ -1145,7 +1234,11 @@ export function Composer({
           </strong>
           <div className="tools">
             <button disabled={busy || finding || !!existing}>
-              {busy ? "Saving…" : "Save draft & preview"}
+              {busy
+                ? "Saving…"
+                : mode === "sale"
+                  ? "Save draft & review payment"
+                  : "Save draft & preview"}
             </button>
             <button
               type="button"
