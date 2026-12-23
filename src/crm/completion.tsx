@@ -332,6 +332,7 @@ function Completion({
   return (
     <dialog
       className="completion"
+      data-saved={saved}
       ref={modal}
       aria-label="Complete Job"
       onChange={(e) => {

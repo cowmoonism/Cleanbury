@@ -975,6 +975,7 @@ export function Closeout({
       !approved.some((v) => v.id === x.performedVisit),
   );
   const remaining = j.completed.length !== j.items.length;
+  const partialClose = remaining && approved.length > 0 && !!j.provisional;
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
       form.closest(".tile")?.querySelector('.price-tools[data-editing="true"]')
@@ -1190,9 +1191,11 @@ export function Closeout({
                 ).submitter!.getAttribute("value")!;
                 if (
                   confirm(
-                    "Change this job to " +
-                      caption(status) +
-                      "? No payment will be recorded.",
+                    partialClose
+                      ? "Close with unfinished services? This locks the job without changing the agreed total. The remaining work needs a separate review before billing."
+                      : "Change this job to " +
+                          caption(status) +
+                          "? No payment will be recorded.",
                   )
                 )
                   void send(e.currentTarget, "close", { status });
@@ -1200,6 +1203,16 @@ export function Closeout({
             >
               {!approved.length && (
                 <p>Complete and approve a visit before completing this job.</p>
+              )}
+              {partialClose && (
+                <p role="status">
+                  Some agreed services are missing from the approved reports.
+                  Schedule a return if work is still due. If the customer
+                  declined the rest, record their decision and ask the office to
+                  review the agreed price before closing. Closing locks the job
+                  and does not reduce the total or authorize billing for
+                  unfinished work.
+                </p>
               )}
               {(!approved.length || remaining) && (
                 <label>

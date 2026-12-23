@@ -283,6 +283,7 @@ export async function directCompletion({
       .getByRole("button", { name: "Approve & Complete Job" })
       .click();
     await dialog.getByRole("heading", { name: "Job completed" }).waitFor();
+    assert.equal(await dialog.getAttribute("data-saved"), "job");
     const after = await logs();
     assert.deepEqual(after.slice(0, before.length), before);
     const submitted = after.find((e) => e.action === "submit").payload;

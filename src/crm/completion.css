@@ -40,6 +40,10 @@
 dialog.completion::backdrop {
   background: #062a20a6;
 }
+/* The calendar underneath still shows the old visit until Done refreshes it. */
+dialog.completion[data-saved]::backdrop {
+  background: #123c32;
+}
 :is(#crm2, .field, .crm) dialog.completion[open],
 :is(#crm2, .field, .crm) .completion form,
 :is(#crm2, .field, .crm) .completion form > fieldset {
