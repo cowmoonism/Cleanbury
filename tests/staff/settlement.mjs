@@ -372,6 +372,23 @@ export async function settlement({ owner, origin, job, password, page }) {
   );
   assert.deepEqual(await fin("quickReceipt", partial), one);
   assert.equal(one.payment, settled.payments[0].id);
+  await page.goto(
+    origin + "/admin/finance?tab=Receipts&customer=" + d.customerId,
+  );
+  await page
+    .getByRole("heading", { name: "Customer financial overview" })
+    .waitFor();
+  await page.getByText("All finances", { exact: true }).first().waitFor();
+  await page
+    .locator("a.record")
+    .filter({ hasText: settled.payments[0].number })
+    .first()
+    .click();
+  await receiptDialog.waitFor();
+  assert.ok(
+    (await receiptDialog.innerText()).includes(settled.payments[0].number),
+  );
+  assert.match(await receiptDialog.innerText(), /Balance at receipt \$140\.00/);
   assert.deepEqual((await fin("detail", saleId)).payments, settled.payments);
   await page.goto(origin + "/admin/finance?new=receipt&item=" + standalone.id);
   await receiptForm

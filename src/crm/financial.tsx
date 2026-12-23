@@ -454,7 +454,14 @@ export function Ledger({
             </div>
             {report.rows.map((r) => (
               <a
-                href={link(r.id) + (r.method ? "#" + r.number : "")}
+                href={
+                  link(r.id) +
+                  (b.tab === "Receipts"
+                    ? "#receipt-number-" + r.number
+                    : r.method
+                      ? "#" + r.number
+                      : "")
+                }
                 className="record"
                 key={r.number}
               >
@@ -1272,7 +1279,8 @@ function CustomerView({
     if (
       auto &&
       receipt &&
-      location.hash === "#receipt-" + receipt.id &&
+      (location.hash === "#receipt-" + receipt.id ||
+        location.hash === "#receipt-number-" + receipt.number) &&
       !dialog.current?.open
     ) {
       opener.current?.focus({ preventScroll: true });
@@ -1289,7 +1297,11 @@ function CustomerView({
         ref={opener}
         onClick={() => dialog.current?.showModal()}
       >
-        {receipt ? "View receipt" : "Customer view"}
+        {receipt
+          ? !auto && d.payments.length > 1
+            ? "View latest receipt · " + receipt.number
+            : "View receipt"
+          : "Customer view"}
       </button>
       <dialog
         ref={dialog}
@@ -1961,10 +1973,21 @@ export function Finance({
                     : actions[action]
                   : catalog
                     ? "Item catalog"
-                    : "Financial overview"}
+                    : customer
+                      ? "Customer financial overview"
+                      : "Financial overview"}
             </h1>
+            {customer && !action && !item && !catalog && (
+              <p>
+                Totals and records for{" "}
+                <a href={"/admin/crm/customers/" + customer}>this customer</a>{" "}
+                only.
+              </p>
+            )}
           </div>
-          {(catalog || action || item) && <a href={home}>All finances</a>}
+          {(catalog || action || item || customer) && (
+            <a href={home}>All finances</a>
+          )}
           {!catalog && !action && !item && (
             <div className="tools">
               {role === "OWNER" && (
