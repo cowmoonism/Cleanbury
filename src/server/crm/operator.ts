@@ -4,9 +4,10 @@ import { deskEnabled } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
 import type { Data } from "../../crm/shared.ts";
 import type { Report, Template } from "../../crm/field.ts";
-import { templates, validateReport } from "./checklist.ts";
+import { sameChecklist, templates, validateReport } from "./checklist.ts";
 import { record } from "./field-log.ts";
 import { check, Conflict, fields, id } from "./mutations.ts";
+import { checkPendingDate, completionEvidence } from "./completion.ts";
 import { siteFields, verified } from "./site.ts";
 
 export const operatorEnabled = () => process.env.OWNER_OPERATOR === "enabled";
@@ -30,7 +31,13 @@ export async function ownerSubmission(
     select: { payload: true },
   });
   const payload = entry?.payload as
-    { operator?: boolean; report: Report; templates: Template[] } | undefined;
+    | {
+        operator?: boolean;
+        report: Report;
+        templates: Template[];
+        dateCorrection?: { reason: string };
+      }
+    | undefined;
   return payload?.operator ? payload : undefined;
 }
 
@@ -40,6 +47,7 @@ export async function ownerWork(
   role: string,
   action: string,
   b: Data,
+  quick?: { input: Data; evidence: object; completedCodes: string[] },
 ) {
   if (!operatorEnabled() || role !== "OWNER") throw Error();
   const submit = action === "submitWork";
@@ -49,7 +57,7 @@ export async function ownerWork(
     correct
       ? "id version reason"
       : submit
-        ? "id version report templates"
+        ? "id version report templates early dateCorrection correctionReason"
         : "id version confirm",
   );
   const v = await tx.visit.findFirstOrThrow({
@@ -57,6 +65,9 @@ export async function ownerWork(
     select: {
       id: true,
       stage: true,
+      start: true,
+      end: true,
+      arrived: true,
       version: true,
       assignments: {
         where: { released: null },
@@ -74,7 +85,10 @@ export async function ownerWork(
           property: {
             select: {
               ...siteFields,
-              customer: { select: { archivedAt: true } },
+              archivedAt: true,
+              customer: {
+                select: { archivedAt: true, phone: true, email: true },
+              },
             },
           },
         },
@@ -91,28 +105,34 @@ export async function ownerWork(
     throw new Conflict("Visit changed. Review the latest report.");
   check(
     !v.job.property.customer.archivedAt &&
+      !v.job.property.archivedAt &&
+      (!quick ||
+        v.job.property.customer.phone ||
+        v.job.property.customer.email) &&
       ["OPEN", "IN_PROGRESS"].includes(v.job.stage) &&
       verified(v.job.property),
     "Review the job and confirm the service address first.",
   );
   let payload: object;
   if (submit) {
-    check(v.stage === "IN_PROGRESS", "Start or resume this visit first.");
+    check(
+      quick || v.stage === "IN_PROGRESS",
+      "Start or resume this visit first.",
+    );
     const previous = v2() ? await ownerSubmission(tx, actor, v.id) : undefined;
     const items = agreedItems(v.job);
     const list =
-      previous?.templates.map((t) => t.code).join() ===
-      items.map((x) => x.serviceCode).join()
-        ? previous!.templates
+      previous && sameChecklist(previous.templates, items)
+        ? previous.templates
         : await templates(tx, items);
     check(
       b.templates === JSON.stringify(list.map((t) => t.version)),
       "Reload the current checklist.",
     );
     const report: Report = JSON.parse(b.report);
-    validateReport(report, list, [], true);
+    validateReport(report, list, [], true, quick?.completedCodes);
     check(
-      report.notes.trim(),
+      quick || report.notes.trim(),
       "Describe the work performed or the reason for a return visit.",
     );
     payload = {
@@ -120,7 +140,15 @@ export async function ownerWork(
       templates: list,
       photos: [],
       operator: true,
-      from: v.stage,
+      ...quick?.evidence,
+      ...(await completionEvidence(
+        tx,
+        v,
+        report,
+        quick?.input ?? b,
+        role,
+        !!quick,
+      )),
     };
   } else {
     if (
@@ -137,6 +165,7 @@ export async function ownerWork(
       !(entry.payload as { operator?: boolean }).operator
     )
       throw Error();
+    if (!correct && !quick) await checkPendingDate(tx, v, entry.payload);
     if (correct) {
       check(
         b.reason && b.reason.length <= 500,
@@ -160,6 +189,9 @@ export async function ownerWork(
       : {
           from: v.stage,
           selfApproval: true,
+          role,
+          approvedAt: new Date().toISOString(),
+          ...(quick ? { mode: "owner-direct" } : {}),
           revision: v.version,
           reason: "Owner explicitly approved own field work.",
         };

@@ -1,4 +1,9 @@
 import { expandedDesk } from "../release.ts";
+import {
+  unfinishedCodes,
+  type Report,
+  type Template,
+} from "../../crm/field.ts";
 import { allowed } from "../../crm/shared.ts";
 import {
   remind,
@@ -11,8 +16,13 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { check, Conflict, fields, id, mutate } from "./mutations.ts";
 import { read } from "./query.ts";
-import { present, writeSchedule } from "./schedule.ts";
-import { v2 } from "./operator.ts";
+import {
+  visitStamp,
+  present,
+  writeSchedule,
+  scheduleAudit,
+} from "./schedule.ts";
+import { operatorEnabled, ownerWork, v2 } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
 import { heldServices } from "../launch.ts";
 import type { Tx } from "../staff/runtime.ts";
@@ -205,6 +215,15 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
       },
     },
   });
+  const amounts = await tx.workAddition.groupBy({
+    by: ["jobId"],
+    where: {
+      jobId: { in: visits.map((v) => v.jobId) },
+      decision: "Approved",
+      withdrawal: null,
+    },
+    _sum: { cents: true },
+  });
   const alerts = personal
     ? []
     : await tx.outboxEvent.findMany({
@@ -263,6 +282,15 @@ async function overview(tx: Tx, actor: string, personal: boolean) {
         end: local(v.end),
         startsAt: +v.start,
         own: v.assignments.some((a) => a.technician.userId === actor),
+        solo:
+          operatorEnabled() &&
+          v.assignments.length === 1 &&
+          v.assignments[0].technician.active &&
+          v.assignments[0].technician.userId === actor,
+        amount: v.job.provisional
+          ? (v.job.provisional as Quote).total +
+            (amounts.find((a) => a.jobId === v.jobId)?._sum.cents || 0)
+          : null,
         team: v.assignments.map((a) => a.technician.name).join(", "),
         issue:
           (v.start < now &&
@@ -306,7 +334,7 @@ async function canReturn(tx: Tx, key: string) {
     key = next;
   }
 }
-async function jobInfo(tx: Tx, key: string) {
+async function jobInfo(tx: Tx, key: string, actor?: string) {
   const j = await tx.job.findUniqueOrThrow({
     where: { id: key },
     select: {
@@ -315,11 +343,23 @@ async function jobInfo(tx: Tx, key: string) {
       stage: true,
       reference: true,
       provisional: true,
-      property: { select: { version: true } },
+      property: { select: { version: true, addressVersion: true } },
       items: { select: { name: true, serviceCode: true } },
       visits: {
         orderBy: { id: "asc" },
-        select: { id: true, start: true, stage: true, version: true },
+        select: {
+          id: true,
+          start: true,
+          end: true,
+          arrived: true,
+          finished: true,
+          stage: true,
+          version: true,
+          assignments: {
+            where: { released: null },
+            select: { technician: { select: { userId: true, active: true } } },
+          },
+        },
       },
     },
   });
@@ -344,11 +384,33 @@ async function jobInfo(tx: Tx, key: string) {
         .filter((v) => v.stage === "COMPLETED")
         .map((v) => ({ visitId: v.id, version: v.version - 1 })),
     },
-    select: { payload: true, visitId: true },
+    select: { payload: true, visitId: true, at: true },
   });
-  const done = reports.flatMap(
-    (e) => (e.payload as { report: { services: string[] } }).report.services,
-  );
+  const closed =
+    j.stage === "COMPLETED"
+      ? await tx.activity.findFirst({
+          where: {
+            entity: "jobs",
+            target: key,
+            action: "COMPLETED",
+            success: true,
+          },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        })
+      : null;
+  const done = reports.flatMap((entry) => {
+    const { report, templates } = entry.payload as unknown as {
+      report: Report;
+      templates?: Template[];
+    };
+    // Preserve closed history. A contradictory older report cannot satisfy
+    // the remaining scope of an open job or a subsequent return visit.
+    if (!["OPEN", "IN_PROGRESS"].includes(j.stage) || !templates)
+      return report.services;
+    const unfinished = unfinishedCodes(templates, report);
+    return report.services.filter((code) => !unfinished.has(code));
+  });
   const items = agreedItems(j);
   const provisional = j.provisional as
     (Quote & { history?: QuoteChange[] }) | null;
@@ -367,17 +429,46 @@ async function jobInfo(tx: Tx, key: string) {
         ? await offers(tx)
         : [],
     completed,
+    completedCodes: [...new Set(done)],
     ...j,
     items,
     provisional,
-    visits: j.visits.map((v) => ({
-      ...v,
-      start: local(v.start),
-      serviceDate: (
-        reports.find((r) => r.visitId === v.id)?.payload as
-          { report?: { serviceDate?: string } } | undefined
-      )?.report?.serviceDate,
-    })),
+    stamp: visitStamp(j.visits, j),
+    closedAt: closed ? local(closed.createdAt) : undefined,
+    visits: j.visits.map(({ assignments, arrived, end, finished, ...v }) => {
+      const submission = reports.find((r) => r.visitId === v.id);
+      const evidence = submission?.payload as
+        | {
+            report?: { serviceDate?: string };
+            dateCorrection?: { reason: string };
+            startRecordedAt?: string;
+            actualStart?: string;
+          }
+        | undefined;
+      const started = evidence?.startRecordedAt ?? evidence?.actualStart;
+      return {
+        ...v,
+        own:
+          operatorEnabled() &&
+          !!actor &&
+          assignments.length === 1 &&
+          assignments[0].technician.active &&
+          assignments[0].technician.userId === actor,
+        start: local(v.start),
+        serviceDate: evidence?.report?.serviceDate,
+        times:
+          v.stage === "COMPLETED"
+            ? {
+                scheduledEnd: local(end),
+                arrival: arrived && local(arrived),
+                start: started && local(new Date(started)),
+                reported: submission && local(submission.at),
+                approved: finished && local(finished),
+                correction: evidence?.dateCorrection?.reason,
+              }
+            : undefined,
+      };
+    }),
     additions,
   };
 }
@@ -412,7 +503,7 @@ async function detail(tx: Tx, actor: string, key: string) {
       name: t.name,
       self: t.userId === actor,
     })),
-    job: job ? await jobInfo(tx, job.id) : null,
+    job: job ? await jobInfo(tx, job.id, actor) : null,
     contacts: contacts.map((c) => ({
       ...c,
       actor: c.actorName || "Author not recorded",
@@ -607,6 +698,153 @@ async function change(
   a: string,
   b: Data,
 ): Promise<Data> {
+  if (a === "complete") {
+    if (!expandedDesk() || !operatorEnabled()) throw Error();
+    fields(
+      b,
+      "id version jobVersion stamp requestKey confirm templates report additions assignment early dateCorrection correctionReason outcome",
+    );
+    check(
+      b.confirm === "yes" &&
+        ["complete", "followup", "parts", "incomplete"].includes(b.outcome),
+      "Confirm your own work and report.",
+    );
+    const v = await tx.visit.findUniqueOrThrow({
+      where: { id: id(b.id) },
+      select: { jobId: true, version: true },
+    });
+    const j = await jobInfo(tx, v.jobId, actor);
+    if (!j.visits.some((s) => s.id === b.id && s.own)) throw Error();
+    if (
+      String(v.version) !== b.version ||
+      j.stamp !== b.stamp ||
+      String(j.revision) !== b.jobVersion
+    )
+      throw new Conflict(
+        "Work, address or schedule changed. Review the job again.",
+      );
+    const quote = j.provisional;
+    check(
+      quote &&
+        !quote.error &&
+        (quote.approved || quote.approval) &&
+        quote.lines.length &&
+        quote.lines.every((l) => l.agreed && !heldServices.includes(l.code)),
+      "Review the approved service scope and pricing first.",
+    );
+    check(
+      !j.additions.some((x) => x.decision === "Proposed"),
+      "Open additional work and record approval or a decline first.",
+    );
+    const approved = j.additions.filter(
+      (x) => x.decision === "Approved" && !x.withdrawal,
+    );
+    const due = approved.filter((x) => !x.performedVisit);
+    const performed: unknown = JSON.parse(b.additions);
+    check(
+      Array.isArray(performed) &&
+        new Set(performed).size === performed.length &&
+        performed.every((x) => due.some((a) => a.id === x)),
+      "Review the current approved additions.",
+    );
+    const otherOpen = j.visits.some(
+      (s) => s.id !== b.id && openStages.includes(s.stage),
+    );
+    const close = b.outcome === "complete" && !otherOpen;
+    check(
+      !close || performed.length === due.length,
+      "Confirm completed additions or schedule a return.",
+    );
+    const evidence = {
+      outcome: b.outcome,
+      performedAdditions: performed,
+      jobRevision: j.revision,
+      originalCents: quote.history?.[0]?.before.total ?? quote.total,
+      agreedCents: quote.total + approved.reduce((n, x) => n + x.cents, 0),
+      scope: quote.lines.map((l) => l.code),
+      additions: approved.map((a) => ({ id: a.id, cents: a.cents })),
+      priceApproval: quote.approved?.at ?? null,
+    };
+    const quick = { input: b, evidence, completedCodes: j.completedCodes };
+    // Keep submit and approve consecutive. Invoice generation looks up the
+    // exact predecessor of an approved visit, even after a correction.
+    const submission = await ownerWork(
+      tx,
+      actor,
+      own,
+      "submitWork",
+      {
+        id: b.id,
+        version: b.version,
+        templates: b.templates,
+        report: b.report,
+      },
+      quick,
+    );
+    const report = JSON.parse(b.report) as import("../../crm/field.ts").Report;
+    if (b.outcome === "complete")
+      check(
+        !report.results.some((x) => x.result === "Not done") &&
+          !report.incomplete.trim() &&
+          (report.services.length > 0 ||
+            performed.length > 0 ||
+            approved.some((a) => a.performedVisit === b.id)),
+        "Choose incomplete work or a return visit for outstanding items.",
+      );
+    for (const addition of performed) {
+      await tx.workAddition.update({
+        where: {
+          id: addition,
+          jobId: j.id,
+          decision: "Approved",
+          performedVisit: null,
+          withdrawal: null,
+        },
+        data: {
+          performedVisit: b.id,
+          performedBy: actor,
+          performedAt: new Date(),
+        },
+      });
+    }
+    const approval = await ownerWork(
+      tx,
+      actor,
+      own,
+      "approveMyWork",
+      { id: b.id, version: String(v.version + 1), confirm: "yes" },
+      quick,
+    );
+    for (const event of [submission, approval])
+      await scheduleAudit(
+        tx,
+        actor,
+        randomUUID(),
+        "jobs",
+        j.id,
+        "visit_status",
+        event.id + " " + event.summary,
+      );
+    if (close) {
+      const updated = await jobInfo(tx, j.id);
+      check(
+        updated.completed.length === updated.items.length,
+        "Review remaining services or schedule a return.",
+      );
+      await change(tx, actor, "close", {
+        id: j.id,
+        version: b.jobVersion,
+        status: "COMPLETED",
+        body: "",
+      });
+    } else {
+      await tx.job.update({
+        where: { id: j.id, revision: j.revision },
+        data: { revision: { increment: 1 } },
+      });
+    }
+    return { id: j.id, visitId: b.id, closed: close ? "yes" : "no" };
+  }
   if (a === "direct") {
     const { customerId, propertyId, price } = await direct(
       tx,
@@ -710,7 +948,7 @@ async function change(
       "Resolve pending extra work first.",
     );
     check(
-      b.reason &&
+      b.reason?.trim() &&
         b.reason.length <= 400 &&
         !restrictedWork(b.reason) &&
         approvalMethods.includes(b.approvalMethod) &&
@@ -789,11 +1027,15 @@ async function change(
         !list.some((t) => t.items.some((i) => i.photo)),
         "The new checklist requires a photo.",
       );
-      await tx.visit.update({
-        where: { id: visit.id, version: visit.version },
-        data: { version: { increment: 1 } },
-      });
     }
+    // Invalidate open checklists on every assigned phone, even before travel.
+    if (accepted)
+      for (const slot of active) {
+        await tx.visit.update({
+          where: { id: slot.id, version: slot.version },
+          data: { version: { increment: 1 } },
+        });
+      }
     const entry = {
       before,
       proposed: partial ? { ...price, scope } : agreed,
@@ -1068,7 +1310,8 @@ async function change(
   if (["propose", "decide", "withdraw", "perform", "close"].includes(a)) {
     fields(
       b,
-      "id requestKey version body amount addition decision evidence status visitId visitVersion",
+      "id requestKey version body amount addition decision evidence status visitId visitVersion" +
+        (a === "close" ? " confirmPartial" : ""),
     );
     const j = await jobInfo(tx, key);
     if (
@@ -1164,7 +1407,7 @@ async function change(
       );
       if (b.status === "COMPLETED" && j.completed.length !== j.items.length) {
         check(
-          b.body && b.body.length <= 500,
+          b.confirmPartial === "yes" && b.body?.trim() && b.body.length <= 500,
           "Record the customer decision on remaining services or schedule a return visit.",
         );
         await note("Remaining services · " + b.body, "jobs");
@@ -1628,7 +1871,7 @@ export async function operations(
       repeat,
     };
   }
-  if (a === "job") return jobInfo(tx, id(b.id));
+  if (a === "job") return jobInfo(tx, id(b.id), actor);
   const key = id(b.requestKey);
   const digest = createHash("sha256")
     .update(

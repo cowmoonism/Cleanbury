@@ -412,7 +412,11 @@ async function feed(
         ? Prisma.empty
         : sql`
     UNION ALL SELECT t.*,'report:'||f."visitId"||':'||f.version,'Office Only','Technician',f.at,f."actorName",f."actorRole",
-      concat_ws(' · ',f.action,nullif(f.payload#>>'{report,notes}',''),nullif(f.payload#>>'{report,problems}',''),
+      concat_ws(' · ',f.action,
+        CASE WHEN f.payload->>'mode' IN ('owner-direct','technician-report') AND f.action='submit'
+        THEN concat('Service date ',f.payload#>>'{report,serviceDate}', ' · ', coalesce(f.payload->>'outcome','Submitted for review'),
+        CASE WHEN jsonb_array_length(f.payload->'skipped')>0 THEN ' · Skipped '||(SELECT string_agg(s,', ') FROM jsonb_array_elements_text(f.payload->'skipped') s) END) END,
+        nullif(f.payload#>>'{report,notes}',''),nullif(f.payload#>>'{report,problems}',''),
         nullif(f.payload#>>'{report,incomplete}',''),f.payload->>'reason',checks.comments,extras.comments)
       FROM targets t JOIN "FieldEntry" f ON f."visitId"=t.visit
       CROSS JOIN LATERAL (
@@ -421,7 +425,7 @@ async function feed(
       CROSS JOIN LATERAL (
         SELECT string_agg(nullif(concat_ws(' · ',x->>'service',x->>'issue',x->>'comment'),''),' · ') AS comments FROM jsonb_array_elements(f.payload#>'{report,suggestions}') x
       ) extras
-      WHERE ${b.mode === "all"} OR concat(f.payload#>>'{report,notes}',f.payload#>>'{report,problems}',f.payload#>>'{report,incomplete}',f.payload->>'reason',checks.comments,extras.comments)<>''
+      WHERE ${b.mode === "all"} OR f.payload->>'mode' IN ('owner-direct','technician-report') OR concat(f.payload#>>'{report,notes}',f.payload#>>'{report,problems}',f.payload#>>'{report,incomplete}',f.payload->>'reason',checks.comments,extras.comments)<>''
     `
     }
     ${

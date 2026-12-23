@@ -1,5 +1,11 @@
 # Actionable tasks
 
+## Operations 2.2.1 candidate
+
+Verify both stale and current partial close forms. Exercise parts outstanding with a contradictory required checklist answer and a subsequent return. Validate visible explanations at submission and pending approval. Preserve old records.
+
+Review [direct completion](DIRECT_COMPLETION.md), restricted migration 29, prior-day jobs, assignment and checklist gates. Rehearse the rollback before any separate release decision. Review the [RC2 handoff](project/AGENT_HANDOFF.md), real-device reach, technician escalation and conflicting historical reports.
+
 ## Equal Owner candidate
 
 Verify both sign-ins and active editing against the restricted grants. Before

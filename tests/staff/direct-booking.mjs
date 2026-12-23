@@ -434,4 +434,7 @@ export async function directBooking({ origin, owner, page, query }) {
     origin,
     offers,
   });
+  await (
+    await import("./completion.mjs")
+  ).directCompletion({ crm, calendar, query, team, page, origin });
 }

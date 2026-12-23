@@ -1,0 +1,262 @@
+#crm2 button.complete-job {
+  background: #126648;
+  color: #fff;
+  border: 1px solid #126648;
+  padding: 11px 15px;
+  min-height: 46px;
+  border-radius: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#crm2 .highlight button.complete-job {
+  flex-shrink: 0;
+  color: #103e32;
+  background: #efffc5;
+}
+#crm2 .past-work > div {
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+:is(#crm2, .field, .crm) dialog.completion {
+  width: min(520px, 100vw - 12px);
+  box-sizing: border-box;
+  margin: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 3vw, 20px);
+  color: #15352e;
+  background: white;
+  border: none;
+  border-radius: 16px;
+  font:
+    16px/1.35 "Segoe UI",
+    Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+dialog.completion::backdrop {
+  background: #062a20a6;
+}
+/* The calendar underneath still shows the old visit until Done refreshes it. */
+dialog.completion[data-saved]::backdrop {
+  background: #123c32;
+}
+:is(#crm2, .field, .crm) dialog.completion[open],
+:is(#crm2, .field, .crm) .completion form,
+:is(#crm2, .field, .crm) .completion form > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+:is(#crm2, .field, .crm) .completion form > fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+:is(#crm2, .field, .crm) dialog.completion h2 {
+  color: #15352e;
+  font-size: 22px;
+  margin: 0;
+}
+:is(#crm2, .field, .crm) dialog.completion :is(a, p, label, .scheduled) {
+  margin: 0;
+  color: #204f40;
+  font-size: 15px;
+}
+:is(#crm2, .field, .crm) dialog.completion a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+}
+:is(#crm2, .field, .crm) dialog.completion label {
+  display: block;
+  font-weight: 600;
+}
+:is(#crm2, .field, .crm) dialog.completion button {
+  padding: 9px 12px;
+  margin: 0;
+  min-height: 44px;
+  background: #126648;
+  color: #fff;
+  border-radius: 9px;
+  font:
+    650 15px/1.25 "Segoe UI",
+    Arial,
+    sans-serif;
+  border: 1px solid #126648;
+  cursor: pointer;
+}
+:is(#crm2, .field, .crm) dialog.completion button.secondary,
+:is(#crm2, .field, .crm)
+  dialog.completion
+  .price-tools:not([data-editing="true"])
+  button {
+  color: #13563e;
+  background: #fff;
+  border-color: #627f71;
+}
+:is(#crm2, .field, .crm)
+  dialog.completion
+  .service-date
+  button[aria-pressed="true"] {
+  background: #e0f3e6;
+  border-color: #126648;
+}
+:is(#crm2, .field, .crm) dialog.completion button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+:is(#crm2, .field, .crm)
+  dialog.completion
+  :is(input:not([type="checkbox"]), textarea, select) {
+  display: block;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font:
+    400 16px/1.3 "Segoe UI",
+    Arial,
+    sans-serif;
+  color: #15352e;
+  background: white;
+  border: 1px solid #627f71;
+  border-radius: 8px;
+  margin-top: 4px;
+  box-sizing: border-box;
+}
+:is(#crm2, .field, .crm) dialog.completion input[type="checkbox"] {
+  width: 23px;
+  height: 23px;
+  min-height: 23px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #126648;
+}
+:is(#crm2, .field, .crm) dialog.completion :focus-visible {
+  outline: 3px solid #387aac;
+  outline-offset: 2px;
+}
+:is(#crm2, .field, .crm) dialog.completion [role="alert"] {
+  background: #ffede4;
+  color: #752715;
+  padding: 10px;
+  border-radius: 9px;
+}
+.completion .service-date,
+.completion .confirm-work > div:last-child,
+.completion .service-date > div,
+.completion .agreed,
+:is(#crm2, .field, .crm) dialog.completion label.check-work {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.completion .service-date {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.completion .service-date label {
+  flex: 1 1 150px;
+}
+.completion .service-date > div {
+  gap: 4px;
+}
+.completion .service-line {
+  padding: 8px 10px;
+  background: #f0f7f1;
+  border-radius: 10px;
+}
+.completion .service-line > div {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+:is(#crm2, .field, .crm) dialog.completion label.check-work {
+  justify-content: flex-start;
+  cursor: pointer;
+  min-height: 44px;
+}
+:is(#crm2, .field, .crm) dialog.completion .service-line > label.check-work {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+}
+.completion .check-work b {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.completion .required-task {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.completion .agreed {
+  font-size: 17px;
+}
+.completion .price-tools:not([data-editing="true"]) {
+  padding: 0;
+}
+.completion .confirm-work {
+  border-top: 1px solid #d6e2dc;
+  padding-top: 9px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: white;
+  font-size: 15px;
+}
+.completion .confirm-work > div:last-child {
+  margin-top: 8px;
+}
+.completion .confirm-work button.approve-work {
+  flex: 1;
+}
+@media (max-width: 390px) {
+  :is(#crm2, .field, .crm) dialog.completion[open],
+  :is(#crm2, .field, .crm) .completion form,
+  :is(#crm2, .field, .crm) .completion form > fieldset {
+    gap: 7px;
+  }
+  :is(#crm2, .field, .crm) dialog.completion .scheduled {
+    font-size: 14px;
+  }
+  :is(#crm2, .field, .crm) dialog.completion .service-date button {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .completion .service-date label {
+    flex-basis: 133px;
+  }
+  :is(#crm2, .field, .crm) dialog.completion .service-date input {
+    padding-inline: 4px;
+  }
+  :is(#crm2, .field, .crm) dialog.completion .confirm-work button {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+}
+@media (min-height: 550px) {
+  :is(#crm2, .field, .crm)
+    dialog.completion:not(
+      :has(
+        input:focus:not([type="checkbox"]),
+        textarea:focus,
+        select:focus,
+        .price-tools[data-editing="true"]
+      )
+    )
+    .confirm-work {
+    position: sticky;
+    bottom: 0;
+  }
+  :is(#crm2, .field, .crm) dialog.completion {
+    scroll-padding-block: 8px 140px;
+  }
+}

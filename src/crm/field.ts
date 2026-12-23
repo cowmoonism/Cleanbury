@@ -31,6 +31,20 @@ export type Report = {
   incomplete: string;
   suggestions: Suggestion[];
 };
+
+// Match the flattened answers against the template saved with this report.
+export function unfinishedCodes(templates: Template[], report: Report) {
+  const unfinished = new Set<string>();
+  let offset = 0;
+  for (const template of templates) {
+    for (const item of template.items) {
+      const answer = report.results[offset++];
+      if (item.required && answer?.result === "Not done")
+        unfinished.add(template.code);
+    }
+  }
+  return unfinished;
+}
 export type Picture = {
   id: string;
   category: string;
@@ -66,6 +80,11 @@ export type Stop = {
   crew: string[];
 };
 export type Sheet = Stop & {
+  workTimes?: {
+    arrivalRecordedAt: string | null;
+    startRecordedAt: string | null;
+  };
+  quick?: boolean;
   ownSubmission: boolean;
   instructions: string;
   customer: string;
@@ -78,7 +97,13 @@ export type Sheet = Stop & {
   revisions: Revision[];
   expires: number;
 };
-export type Board = { visits: Stop[]; notices: string[]; truncated: boolean };
+export type Board = {
+  visits: Stop[];
+  notices: string[];
+  truncated: boolean;
+  total: number;
+  page: number;
+};
 export function emptyReport(templates: Template[]): Report {
   return {
     results: templates.flatMap((t) =>

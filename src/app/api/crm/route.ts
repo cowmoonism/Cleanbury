@@ -62,6 +62,9 @@ async function parse(req: Request) {
         typeof v === "string" &&
         v.length <=
           ((body.area === "operations" &&
+            body.action === "complete" &&
+            key === "report") ||
+          (body.area === "operations" &&
             body.action === "book" &&
             key === "reminders") ||
           (body.area === "finance" && key === "lines")
@@ -289,7 +292,8 @@ export async function POST(req: Request) {
           };
         }
         if (!allowed(role, area)) throw Error();
-        if (action === "read") return read(tx, role, area, data);
+        if (action === "read")
+          return read(tx, role, area, data, session.user.id);
         if (area === "notifications") {
           if (action !== "retry" || role !== "OWNER") throw Error();
           return { id: await retry(tx, session.user.id, data, correlation) };

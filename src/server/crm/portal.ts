@@ -25,8 +25,23 @@ import {
 import { check, fields, id } from "./mutations.ts";
 import { Conflict, leadsTeam } from "./schedule.ts";
 import { record } from "./field-log.ts";
-import { templates, validateItems, validateReport } from "./checklist.ts";
-import { storage, type Upload } from "./field-storage.ts";
+import {
+  sameChecklist,
+  templates,
+  validateItems,
+  validateReport,
+} from "./checklist.ts";
+import type { Upload } from "./field-storage.ts";
+import {
+  directStages,
+  completionEvidence,
+  technicianScope,
+  checkPendingDate,
+  workTimes,
+} from "./completion.ts";
+import { expandedDesk } from "../release.ts";
+import { v2 } from "./operator.ts";
+import { siteFields, verified } from "./site.ts";
 const signingKey = randomBytes(32).toString("hex");
 function allow(ok: unknown): asserts ok {
   if (!ok) throw Error();
@@ -100,6 +115,7 @@ export async function portal(
   upload?: Upload,
 ) {
   const field = role === "TECHNICIAN";
+  const quick = field && v2() && expandedDesk();
   const manage = leadsTeam(role);
   allow(field || manage);
   const mine = { active: true, userId: actor };
@@ -121,7 +137,9 @@ export async function portal(
     return { saved: true };
   }
   if (action === "board") {
-    fields(b, "day mode");
+    fields(b, "day mode page");
+    const page = Number(b.page || 1);
+    check(Number.isInteger(page) && page > 0 && page <= 10000);
     const day = b.day || today();
     check(
       validDay(day) &&
@@ -129,46 +147,56 @@ export async function portal(
     );
     const { start, end } = period(day, b.mode);
     const home = b.mode === "home";
-    const rows = await tx.visit.findMany({
-      where: {
-        ...scope,
-        ...(b.mode === "queue"
-          ? { stage: "SUBMITTED" }
-          : home
-            ? {
-                OR: [
-                  {
-                    start: {
-                      gte: instant(today(), "00:00")!,
-                      lt: instant(add(today(), 31), "00:00")!,
-                    },
+    const where = {
+      ...scope,
+      ...(b.mode === "queue"
+        ? { stage: "SUBMITTED" }
+        : home
+          ? {
+              OR: [
+                {
+                  start: {
+                    gte: instant(today(), "00:00")!,
+                    lt: instant(add(today(), 31), "00:00")!,
                   },
-                  {
-                    stage: {
-                      in: [
-                        "EN_ROUTE",
-                        "ARRIVED",
-                        "IN_PROGRESS",
-                        "PAUSED",
-                        "SUBMITTED",
-                      ],
-                    },
-                  },
-                  {
-                    stage: "COMPLETED",
-                    finished: { gte: instant(add(today(), -14), "00:00")! },
-                  },
-                ],
-              }
-            : {
-                start: {
-                  gte: instant(start, "00:00")!,
-                  lt: instant(end, "00:00")!,
                 },
-              }),
-      },
+                {
+                  stage: {
+                    in: [
+                      "EN_ROUTE",
+                      "ARRIVED",
+                      "IN_PROGRESS",
+                      "PAUSED",
+                      "SUBMITTED",
+                    ],
+                  },
+                },
+                ...(quick
+                  ? [
+                      {
+                        start: { lt: instant(today(), "00:00")! },
+                        stage: { in: ["SCHEDULED", "CONFIRMED"] },
+                      },
+                    ]
+                  : []),
+                {
+                  stage: "COMPLETED",
+                  finished: { gte: instant(add(today(), -14), "00:00")! },
+                },
+              ],
+            }
+          : {
+              start: {
+                gte: instant(start, "00:00")!,
+                lt: instant(end, "00:00")!,
+              },
+            }),
+    };
+    const rows = await tx.visit.findMany({
+      where,
       select: shape,
       orderBy: [{ start: "asc" }, { id: "asc" }],
+      skip: (page - 1) * 250,
       take: 251,
     });
     const notices: string[] = [];
@@ -211,6 +239,11 @@ export async function portal(
     }
     return {
       visits: rows.slice(0, 250).map((r) => summary(r, field)),
+      page,
+      total:
+        page > 1 || rows.length > 250
+          ? await tx.visit.count({ where })
+          : rows.length,
       truncated: rows.length > 250,
       notices,
     } satisfies Board;
@@ -220,6 +253,7 @@ export async function portal(
     where: { id: visitId, ...scope },
     select: {
       ...shape,
+      jobId: true,
       instructions: true,
       arrived: true,
       finished: true,
@@ -230,6 +264,8 @@ export async function portal(
           property: {
             select: {
               ...shape.job.select.property.select,
+              ...siteFields,
+              archivedAt: true,
               customer: {
                 select: {
                   firstName: true,
@@ -252,9 +288,14 @@ export async function portal(
   if (action === "preflight") {
     allow(
       field &&
-        ["CONFIRMED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "PAUSED"].includes(
-          visit.stage,
-        ),
+        [
+          ...(quick ? ["SCHEDULED"] : []),
+          "CONFIRMED",
+          "EN_ROUTE",
+          "ARRIVED",
+          "IN_PROGRESS",
+          "PAUSED",
+        ].includes(visit.stage),
     );
     return { ready: true };
   }
@@ -265,6 +306,7 @@ export async function portal(
         Number(b.expires) > Date.now() &&
         ticket(id(b.photo), Number(b.expires)) === b.ticket,
     );
+    const { storage } = await import("./field-storage.ts");
     return storage.get(tx, visitId, b.photo);
   }
 
@@ -272,10 +314,18 @@ export async function portal(
     where: { visitId },
     orderBy: { version: "asc" },
   });
-  const pinned = entries.find((e) => ["draft", "submit"].includes(e.action));
-  const list = pinned
-    ? (pinned.payload as unknown as { templates: Template[] }).templates
-    : await templates(tx, agreedItems(visit.job));
+  const latest = entries.findLast((e) =>
+    ["draft", "submit"].includes(e.action),
+  );
+  const pinned = (
+    latest?.payload as unknown as { templates: Template[] } | undefined
+  )?.templates;
+  const scopeItems = agreedItems(visit.job);
+  const sameScope = pinned && sameChecklist(pinned, scopeItems);
+  // Historical reports retain their exact templates. Never carry checks to different work.
+  const retain = sameScope || closed || visit.stage === "SUBMITTED";
+  const previous = retain ? latest : undefined;
+  const list = retain && pinned ? pinned : await templates(tx, scopeItems);
   const photos = canRead
     ? await tx.fieldPhoto.findMany({
         where: { visitId },
@@ -283,9 +333,7 @@ export async function portal(
         orderBy: { at: "asc" },
       })
     : [];
-  const previous = entries.findLast((e) =>
-    ["draft", "submit"].includes(e.action),
-  );
+
   const readReport = (e: (typeof entries)[number]) =>
     (e.payload as unknown as { report: Report }).report;
   const reason = (e: (typeof entries)[number]) =>
@@ -323,6 +371,8 @@ export async function portal(
     const c = visit.job.property.customer;
     return {
       ...summary(visit, field),
+      workTimes: canRead && field ? await workTimes(tx, visit) : undefined,
+      quick,
       ownSubmission: previous?.action === "submit" && previous.actor === actor,
       expires,
       photos: pics,
@@ -358,7 +408,12 @@ export async function portal(
   fields(
     b,
     "id version requestKey" +
-      (isReport ? " report templateVersions" : isReview ? " reason" : ""),
+      (isReport
+        ? " report templateVersions" +
+          (action === "submit" ? (quick ? " assignment early" : " early") : "")
+        : isReview
+          ? " reason"
+          : ""),
   );
   const key = id(b.requestKey);
   const digest = createHash("sha256")
@@ -377,8 +432,13 @@ export async function portal(
     !visit.job.property.customer.archivedAt &&
       ["OPEN", "IN_PROGRESS"].includes(visit.job.stage),
   );
+  const direct =
+    quick &&
+    directStages.includes(visit.stage) &&
+    visit.stage !== "IN_PROGRESS";
   let stage = visit.stage;
   let payload: object = {};
+  let agreed: ReturnType<typeof technicianScope> | undefined;
   if (isReview) {
     allow(
       stage === "SUBMITTED" &&
@@ -389,10 +449,16 @@ export async function portal(
       b.reason.length <= 500 && (action === "approve" || b.reason.trim()),
       "Explain the requested changes or rejection.",
     );
+    if (action === "approve")
+      await checkPendingDate(tx, visit, previous.payload);
     stage = action === "approve" ? "COMPLETED" : "IN_PROGRESS";
     payload = { reason: b.reason, revision: previous.version };
   } else if (isReport) {
-    allow(stage === "IN_PROGRESS" || stage === "PAUSED");
+    allow(
+      stage === "IN_PROGRESS" ||
+        stage === "PAUSED" ||
+        (direct && action === "submit"),
+    );
     fresh(JSON.stringify(list.map((t) => t.version)) === b.templateVersions);
     const report = JSON.parse(b.report);
     validateReport(
@@ -402,18 +468,75 @@ export async function portal(
       action === "submit",
     );
     if (action === "submit") {
-      check(stage === "IN_PROGRESS", "Resume work before submitting.");
+      check(
+        direct || stage === "IN_PROGRESS",
+        "Resume work before submitting.",
+      );
+      if (quick) {
+        const p = visit.job.property;
+        check(
+          !p.archivedAt &&
+            verified(p) &&
+            (p.customer.phone || p.customer.email),
+          "Check the address and contact before submitting.",
+        );
+        check(
+          agreedItems(visit.job)
+            .map((x) => x.serviceCode)
+            .sort()
+            .join() ===
+            list
+              .map((x) => x.code)
+              .sort()
+              .join(),
+          "Review the updated services and checklist.",
+        );
+        agreed = technicianScope(
+          visitId,
+          (visit.job.provisional as { total?: number } | null)?.total,
+          await tx.workAddition.findMany({
+            where: {
+              jobId: visit.jobId,
+              decision: { in: ["Proposed", "Approved"] },
+            },
+            select: {
+              id: true,
+              decision: true,
+              withdrawal: true,
+              performedVisit: true,
+              cents: true,
+            },
+          }),
+        );
+      }
       stage = "SUBMITTED";
     }
-    payload = { report, templates: list, photos: photos.map((p) => p.id) };
+    payload = {
+      report,
+      templates: list,
+      photos: photos.map((p) => p.id),
+      ...(action === "submit"
+        ? {
+            ...(await completionEvidence(tx, visit, report, b, role)),
+            ...(quick ? { scope: list.map((t) => t.code) } : {}),
+            ...agreed,
+          }
+        : {}),
+    };
   } else {
     allow(
       upload &&
-        ["CONFIRMED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "PAUSED"].includes(
-          stage,
-        ),
+        [
+          ...(quick ? ["SCHEDULED"] : []),
+          "CONFIRMED",
+          "EN_ROUTE",
+          "ARRIVED",
+          "IN_PROGRESS",
+          "PAUSED",
+        ].includes(stage),
     );
     check(photos.length < 20, "The limit is 20 photos per visit.");
+    const { storage } = await import("./field-storage.ts");
     const photo = await storage.put(tx, visitId, actor, upload);
     payload = { photo: photo.id, category: upload.category };
   }

@@ -2,6 +2,7 @@ import { allowed, readable, type View } from "./shared.ts";
 import type { Summary } from "./notes.ts";
 import { eastern, visitPath } from "./timeline.tsx";
 import { useFinance } from "./release.tsx";
+import { CompleteJob, canComplete } from "./completion.tsx";
 
 const dispatch = "/admin/crm/dispatch?";
 type RelatedRecord = NonNullable<View["related"]>[number];
@@ -181,6 +182,19 @@ export function Profile({
       </small>
       <p>{[f.phone, f.email].filter(Boolean).join(" · ")}</p>
       <Appointment s={s} />
+      {active &&
+        booking &&
+        view.visits
+          ?.filter((v) => v.own && v.jobId && canComplete(v.stage))
+          .map((v) => (
+            <div key={v.id} className="cb-actions">
+              <CompleteJob id={v.id} />
+              <a href={visitPath(v.id, v.start)}>
+                {jobs.find((j) => j.id === v.jobId)?.service} ·{" "}
+                {eastern(v.start)} · {v.address}
+              </a>
+            </div>
+          ))}
       <div className="cb-contact">
         {f.phone && (
           <>

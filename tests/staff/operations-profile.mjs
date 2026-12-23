@@ -148,6 +148,11 @@ export async function operationsDay({
     await sel.selectOption("Done");
   const actual = add(today(), -1);
   await dialog.locator('[name="serviceDate"]').fill(actual);
+  await dialog.locator('[name="early"]').check();
+  await dialog.locator('[name="dateCorrection"]').check();
+  await dialog
+    .locator('[name="correctionReason"]')
+    .fill("Owner accidentally recorded the prior visit's times today");
   await dialog
     .locator('[name="notes"]')
     .fill("Synthetic prior-day service. Report filed today.");
@@ -167,6 +172,8 @@ export async function operationsDay({
   );
   assert.equal(summary.summaries[0].address, "");
   assert.equal((await job()).visits[0].serviceDate, actual);
+  assert.match((await job()).visits[0].times.correction, /accidentally/);
+  assert.ok((await job()).visits[0].times.start);
   assert.equal((await job()).stage, "COMPLETED");
   console.log(
     "PASS hosted operations-only approval, addition, report, separate close and actual day independent of submission",

@@ -1,5 +1,9 @@
 # Technical debt register
 
+## Operations 2.2.1 candidate
+
+Older open reports can list a service despite an unfinished required item. Use the original checklist when assessing remaining work. The office must resolve ambiguous history without rewriting the original report or price. The previous device exception covered 2.2.0 only. Obtain a new decision for real keyboards, rotation and safe areas.
+
 ## TD-016 · Equal Owner follow-up
 
 The owner approved equal CRM authority for a second person. Isolated link
@@ -229,3 +233,5 @@ TD-043 is addressed in the dependent candidate only. Confirm the migration and a
 
 - TD-045 P1 before financial activation or binary rollback with changed jobs. Historical JobLine rows remain at booking. Reconcile the latest approved scope and separate extras before any future document issuance. Freeze changes on incompatible versions. No payment or invoice activation in this release.
 - TD-046 P2. Review JSON history growth and response size with actual revision counts. Keep every approved and declined snapshot. Do not truncate history to save space.
+
+- TD-051 P2. Direct completion separates registration from actual work. Before duration reporting, filter missing starts and finishes, check historic payload versions and validate Eastern dates. Never infer labor from scheduled time. Check date-specific retrieval and truncation at 250. Retain approved history and review conflicting older reports individually. Never silently rewrite a prior timestamp.

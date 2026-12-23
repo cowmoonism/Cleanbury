@@ -1,5 +1,5 @@
 import type { Item, Report, Template } from "../../crm/field.ts";
-import { answers } from "../../crm/field.ts";
+import { answers, unfinishedCodes } from "../../crm/field.ts";
 import { today, validDay } from "../../crm/time.ts";
 import { check } from "./mutations.ts";
 import { noteText } from "./note-text.ts";
@@ -47,6 +47,19 @@ const initial: Record<string, [string, string, string]> = {
     "Document the dryer vent service",
   ],
 };
+// The agreed name includes the quantity. A correction can reuse its checks
+// only when every service and its quantity still match in the same order.
+export function sameChecklist(
+  list: Template[],
+  scope: { serviceCode: string; name: string }[],
+) {
+  return (
+    list.length === scope.length &&
+    list.every(
+      (t, i) => t.code === scope[i].serviceCode && t.name === scope[i].name,
+    )
+  );
+}
 export async function templates(
   tx: Tx,
   lines?: { serviceCode: string; name: string }[],
@@ -114,6 +127,7 @@ export function validateReport(
   templates: Template[],
   pictures: string[],
   final: boolean,
+  previous: string[] = [],
 ) {
   exact(
     r,
@@ -141,7 +155,12 @@ export function validateReport(
       new Set(r.services).size === r.services.length &&
       r.services.every((c) => templates.some((t) => t.code === c)),
   );
-  if (final && r.services.length < templates.length)
+  if (
+    final &&
+    templates.some(
+      (t) => !previous.includes(t.code) && !r.services.includes(t.code),
+    )
+  )
     check(r.incomplete.trim(), "Explain any unfinished services.");
   const owned = (value: string) =>
     check(
@@ -162,6 +181,13 @@ export function validateReport(
     if (a.result === "Not done")
       check(r.incomplete.trim(), "Record the reason for unfinished work.");
     if (list[n].photo) check(a.photo, "Attach the requested photo.");
+  }
+  if (final) {
+    const unfinished = unfinishedCodes(templates, r);
+    check(
+      !r.services.some((code) => unfinished.has(code)),
+      "Uncheck services with required items marked Not done. Record what remains and arrange a return.",
+    );
   }
   check(Array.isArray(r.suggestions) && r.suggestions.length <= 8);
   for (const s of r.suggestions) {

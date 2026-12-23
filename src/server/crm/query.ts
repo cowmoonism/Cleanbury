@@ -187,6 +187,7 @@ export async function read(
   role: string,
   area: Area,
   b: Data,
+  actor?: string,
 ): Promise<View> {
   fields(b, "q filter page id options");
   const title = labels[area];
@@ -319,7 +320,7 @@ export async function read(
     }
     return v;
   }
-  if (b.id) return detail(tx, role, area, id(b.id));
+  if (b.id) return detail(tx, role, area, id(b.id), actor);
   const page = Number(b.page || 1);
   check(
     Number.isSafeInteger(page) &&
@@ -533,6 +534,7 @@ async function detail(
   role: string,
   area: Entity,
   key: string,
+  actor?: string,
 ): Promise<View> {
   const related: NonNullable<View["related"]> = [];
   const v: View = { title: "", related };
@@ -815,6 +817,12 @@ async function detail(
               start: true,
               stage: true,
               closedSite: true,
+              assignments: {
+                where: { released: null },
+                select: {
+                  technician: { select: { userId: true, active: true } },
+                },
+              },
               version: true,
               entries: {
                 where: { action: "submit" },
@@ -828,6 +836,12 @@ async function detail(
           })
         ).map((a) => ({
           id: a.id,
+          own:
+            role === "OWNER" &&
+            !!actor &&
+            a.assignments.length === 1 &&
+            a.assignments[0].technician.active &&
+            a.assignments[0].technician.userId === actor,
           start: a.start.toISOString(),
           stage: a.stage,
           serviceDate:

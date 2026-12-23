@@ -319,12 +319,36 @@ export async function fieldSuite({
     await page.getByLabel("Technician comments").inputValue(),
     "Synthetic visit complete.",
   );
+  // Today's recorded arrival and start must prevent an earlier service day,
+  // even after a saved draft or an attempted Owner-only override.
+  const priorDraft = await detail();
+  assert.equal(priorDraft.report.serviceDate, add(today(), -1));
+  for (const extra of [
+    {},
+    { dateCorrection: "yes", correctionReason: "Not authorized" },
+  ]) {
+    await act(
+      tech,
+      "submit",
+      {
+        ...data,
+        version: String(priorDraft.version),
+        requestKey: randomUUID(),
+        report: JSON.stringify(priorDraft.report),
+        early: "yes",
+        ...extra,
+      },
+      400,
+    );
+  }
+  assert.equal((await detail()).version, priorDraft.version);
+  await page.getByLabel("Actual service date").fill(today());
   await btn(page, "Submit Report");
   await page.getByText("Report submitted for review").waitFor();
   await page.getByText("Awaiting Approval").waitFor();
   const submitted = await detail();
   assert.equal(submitted.stage, "SUBMITTED");
-  assert.equal(submitted.report.serviceDate, add(today(), -1));
+  assert.equal(submitted.report.serviceDate, today());
   const review = {
     id,
     version: String(submitted.version),
@@ -343,6 +367,7 @@ export async function fieldSuite({
     const d = await detail();
     return act(tech, "submit", {
       ...data,
+      early: "yes",
       requestKey: randomUUID(),
       version: String(d.version),
       report: JSON.stringify({ ...d.report, notes: "Revised." }),

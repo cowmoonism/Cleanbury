@@ -1,8 +1,10 @@
+import { expandedDesk } from "../release.ts";
 import { agreedItems } from "../../crm/operations.ts";
 import "server-only";
 import { operatorEnabled, v2, ownerSubmission } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
-import { templates } from "./checklist.ts";
+import { sameChecklist, templates } from "./checklist.ts";
+import { workTimes } from "./completion.ts";
 import { serviceFilter } from "../launch.ts";
 import {
   openStages,
@@ -365,13 +367,15 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
   const reuse =
     submitted &&
     visit &&
-    submitted.templates.map((t) => t.code).join() ===
-      agreedItems(visit.job)
-        .map((x) => x.serviceCode)
-        .join();
+    sameChecklist(submitted.templates, agreedItems(visit.job));
   const list = reuse
     ? submitted.templates
-    : own && visit.stage === "IN_PROGRESS"
+    : own &&
+        (visit.stage === "IN_PROGRESS" ||
+          (v2() &&
+            ["SCHEDULED", "CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(
+              visit.stage,
+            )))
       ? await templates(tx, agreedItems(visit.job))
       : [];
   return {
@@ -404,6 +408,12 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           : null
         : null,
     checklist: list,
+    workTimes: own && visit ? await workTimes(tx, visit) : undefined,
+    correctionReason:
+      own && visit && visit.stage === "SUBMITTED"
+        ? submitted?.dateCorrection?.reason
+        : undefined,
+    quick: v2() && expandedDesk(),
     report:
       visit && visit.stage === "SUBMITTED" ? (submitted?.report ?? null) : null,
     operator,

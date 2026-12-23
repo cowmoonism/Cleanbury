@@ -1,5 +1,7 @@
 # Development roadmap
 
+Candidate 2.2.1 simplifies field completion independently of financial tests. The release review covers date reconciliation, in-person approval, outstanding checklist work and explicit partial closure. Keep the released scope unchanged until the protected cutover is verified.
+
 Next candidate · two independent Owner accounts sharing Operations access,
 with separate factors, session controls and assignment checks. Expanded
 staff management remains a separate decision.

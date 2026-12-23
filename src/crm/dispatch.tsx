@@ -22,6 +22,8 @@ import { OrderChanges } from "./order.tsx";
 import { Booking, type Result } from "./booking.tsx";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
 import { Pins } from "./timeline.tsx";
+import { CompleteJob, canComplete } from "./completion.tsx";
+import { ReportDate, dateEvidence } from "./service-date.tsx";
 import { useConnectionNotice } from "./unsaved.ts";
 import { ReminderPanel } from "./reminder-panel.tsx";
 type Tech = Board["team"][number];
@@ -37,6 +39,8 @@ type Edit = {
   checklist?: Board["checklist"];
   report?: Board["report"];
   correction?: Board["correction"];
+  workTimes?: Board["workTimes"];
+  correctionReason?: string;
   status?: string;
 };
 const modes = {
@@ -187,7 +191,7 @@ export function Dispatch({
           if (!revision && initialVisit.current && query.day === initialDay) {
             initialVisit.current = "";
             const found = r.visits.find((a) => a.id === selected);
-            if (found) void inspect(found);
+            if (found) void inspect(found, window.location.hash);
           }
         }
       })
@@ -220,7 +224,8 @@ export function Dispatch({
     const visit = edit.visit;
     let live = true;
     async function verify() {
-      if (document.hidden) return;
+      if (document.hidden || dialog.current?.querySelector(".completion[open]"))
+        return;
       try {
         const next = await readVisit(visit.id);
         if (!live || next.visit?.version === visit.version) return;
@@ -274,12 +279,30 @@ export function Dispatch({
     setNotice("");
     setEdit(x);
   }
-  async function inspect(v: Visit) {
+  async function inspect(v: Visit, action = "") {
     if (field) return open({ kind: "Visit details", visit: v });
     const request = ++reading.current;
     try {
       const next = await readVisit(v.id);
-      if (request === reading.current) open(next);
+      if (request !== reading.current) return;
+      const current = next.visit;
+      if (
+        current &&
+        modern &&
+        !restricted &&
+        action === "#reschedule" &&
+        ["SCHEDULED", "CONFIRMED"].includes(current.stage)
+      )
+        open({ kind: "Reschedule", visit: current });
+      else if (
+        current &&
+        modern &&
+        !restricted &&
+        action === "#no-show" &&
+        nextStages[current.stage].includes("NO_SHOW")
+      )
+        open({ kind: "Change status", visit: current, status: "NO_SHOW" });
+      else open(next);
     } catch {
       if (request === reading.current)
         setError("Could not open this visit. Refresh the schedule.");
@@ -294,6 +317,8 @@ export function Dispatch({
       checklist: details.checklist,
       report: details.report,
       correction: details.correction,
+      workTimes: details.workTimes,
+      correctionReason: details.correctionReason,
     };
   }
   function close() {
@@ -406,6 +431,14 @@ export function Dispatch({
   const t = edit?.tech,
     v = edit?.visit,
     j = edit?.job;
+  const quick =
+    !!data?.quick && !!v && (field || (modern && v.own && !restricted));
+  const showTransition = (s: string) =>
+    quick ||
+    !v ||
+    !fieldSteps.includes(s) ||
+    (v.stage !== "SCHEDULED" &&
+      !(s === "IN_PROGRESS" && ["CONFIRMED", "EN_ROUTE"].includes(v.stage)));
   const version =
     t || v
       ? { id: (t || v)!.id, version: String((t || v)!.version) }
@@ -1180,17 +1213,42 @@ export function Dispatch({
                     <br />
                     {v.contact}
                   </p>
+                  {quick &&
+                    canComplete(v.stage) &&
+                    (field || v.canCloseJob) && (
+                      <CompleteJob
+                        id={v.id}
+                        technician={field}
+                        disabled={busy}
+                        ready={() => {
+                          if (
+                            !hasChanges() &&
+                            !dialog.current?.querySelector(
+                              '.price-tools[data-editing="true"]',
+                            )
+                          )
+                            return true;
+                          setError(
+                            "Save or cancel your edits before opening Complete Job.",
+                          );
+                          return false;
+                        }}
+                      />
+                    )}
                   {modern && v.stage === "SCHEDULED" && (
                     <p>
-                      Appointment awaiting confirmation. This appointment must
-                      be confirmed before work can begin.{" "}
+                      Appointment awaiting confirmation.{" "}
+                      {quick
+                        ? "Confirm your assignment when recording work."
+                        : "Confirm the appointment before work begins."}{" "}
                       {field
                         ? "Contact your dispatcher."
                         : !v.crew.length
                           ? "Assign a crew first."
                           : !v.confirmed
                             ? "Confirm the service address first."
-                            : v.day + " " + v.time <= local(new Date())
+                            : !quick &&
+                                v.day + " " + v.time <= local(new Date())
                               ? "Reschedule for a future time first."
                               : ""}
                     </p>
@@ -1235,6 +1293,7 @@ export function Dispatch({
                         </button>
                       )}
                       {nextStages[v.stage]
+                        .filter(showTransition)
                         .filter(
                           (s) =>
                             !["CANCELLED", "NO_SHOW", "CONFIRMED"].includes(s),
@@ -1244,6 +1303,7 @@ export function Dispatch({
                             disabled={busy}
                             key={s}
                             className={
+                              quick ||
                               s === "PAUSED" ||
                               (v.stage === "CONFIRMED" && s === "ARRIVED")
                                 ? "plain"
@@ -1295,9 +1355,13 @@ export function Dispatch({
                   {modern &&
                     v.own &&
                     role === "OWNER" &&
-                    ["IN_PROGRESS", "PAUSED", "ARRIVED", "CONFIRMED"].includes(
-                      v.stage,
-                    ) && (
+                    [
+                      "IN_PROGRESS",
+                      "PAUSED",
+                      "ARRIVED",
+                      "CONFIRMED",
+                      ...(quick ? ["EN_ROUTE", "SCHEDULED"] : []),
+                    ].includes(v.stage) && (
                       <OrderChanges
                         key={v.id + v.version}
                         jobId={v.jobId}
@@ -1360,8 +1424,14 @@ export function Dispatch({
                     )}
                   <p>{v.notes}</p>
                   {v.preference && <p>Customer preference · {v.preference}</p>}
-                  {v.arrived && <p>Arrived {v.arrived} ET</p>}
-                  {v.finished && <p>Completed {v.finished} ET</p>}
+                  {v.arrived && <p>Arrival recorded {v.arrived} ET</p>}
+                  {edit.workTimes?.startRecordedAt && (
+                    <p>
+                      Work start recorded{" "}
+                      {local(new Date(edit.workTimes.startRecordedAt))} ET
+                    </p>
+                  )}
+                  {v.finished && <p>Completion recorded {v.finished} ET</p>}
                   {v.cancelled && (
                     <p>
                       {v.cancelled} ET · {v.reason}
@@ -1425,6 +1495,7 @@ export function Dispatch({
                         };
                         void save("submitWork", {
                           ...version,
+                          ...dateEvidence(f),
                           templates: JSON.stringify(list.map((t) => t.version)),
                           report: JSON.stringify(report),
                         });
@@ -1484,16 +1555,11 @@ export function Dispatch({
                             </label>
                           </fieldset>
                         ))}
-                      <label>
-                        Actual service date (Eastern time)
-                        <input
-                          name="serviceDate"
-                          type="date"
-                          required
-                          max={today()}
-                          defaultValue={edit.correction?.serviceDate}
-                        />
-                      </label>
+                      <ReportDate
+                        start={v.day + " " + v.time}
+                        day={edit.correction?.serviceDate}
+                        workTimes={edit.workTimes}
+                      />
                       <label>
                         Work performed
                         <textarea
@@ -1575,6 +1641,12 @@ export function Dispatch({
                         Actual service date ·{" "}
                         {edit.report.serviceDate || "Not recorded"}
                       </p>
+                      {edit.correctionReason && (
+                        <p>
+                          Time correction · {edit.correctionReason}. Actual
+                          start and finish unknown.
+                        </p>
+                      )}
                       <p>{edit.report.notes}</p>
                       <p>{edit.report.problems}</p>
                       {edit.report.suggestions.map((r, i) => (
@@ -1663,6 +1735,7 @@ export function Dispatch({
                         </a>
                       )}
                     {nextStages[v.stage]
+                      .filter(showTransition)
                       .filter((s) => !modern || s !== "CONFIRMED")
                       .filter(
                         (s) =>
@@ -1678,11 +1751,19 @@ export function Dispatch({
                             open({ kind: "Change status", visit: v, status: s })
                           }
                         >
-                          {s === "IN_PROGRESS" && v.own && v.stage === "ARRIVED"
-                            ? "Start Visit"
-                            : s === "CANCELLED"
-                              ? "Cancel visit"
-                              : pretty(s)}
+                          {quick && s === "EN_ROUTE"
+                            ? "On My Way"
+                            : quick &&
+                                s === "IN_PROGRESS" &&
+                                v.stage !== "PAUSED"
+                              ? "Start Work"
+                              : s === "IN_PROGRESS" &&
+                                  v.own &&
+                                  v.stage === "ARRIVED"
+                                ? "Start Visit"
+                                : s === "CANCELLED"
+                                  ? "Cancel visit"
+                                  : pretty(s)}
                         </button>
                       ))}
                   </div>
@@ -1716,6 +1797,19 @@ export function Dispatch({
                         This visit is scheduled for {v.time} ET. Confirm the
                         customer is ready for an early start.
                       </p>
+                    )}
+                  {v?.stage === "SCHEDULED" &&
+                    fieldSteps.includes(edit.status!) && (
+                      <label className="crew">
+                        <input
+                          type="checkbox"
+                          name="assignment"
+                          value="yes"
+                          required
+                        />
+                        I confirm this is my assignment. The appointment is
+                        still marked scheduled.
+                      </label>
                     )}
                   {["CANCELLED", "NO_SHOW"].includes(edit.status!) && (
                     <label>

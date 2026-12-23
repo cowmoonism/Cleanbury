@@ -1,5 +1,6 @@
 "use client";
 import { Pins } from "./timeline.tsx";
+import { CompleteJob, canComplete } from "./completion.tsx";
 import { ReminderPanel, ConversionReminders } from "./reminder-panel.tsx";
 import { useReminders } from "./release.tsx";
 import type { Decision } from "./reminders.ts";
@@ -245,6 +246,7 @@ function useRecord<T>(action: string, id = "") {
       if (
         action === "overview" &&
         live &&
+        !document.querySelector("dialog[open]") &&
         document.visibilityState === "visible"
       )
         read();
@@ -463,6 +465,16 @@ export function Home({
   const next = planned.find((v) => v.startsAt > now);
   const review = ordered.find((v) => v.stage === "SUBMITTED");
   const featured = current || due || next || review;
+  const overdue = ordered.filter(
+    (v) =>
+      v.start.slice(0, 10) < date &&
+      (canComplete(v.stage) || v.stage === "PAUSED"),
+  );
+  const past = day ? overdue.filter((v) => !mine.includes(v)) : overdue;
+  const eligible = (v: (typeof visits)[number]) =>
+    !restricted && v.solo && canComplete(v.stage);
+  const complete = (v: (typeof visits)[number]) =>
+    eligible(v) && <CompleteJob id={v.id} />;
   const calls = (o?.calls || []).map((c) => ({
     ...c,
     today: local(new Date(c.dueAt)).startsWith(date),
@@ -594,7 +606,39 @@ export function Home({
             <a href={featured ? dispatch(featured) : root + "dispatch"}>
               {featured ? "Open visit" : "View calendar"} →
             </a>
+            {!day &&
+              featured &&
+              !overdue.includes(featured) &&
+              featured.start.startsWith(date) &&
+              complete(featured)}
           </div>
+          {!restricted && past.length > 0 && (
+            <section className="tile past-work">
+              <h2>Needs Completion · {past.length}</h2>
+              <p>Check each past visit before recording any work.</p>
+              {past.map((v) => (
+                <div key={v.id}>
+                  <b>{v.title}</b> · {v.text}{" "}
+                  {v.amount != null && " · " + dollars(v.amount)}
+                  <p>
+                    Scheduled {v.start} ET · {caption(v.stage)}
+                  </p>
+                  <div className="actions">
+                    {complete(v)}
+                    <a href={dispatch(v)}>
+                      {v.stage === "PAUSED" ? "Review & resume" : "Open visit"}
+                    </a>
+                    {["SCHEDULED", "CONFIRMED"].includes(v.stage) && (
+                      <a href={dispatch(v) + "#reschedule"}>Reschedule</a>
+                    )}
+                    {["CONFIRMED", "EN_ROUTE", "ARRIVED"].includes(v.stage) && (
+                      <a href={dispatch(v) + "#no-show"}>No Show</a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
           {day ? (
             <>
               {!mine.length && <p>No visits assigned to you today.</p>}
@@ -612,7 +656,11 @@ export function Home({
                     {v.text} · {v.team} · {v.address}
                   </p>
                   <div className="actions">
-                    <a className="primary" href={dispatch(v)}>
+                    {complete(v)}
+                    <a
+                      className={eligible(v) ? "" : "primary"}
+                      href={dispatch(v)}
+                    >
                       {activeVisit(v.stage) ? "Continue visit" : "Open visit"}
                     </a>
                     <a href={root + "jobs/" + v.job}>
@@ -727,12 +775,33 @@ function Scope({ j }: { j: JobInfo }) {
             .map((x) => x.body),
         ].join(", ") || "No approved service report yet"}
       </p>
+      {j.closedAt && <p>Job closed · {j.closedAt} ET</p>}
       {j.visits.map((v) => (
-        <a key={v.id} className="item" href={dispatch(v)}>
-          Scheduled {v.start} ET · {caption(v.stage)}
-          {v.stage === "COMPLETED" &&
-            " · Service date " + (v.serviceDate || "not recorded")}
-        </a>
+        <div key={v.id}>
+          <a className="item" href={dispatch(v)}>
+            Scheduled {v.start} ET · {caption(v.stage)}
+            {v.stage === "COMPLETED" &&
+              " · Service date " + (v.serviceDate || "not recorded")}
+          </a>
+          {v.times && (
+            <details>
+              <summary>Visit times &amp; corrections (ET)</summary>
+              <p>Scheduled end · {v.times.scheduledEnd}</p>
+              <p>Arrival recorded · {v.times.arrival || "Unknown"}</p>
+              <p>Start Work recorded · {v.times.start || "Unknown"}</p>
+              {v.times.correction && (
+                <p>
+                  Time correction · {v.times.correction}. Actual start unknown.
+                </p>
+              )}
+              <p>Report recorded · {v.times.reported || "Unknown"}</p>
+              <p>
+                Visit approval recorded · {v.times.approved || "Unknown"}.
+                Actual finish unknown.
+              </p>
+            </details>
+          )}
+        </div>
       ))}
     </>
   );
@@ -906,6 +975,7 @@ export function Closeout({
       !approved.some((v) => v.id === x.performedVisit),
   );
   const remaining = j.completed.length !== j.items.length;
+  const partialClose = remaining && approved.length > 0;
   const send = async (form: HTMLFormElement, a: string, extra: Data = {}) => {
     if (
       form.closest(".tile")?.querySelector('.price-tools[data-editing="true"]')
@@ -933,6 +1003,30 @@ export function Closeout({
       }}
     >
       <h2>Job progress</h2>
+      {!restricted &&
+        open &&
+        j.visits
+          .filter((v) => v.own && canComplete(v.stage))
+          .map((v) => (
+            <div className="actions" key={v.id}>
+              <CompleteJob
+                id={v.id}
+                disabled={busy}
+                ready={() => {
+                  if (
+                    !dirty.current &&
+                    !document.querySelector('.price-tools[data-editing="true"]')
+                  )
+                    return true;
+                  fail(
+                    "Save or cancel unfinished job changes before completing this visit.",
+                  );
+                  return false;
+                }}
+              />
+              {v.start} ET · {caption(v.stage)}
+            </div>
+          ))}
       <Scope j={j} />
       {j.provisional && <History q={j.provisional} />}
       {!restricted && j.stage === "COMPLETED" && (
@@ -960,7 +1054,7 @@ export function Closeout({
           />
         )}
       <ReplaceScope key={j.revision} j={j} busy={busy} save={save} />
-      <h3>Additional work</h3>
+      <h3 id="additional-work">Additional work</h3>
       {j.additions.map((x) => (
         <div key={x.id}>
           <p>
@@ -1002,7 +1096,10 @@ export function Closeout({
                     <button disabled={busy}>Record performed work</button>
                   </form>
                 ) : (
-                  <p>Start the visit before recording execution.</p>
+                  <p>
+                    Select the performed addition in Complete Job on your
+                    assigned visit, or start work to record it separately.
+                  </p>
                 )}
                 <details>
                   <summary>Customer withdrew approval</summary>
@@ -1097,16 +1194,31 @@ export function Closeout({
                 ).submitter!.getAttribute("value")!;
                 if (
                   confirm(
-                    "Change this job to " +
-                      caption(status) +
-                      "? No payment will be recorded.",
+                    partialClose
+                      ? "Close with unfinished services? This locks the job without changing the agreed total. The remaining work needs a separate review before billing."
+                      : "Change this job to " +
+                          caption(status) +
+                          "? No payment will be recorded.",
                   )
                 )
-                  void send(e.currentTarget, "close", { status });
+                  void send(e.currentTarget, "close", {
+                    status,
+                    ...(partialClose ? { confirmPartial: "yes" } : {}),
+                  });
               }}
             >
               {!approved.length && (
                 <p>Complete and approve a visit before completing this job.</p>
+              )}
+              {partialClose && (
+                <p role="status">
+                  Some agreed services are missing from the approved reports.
+                  Schedule a return if work is still due. If the customer
+                  declined the rest, record their decision and ask the office to
+                  review the agreed price before closing. Closing locks the job
+                  and does not reduce the total or authorize billing for
+                  unfinished work.
+                </p>
               )}
               {(!approved.length || remaining) && (
                 <label>

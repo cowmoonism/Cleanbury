@@ -389,6 +389,8 @@ export async function operationsSuite({
     await sel.selectOption("Done");
   await input("notes", dialog).fill("Synthetic work complete");
   await input("serviceDate", dialog).fill(today());
+  if (await input("early", dialog).count())
+    await input("early", dialog).check();
   await snap("checklist-390");
   await dialogReview(page);
   await btn("Submit Report", dialog).click();
@@ -434,6 +436,8 @@ export async function operationsSuite({
     "Synthetic work complete",
   );
   await input("notes", dialog).fill("Synthetic work complete with corrections");
+  if (await input("early", dialog).count())
+    await input("early", dialog).check();
   await btn("Submit Report", dialog).click();
   await btn("Approve My Work", dialog).waitFor();
   await dialog.getByRole("checkbox").check();
