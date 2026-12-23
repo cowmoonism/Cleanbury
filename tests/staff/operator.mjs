@@ -262,6 +262,8 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
     await el.selectOption("Done");
   await dialog.locator('[name="notes"]').fill(report.notes);
   await dialog.locator('[name="serviceDate"]').fill(day);
+  if (await dialog.locator('[name="early"]').count())
+    await dialog.locator('[name="early"]').check();
   await dialog.getByRole("button", { name: "Submit Report" }).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal((await read()).stage, "SUBMITTED");
@@ -318,6 +320,7 @@ export async function operatorSuite({ origin, owner, page, query, restart }) {
     await d("transition", { ...(await latest()), status });
   await d("submitWork", {
     ...(await latest()),
+    early: "yes",
     templates: common.templates,
     report: JSON.stringify({ ...report, notes: "Follow-up work" }),
   });

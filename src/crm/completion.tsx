@@ -12,7 +12,8 @@ import {
 import { api } from "./order-api.ts";
 import { OrderChanges } from "./order.tsx";
 import { dollars } from "./operations.ts";
-import { today, local, add, openStages, validDay } from "./time.ts";
+import { today, add, openStages, validDay } from "./time.ts";
+import { dateEvidence, DateExceptions } from "./service-date.tsx";
 import { bookingChanged } from "./booking-refresh.ts";
 import { useConnectionNotice, useUnsaved } from "./unsaved.ts";
 import { Pins } from "./timeline.tsx";
@@ -35,6 +36,7 @@ type Review = Pick<
   | "templates"
   | "report"
   | "photos"
+  | "workTimes"
 > & { job?: JobInfo };
 
 async function review(id: string, technician: boolean): Promise<Review> {
@@ -71,6 +73,7 @@ async function review(id: string, technician: boolean): Promise<Review> {
     start: v.day + " " + v.time,
     stage: v.stage,
     templates: board.checklist,
+    workTimes: board.workTimes,
     report: board.correction || emptyReport(board.checklist),
     photos: [],
   };
@@ -188,7 +191,11 @@ function Completion({
     };
   }, [id, technician, reload]);
   useEffect(() => {
-    modal.current?.querySelector<HTMLElement>("h2")?.focus();
+    const target =
+      retained.current && !saved && v ? ".service-line input" : "h2";
+    const element = modal.current?.querySelector<HTMLElement>(target);
+    element?.focus();
+    if (target !== "h2") element?.scrollIntoView({ block: "center" });
   }, [saved, v?.version, reload]);
   useEffect(() => {
     if (error)
@@ -230,10 +237,8 @@ function Completion({
     job?.visits.filter((x) => x.id !== id && openStages.includes(x.stage)) ??
     [];
   const visitOnly = !!other.length || outcome !== "complete";
-  const early =
-    !!v &&
-    !!r?.serviceDate &&
-    (r.serviceDate < v.start.slice(0, 10) || v.start > local(new Date()));
+  const missingPhoto =
+    !v?.photos.length && v?.templates.some((t) => t.items.some((i) => i.photo));
   const jobPath = root + "jobs/" + job?.id;
   const toggle = (values: string[], value: string, include: boolean) =>
     include ? [...values, value] : values.filter((s) => s !== value);
@@ -269,9 +274,9 @@ function Completion({
       version: String(v.version),
       report: JSON.stringify(r),
       assignment: String(form.get("assignment") || ""),
-      early: String(form.get("early") || ""),
       ...(job
         ? {
+            ...dateEvidence(form),
             jobVersion: String(job.revision),
             stamp: job.stamp,
             outcome,
@@ -279,7 +284,10 @@ function Completion({
             templates: versions,
             confirm: "yes",
           }
-        : { templateVersions: versions }),
+        : {
+            templateVersions: versions,
+            early: String(form.get("early") || ""),
+          }),
     };
     const digest = JSON.stringify(data);
     if (intent.current.digest !== digest)
@@ -463,17 +471,39 @@ function Completion({
                       still marked scheduled.
                     </label>
                   )}
-                  {early && (
-                    <label className="check-work" key={r.serviceDate}>
-                      <input
-                        type="checkbox"
-                        required
-                        name="early"
-                        value="yes"
-                      />
-                      I was authorized to perform this work early and did so on{" "}
-                      {r.serviceDate}.
-                    </label>
+                  <DateExceptions
+                    day={r.serviceDate}
+                    start={v.start}
+                    workTimes={v.workTimes}
+                    technician={technician}
+                  />
+                  {missingPhoto && (
+                    <div role="alert">
+                      <b>Required visit photo missing.</b>{" "}
+                      {technician ? (
+                        <>
+                          Attach the original evidence in Photos, then reopen
+                          this report. If it is missing, contact the office
+                          before submitting.{" "}
+                          <a
+                            href={"/admin/field?item=" + id}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open visit to add photos
+                          </a>
+                        </>
+                      ) : (
+                        <>
+                          Owner mode cannot upload this evidence. Keep the job
+                          open. Contact the office to review the checklist and
+                          arrange a return visit if needed.{" "}
+                          <a href={jobPath} target="_blank" rel="noreferrer">
+                            Review job and visits
+                          </a>
+                        </>
+                      )}
+                    </div>
                   )}
                   <b>Services performed</b>
                   {v.templates.map((t, index) => {
@@ -587,11 +617,6 @@ function Completion({
                                         </option>
                                       ))}
                                     </select>
-                                    {item.photo &&
-                                      !v.photos.length &&
-                                      (technician
-                                        ? "Attach a photo in the Photos tab first."
-                                        : "A required photo needs office review.")}
                                   </label>
                                 )}
                               </div>
@@ -654,6 +679,7 @@ function Completion({
                       ["SUBMITTED", "COMPLETED"].includes(x.stage),
                     ) && (
                       <OrderChanges
+                        inVisit
                         jobId={job.id}
                         job={job}
                         ready={() =>
@@ -678,6 +704,7 @@ function Completion({
                             incomplete,
                           };
                           bookingChanged();
+                          record([]);
                           setVisit(undefined);
                           fail("");
                           refresh((n) => n + 1);
@@ -790,7 +817,11 @@ function Completion({
                       type="button"
                       className="approve-work"
                       onClick={(e) => void submit(e.currentTarget.form)}
-                      disabled={busy || (!!job && !q?.approved && !q?.approval)}
+                      disabled={
+                        busy ||
+                        missingPhoto ||
+                        (!!job && !q?.approved && !q?.approval)
+                      }
                     >
                       {busy
                         ? "Saving…"

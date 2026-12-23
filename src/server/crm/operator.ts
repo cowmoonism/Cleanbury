@@ -7,7 +7,7 @@ import type { Report, Template } from "../../crm/field.ts";
 import { sameChecklist, templates, validateReport } from "./checklist.ts";
 import { record } from "./field-log.ts";
 import { check, Conflict, fields, id } from "./mutations.ts";
-import { completionEvidence } from "./completion.ts";
+import { checkPendingDate, completionEvidence } from "./completion.ts";
 import { siteFields, verified } from "./site.ts";
 
 export const operatorEnabled = () => process.env.OWNER_OPERATOR === "enabled";
@@ -31,7 +31,13 @@ export async function ownerSubmission(
     select: { payload: true },
   });
   const payload = entry?.payload as
-    { operator?: boolean; report: Report; templates: Template[] } | undefined;
+    | {
+        operator?: boolean;
+        report: Report;
+        templates: Template[];
+        dateCorrection?: { reason: string };
+      }
+    | undefined;
   return payload?.operator ? payload : undefined;
 }
 
@@ -51,7 +57,7 @@ export async function ownerWork(
     correct
       ? "id version reason"
       : submit
-        ? "id version report templates"
+        ? "id version report templates early dateCorrection correctionReason"
         : "id version confirm",
   );
   const v = await tx.visit.findFirstOrThrow({
@@ -60,6 +66,8 @@ export async function ownerWork(
       id: true,
       stage: true,
       start: true,
+      end: true,
+      arrived: true,
       version: true,
       assignments: {
         where: { released: null },
@@ -132,13 +140,15 @@ export async function ownerWork(
       templates: list,
       photos: [],
       operator: true,
-      from: v.stage,
-      ...(quick
-        ? {
-            ...quick.evidence,
-            ...(await completionEvidence(tx, v, report, quick.input, role)),
-          }
-        : {}),
+      ...quick?.evidence,
+      ...(await completionEvidence(
+        tx,
+        v,
+        report,
+        quick?.input ?? b,
+        role,
+        !!quick,
+      )),
     };
   } else {
     if (
@@ -155,6 +165,7 @@ export async function ownerWork(
       !(entry.payload as { operator?: boolean }).operator
     )
       throw Error();
+    if (!correct && !quick) await checkPendingDate(tx, v, entry.payload);
     if (correct) {
       check(
         b.reason && b.reason.length <= 500,

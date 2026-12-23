@@ -4,6 +4,7 @@ import "server-only";
 import { operatorEnabled, v2, ownerSubmission } from "./operator.ts";
 import { verified, siteFields } from "./site.ts";
 import { sameChecklist, templates } from "./checklist.ts";
+import { workTimes } from "./completion.ts";
 import { serviceFilter } from "../launch.ts";
 import {
   openStages,
@@ -407,6 +408,11 @@ export async function board(tx: Tx, actor: string, role: string, b: Data) {
           : null
         : null,
     checklist: list,
+    workTimes: own && visit ? await workTimes(tx, visit) : undefined,
+    correctionReason:
+      own && visit && visit.stage === "SUBMITTED"
+        ? submitted?.dateCorrection?.reason
+        : undefined,
     quick: v2() && expandedDesk(),
     report:
       visit && visit.stage === "SUBMITTED" ? (submitted?.report ?? null) : null,

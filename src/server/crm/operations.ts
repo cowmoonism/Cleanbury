@@ -345,6 +345,9 @@ async function jobInfo(tx: Tx, key: string, actor?: string) {
         select: {
           id: true,
           start: true,
+          end: true,
+          arrived: true,
+          finished: true,
           stage: true,
           version: true,
           assignments: {
@@ -376,8 +379,21 @@ async function jobInfo(tx: Tx, key: string, actor?: string) {
         .filter((v) => v.stage === "COMPLETED")
         .map((v) => ({ visitId: v.id, version: v.version - 1 })),
     },
-    select: { payload: true, visitId: true },
+    select: { payload: true, visitId: true, at: true },
   });
+  const closed =
+    j.stage === "COMPLETED"
+      ? await tx.activity.findFirst({
+          where: {
+            entity: "jobs",
+            target: key,
+            action: "COMPLETED",
+            success: true,
+          },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        })
+      : null;
   const done = reports.flatMap(
     (e) => (e.payload as { report: { services: string[] } }).report.services,
   );
@@ -404,20 +420,41 @@ async function jobInfo(tx: Tx, key: string, actor?: string) {
     items,
     provisional,
     stamp: visitStamp(j.visits, j),
-    visits: j.visits.map(({ assignments, ...v }) => ({
-      ...v,
-      own:
-        operatorEnabled() &&
-        !!actor &&
-        assignments.length === 1 &&
-        assignments[0].technician.active &&
-        assignments[0].technician.userId === actor,
-      start: local(v.start),
-      serviceDate: (
-        reports.find((r) => r.visitId === v.id)?.payload as
-          { report?: { serviceDate?: string } } | undefined
-      )?.report?.serviceDate,
-    })),
+    closedAt: closed ? local(closed.createdAt) : undefined,
+    visits: j.visits.map(({ assignments, arrived, end, finished, ...v }) => {
+      const submission = reports.find((r) => r.visitId === v.id);
+      const evidence = submission?.payload as
+        | {
+            report?: { serviceDate?: string };
+            dateCorrection?: { reason: string };
+            startRecordedAt?: string;
+            actualStart?: string;
+          }
+        | undefined;
+      const started = evidence?.startRecordedAt ?? evidence?.actualStart;
+      return {
+        ...v,
+        own:
+          operatorEnabled() &&
+          !!actor &&
+          assignments.length === 1 &&
+          assignments[0].technician.active &&
+          assignments[0].technician.userId === actor,
+        start: local(v.start),
+        serviceDate: evidence?.report?.serviceDate,
+        times:
+          v.stage === "COMPLETED"
+            ? {
+                scheduledEnd: local(end),
+                arrival: arrived && local(arrived),
+                start: started && local(new Date(started)),
+                reported: submission && local(submission.at),
+                approved: finished && local(finished),
+                correction: evidence?.dateCorrection?.reason,
+              }
+            : undefined,
+      };
+    }),
     additions,
   };
 }
@@ -651,7 +688,7 @@ async function change(
     if (!expandedDesk() || !operatorEnabled()) throw Error();
     fields(
       b,
-      "id version jobVersion stamp requestKey confirm templates report additions assignment early outcome",
+      "id version jobVersion stamp requestKey confirm templates report additions assignment early dateCorrection correctionReason outcome",
     );
     check(
       b.confirm === "yes" &&
@@ -897,7 +934,7 @@ async function change(
       "Resolve pending extra work first.",
     );
     check(
-      b.reason &&
+      b.reason?.trim() &&
         b.reason.length <= 400 &&
         !restrictedWork(b.reason) &&
         approvalMethods.includes(b.approvalMethod) &&

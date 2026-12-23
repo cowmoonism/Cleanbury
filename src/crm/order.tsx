@@ -434,11 +434,13 @@ function OrderEditor({
   q,
   done,
   changed,
+  inVisit,
 }: {
   j: JobInfo;
   q: Quote;
   done: () => void;
   changed: () => void;
+  inVisit: boolean;
 }) {
   const [b, set] = useState(() => orderDraft(q)),
     [error, fail] = useState(""),
@@ -449,6 +451,11 @@ function OrderEditor({
   const p = preliminary(j.choices, b),
     codes = b.codes.split(",").filter(Boolean);
   const additions = independentAdditions(q, p);
+  const simple =
+    inVisit &&
+    additions.length === 1 &&
+    !review &&
+    !p.lines.some((l) => l.code === "fresh-home" || l.code === "deodorize");
   const partial = b.decision === "Partial";
   const declined = b.declinedCodes?.split(",").filter(Boolean) || [];
   const chosen = partial ? partialPrice(j.choices, b, q, p) : undefined;
@@ -477,8 +484,9 @@ function OrderEditor({
         : [...codes, code]
       ).join(","),
     );
-  async function save() {
+  async function save(inPerson = false) {
     if (busy || (partial && !chosen)) return;
+    if (inPerson && (!simple || !b.reason?.trim())) return;
     const payload = {
       ...selectData(
         b,
@@ -496,6 +504,11 @@ function OrderEditor({
           }
         : {}),
       quote: JSON.stringify(p.lines.map((l) => l.revision)),
+      ...(inPerson && {
+        decision: "Approved",
+        approvalMethod: "In person",
+        consent: "yes",
+      }),
     };
     if (!intent.current) intent.current = crypto.randomUUID();
     lock(true);
@@ -511,7 +524,7 @@ function OrderEditor({
   }
   return (
     <div className="price-tools" inert={busy} aria-busy={busy}>
-      <h3>Edit Pricing</h3>
+      <h3>{inVisit ? "Update services" : "Edit Pricing"}</h3>
       {p.lines.map((l) => (
         <div key={l.code}>
           {l.quantity > 1 ? l.quantity + " × " : ""}
@@ -540,6 +553,32 @@ function OrderEditor({
             ))}
         </select>
       </label>
+      <details>
+        <summary>Change quantities</summary>
+        {p.lines.map((l) =>
+          l.code === "fresh-home" ? (
+            <p key={l.code}>{l.name} · One package only</p>
+          ) : (
+            <label key={l.code}>
+              Units · {l.name}
+              <input
+                inputMode="numeric"
+                maxLength={3}
+                value={parseRates(b.quantities)[l.code] ?? "1"}
+                onChange={(e) =>
+                  change(
+                    "quantities",
+                    JSON.stringify({
+                      ...parseRates(b.quantities),
+                      [l.code]: e.target.value,
+                    }),
+                  )
+                }
+              />
+            </label>
+          ),
+        )}
+      </details>
       <details>
         <summary>On-site conditions</summary>
         <label>
@@ -603,6 +642,39 @@ function OrderEditor({
           onChange={(e) => change("reason", e.target.value)}
         />
       </label>
+      {simple && (
+        <section
+          className="price-summary"
+          aria-label="Review additional service"
+        >
+          <p>Original total · {dollars(q.total + extra)}</p>
+          <p>
+            Additional service · {additions[0].name} ·{" "}
+            {dollars(additions[0].agreed)}
+          </p>
+          {!!p.discount && (
+            <p>
+              Discount · {p.policy} · −{dollars(p.discount)}
+            </p>
+          )}
+          <p>
+            New total <b>{dollars(p.total + extra)}</b> · Difference +
+            {dollars(p.total - q.total)}
+          </p>
+          <p>
+            Use only if the customer approved these services and this exact
+            total in person. For a refusal or another method, review the full
+            quote below.
+          </p>
+          <button
+            type="button"
+            disabled={busy || !b.reason?.trim()}
+            onClick={() => void save(true)}
+          >
+            Record in-person approval · {dollars(p.total + extra)}
+          </button>
+        </section>
+      )}
       {p.error ? (
         <p role="status">{p.error}</p>
       ) : (
@@ -611,7 +683,9 @@ function OrderEditor({
           disabled={!b.reason?.trim()}
           onClick={() => show(true)}
         >
-          Review Updated Total · {dollars(p.total + extra)}
+          {simple
+            ? "Full quote & other decisions"
+            : "Review Updated Total · " + dollars(p.total + extra)}
         </button>
       )}
       {review && (
@@ -755,7 +829,14 @@ function OrderEditor({
           </button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <a href={"/admin/crm/jobs/" + j.id} target="_blank" rel="noreferrer">
+            Check saved decisions in a new tab
+          </a>
+        </p>
+      )}
     </div>
   );
 }
@@ -764,11 +845,13 @@ export function OrderChanges({
   job,
   done,
   ready,
+  inVisit = false,
 }: {
   jobId: string;
   job?: JobInfo;
   done: () => void;
   ready?: () => boolean;
+  inVisit?: boolean;
 }) {
   const [current, set] = useState<JobInfo>(),
     [saved, confirmSave] = useState(false),
@@ -816,6 +899,7 @@ export function OrderChanges({
       )}
       {current?.provisional && (
         <OrderEditor
+          inVisit={inVisit}
           changed={() => mark(true)}
           j={current}
           q={current.provisional}

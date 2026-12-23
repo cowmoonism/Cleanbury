@@ -775,12 +775,33 @@ function Scope({ j }: { j: JobInfo }) {
             .map((x) => x.body),
         ].join(", ") || "No approved service report yet"}
       </p>
+      {j.closedAt && <p>Job closed · {j.closedAt} ET</p>}
       {j.visits.map((v) => (
-        <a key={v.id} className="item" href={dispatch(v)}>
-          Scheduled {v.start} ET · {caption(v.stage)}
-          {v.stage === "COMPLETED" &&
-            " · Service date " + (v.serviceDate || "not recorded")}
-        </a>
+        <div key={v.id}>
+          <a className="item" href={dispatch(v)}>
+            Scheduled {v.start} ET · {caption(v.stage)}
+            {v.stage === "COMPLETED" &&
+              " · Service date " + (v.serviceDate || "not recorded")}
+          </a>
+          {v.times && (
+            <details>
+              <summary>Visit times &amp; corrections (ET)</summary>
+              <p>Scheduled end · {v.times.scheduledEnd}</p>
+              <p>Arrival recorded · {v.times.arrival || "Unknown"}</p>
+              <p>Start Work recorded · {v.times.start || "Unknown"}</p>
+              {v.times.correction && (
+                <p>
+                  Time correction · {v.times.correction}. Actual start unknown.
+                </p>
+              )}
+              <p>Report recorded · {v.times.reported || "Unknown"}</p>
+              <p>
+                Visit approval recorded · {v.times.approved || "Unknown"}.
+                Actual finish unknown.
+              </p>
+            </details>
+          )}
+        </div>
       ))}
     </>
   );

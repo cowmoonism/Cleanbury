@@ -312,14 +312,16 @@ export function Portal({
     say("");
     retry.current = null;
   };
-  const list = (m: string, d = day) => {
+  const list = (m: string, d = day, page = 1) => {
     if (gate.current || !leave()) return;
     clear();
     view(m);
     date(d);
     window.scrollTo(0, 0);
     if (m !== "templates")
-      run(async () => show(await request("board", { mode: m, day: d })));
+      run(async () =>
+        show(await request("board", { mode: m, day: d, page: String(page) })),
+      );
   };
   async function load(
     id: string,
@@ -363,7 +365,12 @@ export function Portal({
     )
       return;
     if (sheet) run(() => load(sheet.id, tab, true));
-    else run(async () => show(await request("board", { mode, day })));
+    else
+      run(async () =>
+        show(
+          await request("board", { mode, day, page: String(board?.page || 1) }),
+        ),
+      );
   }
   useBookingRefresh(!busy, refresh);
   useEffect(() => {
@@ -635,6 +642,30 @@ export function Portal({
             {mode === "templates" && (
               <TemplateEditor run={run} changed={mark} />
             )}
+            {board && (board.truncated || board.page > 1) && (
+              <section aria-label="Visit pages">
+                <p role="status">
+                  Showing {board.visits.length} of {board.total} visits. Page{" "}
+                  {board.page}. This view covers only this page. Browse other
+                  pages or open the day in your schedule.
+                </p>
+                <div className="row">
+                  {board.page > 1 && (
+                    <button onClick={() => list(mode, day, board.page - 1)}>
+                      Previous visits
+                    </button>
+                  )}
+                  {board.truncated && (
+                    <button onClick={() => list(mode, day, board.page + 1)}>
+                      Next visits
+                    </button>
+                  )}
+                  <button className="soft" onClick={() => list("day", today())}>
+                    Today’s schedule
+                  </button>
+                </div>
+              </section>
+            )}
             {board && mode === "home" && (
               <>
                 <div className="feature">
@@ -647,7 +678,13 @@ export function Portal({
                           ? "Earlier today · check with dispatch"
                           : stamp(today())}
                   </small>
-                  <h2>{featured ? summary(featured) : "Ready for the day"}</h2>
+                  <h2>
+                    {featured
+                      ? summary(featured)
+                      : board.truncated || board.page > 1
+                        ? "Check the other visit pages"
+                        : "Ready for the day"}
+                  </h2>
                   {featured && (
                     <>
                       <p>
@@ -769,14 +806,14 @@ export function Portal({
                 {board && groups("Visits", visits)}
               </>
             )}
-            {board?.truncated && (
-              <p>First 250 visits shown. Choose a shorter period.</p>
-            )}
           </>
         )}
         {v && r && (
           <>
-            <button className="soft" onClick={() => list(mode)}>
+            <button
+              className="soft"
+              onClick={() => list(mode, day, board?.page)}
+            >
               ← Back to {tech ? "work" : "schedule"}
             </button>
             <h1>{tech ? "Job details" : "Manager review"}</h1>
@@ -1359,7 +1396,6 @@ export function Portal({
                           }
                           onClick={() => {
                             const early =
-                              !!v.quick &&
                               !!r.serviceDate &&
                               (r.serviceDate < v.start.slice(0, 10) ||
                                 v.start > local(new Date()));

@@ -23,6 +23,7 @@ import { Booking, type Result } from "./booking.tsx";
 import { bookingChanged, useBookingRefresh } from "./booking-refresh.ts";
 import { Pins } from "./timeline.tsx";
 import { CompleteJob, canComplete } from "./completion.tsx";
+import { ReportDate, dateEvidence } from "./service-date.tsx";
 import { useConnectionNotice } from "./unsaved.ts";
 import { ReminderPanel } from "./reminder-panel.tsx";
 type Tech = Board["team"][number];
@@ -38,6 +39,8 @@ type Edit = {
   checklist?: Board["checklist"];
   report?: Board["report"];
   correction?: Board["correction"];
+  workTimes?: Board["workTimes"];
+  correctionReason?: string;
   status?: string;
 };
 const modes = {
@@ -314,6 +317,8 @@ export function Dispatch({
       checklist: details.checklist,
       report: details.report,
       correction: details.correction,
+      workTimes: details.workTimes,
+      correctionReason: details.correctionReason,
     };
   }
   function close() {
@@ -1419,8 +1424,14 @@ export function Dispatch({
                     )}
                   <p>{v.notes}</p>
                   {v.preference && <p>Customer preference · {v.preference}</p>}
-                  {v.arrived && <p>Arrived {v.arrived} ET</p>}
-                  {v.finished && <p>Completed {v.finished} ET</p>}
+                  {v.arrived && <p>Arrival recorded {v.arrived} ET</p>}
+                  {edit.workTimes?.startRecordedAt && (
+                    <p>
+                      Work start recorded{" "}
+                      {local(new Date(edit.workTimes.startRecordedAt))} ET
+                    </p>
+                  )}
+                  {v.finished && <p>Completion recorded {v.finished} ET</p>}
                   {v.cancelled && (
                     <p>
                       {v.cancelled} ET · {v.reason}
@@ -1484,6 +1495,7 @@ export function Dispatch({
                         };
                         void save("submitWork", {
                           ...version,
+                          ...dateEvidence(f),
                           templates: JSON.stringify(list.map((t) => t.version)),
                           report: JSON.stringify(report),
                         });
@@ -1543,16 +1555,11 @@ export function Dispatch({
                             </label>
                           </fieldset>
                         ))}
-                      <label>
-                        Actual service date (Eastern time)
-                        <input
-                          name="serviceDate"
-                          type="date"
-                          required
-                          max={today()}
-                          defaultValue={edit.correction?.serviceDate}
-                        />
-                      </label>
+                      <ReportDate
+                        start={v.day + " " + v.time}
+                        day={edit.correction?.serviceDate}
+                        workTimes={edit.workTimes}
+                      />
                       <label>
                         Work performed
                         <textarea
@@ -1634,6 +1641,12 @@ export function Dispatch({
                         Actual service date ·{" "}
                         {edit.report.serviceDate || "Not recorded"}
                       </p>
+                      {edit.correctionReason && (
+                        <p>
+                          Time correction · {edit.correctionReason}. Actual
+                          start and finish unknown.
+                        </p>
+                      )}
                       <p>{edit.report.notes}</p>
                       <p>{edit.report.problems}</p>
                       {edit.report.suggestions.map((r, i) => (

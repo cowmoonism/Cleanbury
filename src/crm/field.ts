@@ -66,6 +66,10 @@ export type Stop = {
   crew: string[];
 };
 export type Sheet = Stop & {
+  workTimes?: {
+    arrivalRecordedAt: string | null;
+    startRecordedAt: string | null;
+  };
   quick?: boolean;
   ownSubmission: boolean;
   instructions: string;
@@ -79,7 +83,13 @@ export type Sheet = Stop & {
   revisions: Revision[];
   expires: number;
 };
-export type Board = { visits: Stop[]; notices: string[]; truncated: boolean };
+export type Board = {
+  visits: Stop[];
+  notices: string[];
+  truncated: boolean;
+  total: number;
+  page: number;
+};
 export function emptyReport(templates: Template[]): Report {
   return {
     results: templates.flatMap((t) =>

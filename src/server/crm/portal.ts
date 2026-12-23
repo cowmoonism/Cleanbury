@@ -31,11 +31,13 @@ import {
   validateItems,
   validateReport,
 } from "./checklist.ts";
-import { storage, type Upload } from "./field-storage.ts";
+import type { Upload } from "./field-storage.ts";
 import {
   directStages,
   completionEvidence,
   technicianScope,
+  checkPendingDate,
+  workTimes,
 } from "./completion.ts";
 import { expandedDesk } from "../release.ts";
 import { v2 } from "./operator.ts";
@@ -135,7 +137,9 @@ export async function portal(
     return { saved: true };
   }
   if (action === "board") {
-    fields(b, "day mode");
+    fields(b, "day mode page");
+    const page = Number(b.page || 1);
+    check(Number.isInteger(page) && page > 0 && page <= 10000);
     const day = b.day || today();
     check(
       validDay(day) &&
@@ -143,54 +147,56 @@ export async function portal(
     );
     const { start, end } = period(day, b.mode);
     const home = b.mode === "home";
-    const rows = await tx.visit.findMany({
-      where: {
-        ...scope,
-        ...(b.mode === "queue"
-          ? { stage: "SUBMITTED" }
-          : home
-            ? {
-                OR: [
-                  {
-                    start: {
-                      gte: instant(today(), "00:00")!,
-                      lt: instant(add(today(), 31), "00:00")!,
-                    },
+    const where = {
+      ...scope,
+      ...(b.mode === "queue"
+        ? { stage: "SUBMITTED" }
+        : home
+          ? {
+              OR: [
+                {
+                  start: {
+                    gte: instant(today(), "00:00")!,
+                    lt: instant(add(today(), 31), "00:00")!,
                   },
-                  {
-                    stage: {
-                      in: [
-                        "EN_ROUTE",
-                        "ARRIVED",
-                        "IN_PROGRESS",
-                        "PAUSED",
-                        "SUBMITTED",
-                      ],
-                    },
-                  },
-                  ...(quick
-                    ? [
-                        {
-                          start: { lt: instant(today(), "00:00")! },
-                          stage: { in: ["SCHEDULED", "CONFIRMED"] },
-                        },
-                      ]
-                    : []),
-                  {
-                    stage: "COMPLETED",
-                    finished: { gte: instant(add(today(), -14), "00:00")! },
-                  },
-                ],
-              }
-            : {
-                start: {
-                  gte: instant(start, "00:00")!,
-                  lt: instant(end, "00:00")!,
                 },
-              }),
-      },
+                {
+                  stage: {
+                    in: [
+                      "EN_ROUTE",
+                      "ARRIVED",
+                      "IN_PROGRESS",
+                      "PAUSED",
+                      "SUBMITTED",
+                    ],
+                  },
+                },
+                ...(quick
+                  ? [
+                      {
+                        start: { lt: instant(today(), "00:00")! },
+                        stage: { in: ["SCHEDULED", "CONFIRMED"] },
+                      },
+                    ]
+                  : []),
+                {
+                  stage: "COMPLETED",
+                  finished: { gte: instant(add(today(), -14), "00:00")! },
+                },
+              ],
+            }
+          : {
+              start: {
+                gte: instant(start, "00:00")!,
+                lt: instant(end, "00:00")!,
+              },
+            }),
+    };
+    const rows = await tx.visit.findMany({
+      where,
       select: shape,
       orderBy: [{ start: "asc" }, { id: "asc" }],
+      skip: (page - 1) * 250,
       take: 251,
     });
     const notices: string[] = [];
@@ -233,6 +239,11 @@ export async function portal(
     }
     return {
       visits: rows.slice(0, 250).map((r) => summary(r, field)),
+      page,
+      total:
+        page > 1 || rows.length > 250
+          ? await tx.visit.count({ where })
+          : rows.length,
       truncated: rows.length > 250,
       notices,
     } satisfies Board;
@@ -295,6 +306,7 @@ export async function portal(
         Number(b.expires) > Date.now() &&
         ticket(id(b.photo), Number(b.expires)) === b.ticket,
     );
+    const { storage } = await import("./field-storage.ts");
     return storage.get(tx, visitId, b.photo);
   }
 
@@ -359,6 +371,7 @@ export async function portal(
     const c = visit.job.property.customer;
     return {
       ...summary(visit, field),
+      workTimes: canRead && field ? await workTimes(tx, visit) : undefined,
       quick,
       ownSubmission: previous?.action === "submit" && previous.actor === actor,
       expires,
@@ -397,7 +410,7 @@ export async function portal(
     "id version requestKey" +
       (isReport
         ? " report templateVersions" +
-          (quick && action === "submit" ? " assignment early" : "")
+          (action === "submit" ? (quick ? " assignment early" : " early") : "")
         : isReview
           ? " reason"
           : ""),
@@ -436,6 +449,8 @@ export async function portal(
       b.reason.length <= 500 && (action === "approve" || b.reason.trim()),
       "Explain the requested changes or rejection.",
     );
+    if (action === "approve")
+      await checkPendingDate(tx, visit, previous.payload);
     stage = action === "approve" ? "COMPLETED" : "IN_PROGRESS";
     payload = { reason: b.reason, revision: previous.version };
   } else if (isReport) {
@@ -500,10 +515,10 @@ export async function portal(
       report,
       templates: list,
       photos: photos.map((p) => p.id),
-      ...(quick && action === "submit"
+      ...(action === "submit"
         ? {
             ...(await completionEvidence(tx, visit, report, b, role)),
-            scope: list.map((t) => t.code),
+            ...(quick ? { scope: list.map((t) => t.code) } : {}),
             ...agreed,
           }
         : {}),
@@ -521,6 +536,7 @@ export async function portal(
         ].includes(stage),
     );
     check(photos.length < 20, "The limit is 20 photos per visit.");
+    const { storage } = await import("./field-storage.ts");
     const photo = await storage.put(tx, visitId, actor, upload);
     payload = { photo: photo.id, category: upload.category };
   }
